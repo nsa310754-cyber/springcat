@@ -24,7 +24,7 @@ public class BootReceiver extends BroadcastReceiver {
         Context app = c.getApplicationContext();
         new Thread(() -> {
             if (PowerCycle.shouldResumeAfterBoot(app)) {
-                // 鳴動中に再起動 → 二度寝防止で消音も解除して MAX で鳴らし直す
+                // 鳴動中に再起動 → 二度寝防止で消音も解除して設定音量で鳴らし直す
                 Store.prefs(app).edit().remove("muteUntil").commit();
                 resume(app);
             } else {

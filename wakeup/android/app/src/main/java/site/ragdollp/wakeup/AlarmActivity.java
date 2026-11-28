@@ -56,7 +56,8 @@ public class AlarmActivity extends Activity {
         TextView clock = text(new SimpleDateFormat("H:mm", Locale.JAPAN).format(new Date()), 64, true);
         root.addView(clock);
         root.addView(text("起きる時間です！", 22, true));
-        root.addView(text("問題を解くまでアラームは止まりません。音量ボタンも効きません。\n消音しても 5 分後にまた MAX で鳴ります。", 14, false));
+        String vol = Store.isMaxVolume(this) ? "MAX" : "設定音量";
+        root.addView(text("問題を解くまでアラームは止まりません。音量ボタンも効きません。\n消音しても 5 分後にまた" + vol + "で鳴ります。", 14, false));
 
         progress = text("", 18, true);
         progress.setPadding(0, dp(32), 0, dp(8));
@@ -84,7 +85,7 @@ public class AlarmActivity extends Activity {
         feedback = text("", 16, false);
         root.addView(feedback);
 
-        // 音量を 0 に: 5 分たっても問題が解かれていなければ再び MAX
+        // 音量を 0 に: 5 分たっても問題が解かれていなければ再び設定音量
         muteButton = new Button(this);
         muteButton.setTextSize(16);
         muteButton.setAllCaps(false);
@@ -126,7 +127,8 @@ public class AlarmActivity extends Activity {
         long left = AlarmService.muteUntil(this) - System.currentTimeMillis();
         if (left > 0) {
             long sec = (left + 999) / 1000;
-            muteButton.setText(String.format(Locale.JAPAN, "🔇 消音中 — あと %d:%02d で再び音量 MAX", sec / 60, sec % 60));
+            muteButton.setText(String.format(Locale.JAPAN, "🔇 消音中 — あと %d:%02d で再び音量 %s",
+                    sec / 60, sec % 60, Store.volumeText(this)));
             muteButton.setEnabled(false);
         } else {
             muteButton.setText("🔇 音量を 0 にする (5 分間)");

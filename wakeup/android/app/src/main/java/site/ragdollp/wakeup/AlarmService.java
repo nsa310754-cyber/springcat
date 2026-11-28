@@ -26,7 +26,7 @@ import android.os.Vibrator;
 import java.io.File;
 
 /**
- * 鳴動本体。問題を解いて ACTION_DISMISS が来るまで、音量を MAX に固定して鳴らし続ける。
+ * 鳴動本体。問題を解いて ACTION_DISMISS が来るまで、音量を設定値 (既定は MAX) に固定して鳴らし続ける。
  * 時刻になった時にスマホを操作中なら、鳴らさずに「朝になりました」の通知だけ出す。
  * 殺されても START_STICKY / root ガードで鳴動を再開する。
  * 鳴動中に再起動したら起動後にまた鳴らし、電源オフした場合は止める (PowerCycle)。
@@ -37,7 +37,7 @@ public class AlarmService extends Service {
     static final String ACTION_DISMISS = "site.ragdollp.wakeup.action.DISMISS";
     static final String ACTION_MUTE = "site.ragdollp.wakeup.action.MUTE";
 
-    /** 「音量を0にする」で黙る時間。過ぎても問題が解かれていなければ再び MAX。 */
+    /** 「音量を0にする」で黙る時間。過ぎても問題が解かれていなければ再び設定音量。 */
     static final long MUTE_MS = 5 * 60_000L;
 
     private static final String CHANNEL = "alarm";
@@ -296,7 +296,7 @@ public class AlarmService extends Service {
 
     private void unmute() {
         muted = false;
-        forceMaxVolume();
+        forceVolume();
         if (player != null) player.setVolume(1f, 1f);
         Vibrator v = getSystemService(Vibrator.class);
         if (v != null && v.hasVibrator()) {
@@ -305,10 +305,9 @@ public class AlarmService extends Service {
         }
     }
 
-    private void forceMaxVolume() {
+    private void forceVolume() {
         try {
-            audio.setStreamVolume(AudioManager.STREAM_ALARM,
-                    audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
+            audio.setStreamVolume(AudioManager.STREAM_ALARM, Store.alarmVolume(this), 0);
         } catch (SecurityException ignored) {
             // おやすみモード中で音量変更が拒否された (root なら解除される)
         }
@@ -320,11 +319,11 @@ public class AlarmService extends Service {
             if (!ringing) return;
             ticks++;
             if (muted) {
-                // 5 分たっても問題が解かれていなければ再び MAX
+                // 5 分たっても問題が解かれていなければ再び設定音量
                 if (muteUntil(AlarmService.this) == 0) unmute();
             } else {
-                // ボタンで音量を下げても 1 秒以内に MAX へ戻す
-                forceMaxVolume();
+                // ボタンで音量を変えても 1 秒以内に設定音量へ戻す
+                forceVolume();
             }
             if (player == null || !player.isPlaying()) {
                 if (player != null) player.release();

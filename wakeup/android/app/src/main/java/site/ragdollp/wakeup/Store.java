@@ -115,4 +115,23 @@ final class Store {
     static int problems(Context c) { return prefs(c).getInt("problems", 3); }
     static String sound(Context c) { return prefs(c).getString("sound", SOUND_BEEP); }
     static boolean rootEnabled(Context c) { return prefs(c).getBoolean("root", false); }
+
+    /** 設定された鳴動音量 (アラーム音量の段階)。未設定・最大以上なら MAX。 */
+    static int alarmVolume(Context c) {
+        android.media.AudioManager am = c.getSystemService(android.media.AudioManager.class);
+        int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM);
+        int v = prefs(c).getInt("volume", -1);
+        return v < 1 || v > max ? max : v;
+    }
+
+    static boolean isMaxVolume(Context c) {
+        android.media.AudioManager am = c.getSystemService(android.media.AudioManager.class);
+        return alarmVolume(c) >= am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM);
+    }
+
+    /** 画面表示用: "MAX" または "5 / 7"。 */
+    static String volumeText(Context c) {
+        android.media.AudioManager am = c.getSystemService(android.media.AudioManager.class);
+        return isMaxVolume(c) ? "MAX" : alarmVolume(c) + " / " + am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM);
+    }
 }

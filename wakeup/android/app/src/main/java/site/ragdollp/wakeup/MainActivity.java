@@ -13,12 +13,16 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -35,6 +39,7 @@ public class MainActivity extends Activity {
     private LinearLayout listView;
     private Button problemsButton;
     private Button soundButton;
+    private Button volumeButton;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -71,6 +76,8 @@ public class MainActivity extends Activity {
         soundButton = button("", v -> chooseSound());
         root.addView(problemsButton);
         root.addView(soundButton);
+        volumeButton = button("", v -> chooseVolume());
+        root.addView(volumeButton);
 
         rootText = new TextView(this);
         rootText.setPadding(0, dp(16), 0, dp(4));
@@ -86,15 +93,15 @@ public class MainActivity extends Activity {
         TextView help = new TextView(this);
         help.setTextSize(12);
         help.setPadding(0, dp(16), 0, 0);
-        help.setText("鳴動中は音量が 1 秒ごとに MAX へ戻され、計算問題を解くまで止まりません。"
-                + "「音量を 0 にする」で 5 分だけ黙らせられますが、解かないとまた MAX で鳴ります。\n"
+        help.setText("鳴動中は音量が 1 秒ごとに設定音量 (既定は MAX) へ戻され、計算問題を解くまで止まりません。"
+                + "「音量を 0 にする」で 5 分だけ黙らせられますが、解かないとまた設定音量で鳴ります。\n"
                 + "時刻になった時にスマホを操作中なら、鳴らさずに「朝になりました」の通知だけ出します。"
                 + "画面がついていても、直前 5 分間触られていなければ普通に鳴ります"
                 + "(root なしの場合は「画面オン かつ ロック解除中」を操作中とみなします)。\n"
                 + "root を有効にすると: おやすみモードの強制解除、アプリを強制停止されても root の見張りが"
                 + "数秒で鳴動を再開、強制停止でアラーム予約が消えても設定時刻に鳴らす保険、"
                 + "鳴動画面を閉じても前面に戻す、などが働きます。\n"
-                + "鳴動中に再起動すると、起動後にまた音量 MAX で鳴ります。鳴動中に電源を切った場合は止まります"
+                + "鳴動中に再起動すると、起動後にまた設定音量で鳴ります。鳴動中に電源を切った場合は止まります"
                 + "(電源オフ中に過ぎた時刻のアラームも、起動後には鳴らしません)。");
         root.addView(help);
 
@@ -156,7 +163,8 @@ public class MainActivity extends Activity {
         problemsButton.setText("止めるのに必要な問題数: " + Store.problems(this) + " 問");
         soundButton.setText("アラーム音: " + (Store.SOUND_SYSTEM.equals(Store.sound(this))
                 ? "端末のアラーム音" : "内蔵ビープ (大きめ)"));
-        rootText.setText(Store.rootEnabled(this) ? "root: ✅ 有効" : "root: 無効 (root なしでも音量 MAX で鳴ります)");
+        volumeButton.setText("鳴動時の音量: " + Store.volumeText(this));
+        rootText.setText(Store.rootEnabled(this) ? "root: ✅ 有効" : "root: 無効 (root なしでも設定音量で鳴ります)");
     }
 
     private View row(Store.Alarm a) {
@@ -260,7 +268,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("テスト")
                 .setMessage("10 秒後に鳴ります。\n"
-                        + "・画面を消して待つ (または 5 分以上触らない) → 音量 MAX で鳴動。テストでも問題を解かないと止まりません\n"
+                        + "・画面を消して待つ (または 5 分以上触らない) → 設定音量で鳴動。テストでも問題を解かないと止まりません\n"
                         + "・スマホを操作したまま待つ → 鳴らさず「朝になりました」の通知だけ")
                 .setPositiveButton("鳴らす", (d, w) -> {
                     Scheduler.scheduleTest(this, System.currentTimeMillis() + 10_000);
@@ -293,6 +301,70 @@ public class MainActivity extends Activity {
                     refresh();
                 })
                 .show();
+    }
+
+    /** 鳴動時の音量をスライダーで選ぶ。「試聴」で実際の大きさを 2 秒鳴らす。 */
+    private void chooseVolume() {
+        AudioManager am = getSystemService(AudioManager.class);
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+        int[] value = {Store.alarmVolume(this)};
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        TextView label = new TextView(this);
+        label.setTextSize(18);
+        box.addView(label);
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(max - 1); // 0 は選ばせない (1〜max)
+        bar.setProgress(value[0] - 1);
+        box.addView(bar);
+        Runnable show = () -> label.setText(value[0] >= max ? "音量: MAX (" + max + " / " + max + ")"
+                : "音量: " + value[0] + " / " + max);
+        show.run();
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int p, boolean user) { value[0] = p + 1; show.run(); }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+        });
+
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("鳴動時の音量")
+                .setView(box)
+                .setPositiveButton("保存", (x, w) -> {
+                    Store.prefs(this).edit().putInt("volume", value[0]).commit();
+                    refresh();
+                })
+                .setNeutralButton("試聴", null)
+                .setNegativeButton("キャンセル", null)
+                .create();
+        d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> preview(value[0])));
+        d.show();
+    }
+
+    /** アラーム音量を一時的に level にして内蔵音を 2 秒鳴らし、元の音量に戻す。 */
+    private void preview(int level) {
+        AudioManager am = getSystemService(AudioManager.class);
+        int before = am.getStreamVolume(AudioManager.STREAM_ALARM);
+        MediaPlayer mp = new MediaPlayer();
+        try {
+            am.setStreamVolume(AudioManager.STREAM_ALARM, level, 0);
+            mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            mp.setDataSource(this, Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.beep));
+            mp.setLooping(true);
+            mp.prepare();
+            mp.start();
+        } catch (Exception e) {
+            mp.release();
+            Toast.makeText(this, "試聴できません: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        main.postDelayed(() -> {
+            try { mp.stop(); } catch (Exception ignored) {}
+            mp.release();
+            try { am.setStreamVolume(AudioManager.STREAM_ALARM, before, 0); } catch (Exception ignored) {}
+        }, 2000);
     }
 
     private void setupRoot() {

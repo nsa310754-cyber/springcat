@@ -1,7 +1,6 @@
 package site.ragdollp.wakeup;
 
 import android.content.Context;
-import android.media.AudioManager;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -12,7 +11,7 @@ import java.util.UUID;
  * root で動く常駐スクリプト。アプリのプロセスとは別 (uid 0) で動くため、
  * アプリを強制停止しても生き残り、次のことを行う:
  *  - wait: 鳴動時刻を過ぎても AlarmManager から鳴らなかった場合 (強制停止でアラームが消えた等) に鳴らす
- *  - watch: 鳴動中にアプリが殺されたら即座に再起動し、音量 MAX・おやすみモード解除を強制する
+ *  - watch: 鳴動中にアプリが殺されたら即座に再起動し、設定音量・おやすみモード解除を強制する
  * 古いスクリプトは token が変わると自分から終了する。
  */
 final class RootGuard {
@@ -73,7 +72,7 @@ final class RootGuard {
             File dir = Store.guardDir(app);
             File script = new File(dir, "guard.sh");
             write(script, SCRIPT);
-            int maxV = app.getSystemService(AudioManager.class).getStreamMaxVolume(AudioManager.STREAM_ALARM);
+            int maxV = Store.alarmVolume(app);
             String args = q(dir.getAbsolutePath()) + " " + app.getPackageName() + " " + mode + " " + at + " "
                     + id + " " + token + " " + maxV;
             RootShell.run("command -v setsid >/dev/null 2>&1 && S=setsid || S=\n"
