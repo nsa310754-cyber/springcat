@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
@@ -27,7 +28,8 @@ import java.io.File;
 /**
  * 鳴動本体。問題を解いて ACTION_DISMISS が来るまで、音量を MAX に固定して鳴らし続ける。
  * 時刻になった時にスマホを操作中なら、鳴らさずに「朝になりました」の通知だけ出す。
- * 殺されても START_STICKY / root ガードで鳴動を再開する (電源を切っての再起動では鳴らさない)。
+ * 殺されても START_STICKY / root ガードで鳴動を再開する。
+ * 鳴動中に再起動したら起動後にまた鳴らし、電源オフした場合は止める (PowerCycle)。
  */
 public class AlarmService extends Service {
     static final String ACTION_FIRE = "site.ragdollp.wakeup.action.FIRE";
@@ -55,6 +57,7 @@ public class AlarmService extends Service {
     private boolean checking;
     private boolean muted;
     private int ticks;
+    private PowerCycle.ShutdownReceiver shutdownReceiver;
 
     static File ringingFlag(Context c) {
         return new File(Store.guardDir(c), "ringing");
@@ -107,6 +110,7 @@ public class AlarmService extends Service {
             }
             Store.prefs(this).edit().putLong("lastFiredAt", at).putInt("ringingId", id)
                     .remove("muteUntil").commit();
+            PowerCycle.clear(this);
             RootGuard.markFired(this, at);
             checking = true;
             new Thread(() -> {
@@ -217,6 +221,13 @@ public class AlarmService extends Service {
         if (ringing) return;
         ringing = true;
         startAlarmForeground();
+        shutdownReceiver = new PowerCycle.ShutdownReceiver();
+        IntentFilter shutdown = new IntentFilter(Intent.ACTION_SHUTDOWN);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(shutdownReceiver, shutdown, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(shutdownReceiver, shutdown);
+        }
         audio = getSystemService(AudioManager.class);
 
         PowerManager pm = getSystemService(PowerManager.class);
@@ -341,6 +352,7 @@ public class AlarmService extends Service {
     private void dismiss() {
         int id = Store.prefs(this).getInt("ringingId", 0);
         clearRinging(this);
+        PowerCycle.clear(this);
         stopRinging();
         Scheduler.onDismissed(this, id);
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -350,6 +362,10 @@ public class AlarmService extends Service {
     private void stopRinging() {
         ringing = false;
         handler.removeCallbacks(tick);
+        if (shutdownReceiver != null) {
+            unregisterReceiver(shutdownReceiver);
+            shutdownReceiver = null;
+        }
         if (player != null) {
             try { player.stop(); } catch (Exception ignored) {}
             player.release();
