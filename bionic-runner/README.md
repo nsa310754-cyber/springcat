@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.50.1.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.50.1.README.txt`](dist/BionicRunner-1.50.1.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.51.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.51.0.README.txt`](dist/BionicRunner-1.51.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.50)
+## 最近の主な追加 (1.35〜1.51)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.51 | **「実行ファイル」で開ける形式を追加**: Linux のパッケージ (.deb・.rpm・AppImage)、Windows の .msi・.bat・.cmd・.vbs・.reg、MS-DOS のプログラム (.com・16bit の .exe)、Linux 環境の言語のソース (Ruby・Perl・PHP・C・C++・Rust・Java・.jar など 25 種類) |
 | 1.50 | **Linux の追加機能のプログラミング言語を 39 に** (34 を追加): Rust・.NET (C#・F#)・Ruby・PHP・Perl・Lua・TypeScript・Deno・Zig・Nim・Haskell・OCaml・Elixir・Gleam・Lisp・Scheme・R など。一覧の「プログラミング言語」の見出しの下にまとめ、使い方の例も出す |
 | 1.49 | **専用キーボードのローマ字入力**: ローマ字 → ひらがな、Space で漢字・カタカナに変換 (SKK 辞書・約 17 万語。打った言葉は覚えない) |
 | 1.48 | **Linux・BSD の公式の ISO のカタログ**: Alpine・Debian・Ubuntu (デスクトップ / サーバー)・Fedora Workstation・Kali・AlmaLinux・FreeBSD の ARM64 版を、選ぶだけで取ってきて照合し、マシンも作る |
@@ -393,6 +394,28 @@ APK もインストールできるアプリ。
   - 確かめたこと (PC で、同じ検査の部分を動かして): F-Droid・Fossify Gallery・Termux・OshiLog・BlockDestroy の
     APK は、どれも危険な記述なし (Termux の中のツール集のファイル名 `bin/mkfs.cramfs` に反応していたので、
     「フォーマット」の項目を、装置 (`/dev/…`) を相手に使う記述だけにした)。
+- **いろいろな形式のファイルを「実行ファイル」から開く (1.51.0〜)** — ELF・Windows の exe・圧縮ファイル以外に、次の形式を
+  見分けて動かす。要るもの (Wine・Linux の追加機能の言語・DOSBox) が入っていなければ、そう出して「追加機能を開く」へ案内する。
+  動かす前に、危険な操作の記述が無いかも調べる (見つかれば、確認の画面に並べる)。
+  - **Linux のパッケージ** (`PackageFormats`。インストールの手順のスクリプトは動かさず、中のファイルだけを取り出す):
+    - `.deb` (Debian・Ubuntu): ar の形の中の `data.tar.*` を取り出す
+    - `.rpm` (Fedora・openSUSE など): 先頭・署名の見出し・本体の見出しを読み飛ばし、圧縮した cpio を取り出す
+    - AppImage: 起動用の ELF の終わり (節の見出しの表の終わり) から後ろの SquashFS を切り出す (FUSE を使わない)
+    取り出したものは、ふつうの圧縮ファイルと同じ流れで展開して登録する (中の実行ファイルを選ぶ・glibc 用なら同梱の
+    glibc で動かす・x86_64 用なら Box64 で動かす)。PC で、Debian の `hello` (arm64)・Fedora 45 の `tree` (aarch64、
+    zstd の cpio)・`appimagetool` (aarch64) の AppImage から、中身を正しく取り出せることを確かめた
+    (zstd で圧縮した SquashFS は、PC の 7-Zip 23.01 では開けなかった。アプリの 7-Zip 26.06 で開けるかは未確認で、
+    開けなければその旨を出す)。
+  - **Windows のもの** (Wine で。ファイルを D: ドライブに写して動かす): `.msi` (`msiexec /i`)・`.bat` / `.cmd`
+    (`cmd /c`)・`.vbs` (`cscript`)・`.reg` (`regedit`。Wine の Windows の環境のレジストリに書き込むことを、先に知らせる)。
+  - **MS-DOS のプログラム** (Linux の追加機能の DOSBox で。X11 の画面に出る): `.com` と、MZ で始まるが PE の見出しが
+    無い `.exe` (16bit の DOS や Windows 3.x の形)。DOSBox が扱えるよう 8.3 の名前にして `/root/dos` に写す。
+  - **Linux 環境の言語のソース** (ファイルを `/root/run` に写して、コマンドプロンプトで動かす): Ruby・Perl・PHP・Java
+    (`.java` を 1 つ・`.jar`。`.jar` は「X11 の画面で」も選べる)・C・C++・Rust・Haskell・Elixir・Nim・Zig・Scheme・
+    Common Lisp・Racket・Raku・Fortran・COBOL・D・Ada・OCaml・Hare・Tcl・R。C・C++・Rust・Nim・Fortran・COBOL・Ada は、
+    コンパイルしてから動かす。`/run` で動かせる言語 (Python・JavaScript・TypeScript・Go・Lua・sh・HTML) は今まで通り。
+  - 入れていないもの: PowerShell の `.ps1` (Wine に PowerShell が無い)、ショートカットの `.lnk`、Microsoft Store の
+    `.msix` / `.appx` (Wine が対応していない)、Flatpak・Snap (それぞれの仕組みが要る)。
 - **Windows Script File (.wsf)** — 「実行ファイル」で .wsf を選ぶと、Wine で動かす。
   Wine 10 の cscript / wscript は .wsf に対応していないので、アプリが .wsf (XML) を読み、選んだ job を
   1 つの .js / .vbs にまとめて (`WsfFile`) D: ドライブに置き、Wine の cscript (メッセージボックスなど画面を

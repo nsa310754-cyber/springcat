@@ -1042,6 +1042,21 @@ public class MainActivity extends Activity {
                 openYaraRule(tmp, name);
                 return;
             }
+            // Linux のパッケージ (.deb・.rpm・AppImage): 中の一式を取り出して、圧縮ファイルと同じ流れで登録する
+            PackageFormats.Kind pk = PackageFormats.kind(tmp, name);
+            if (pk != null) {
+                openPackage(tmp, name, pk);
+                return;
+            }
+            // ELF・exe 以外で動かせるもの (Windows の .msi・.bat・.vbs・.reg、MS-DOS のプログラム、
+            // Linux 環境の言語のソース・.jar)。/run で動かせる言語 (Python・JavaScript など) は今まで通り
+            if (Lang.of(name) == null) {
+                ExtraRunners.Runner er = ExtraRunners.of(tmp, name);
+                if (er != null) {
+                    prepareExtraRunner(tmp, name, er);
+                    return;
+                }
+            }
             Archive.Format format;
             try {
                 format = Archive.detect(tmp);
@@ -1062,6 +1077,161 @@ public class MainActivity extends Activity {
                 inspectFile(tmp, name);
             }
         }, "import").start();
+    }
+
+    // ------------------------------------------------------ Linux のパッケージ (.deb・.rpm・AppImage)
+
+    /** 読み込み用のスレッドで呼ぶ。中の一式を取り出し、圧縮ファイルとして展開・登録する */
+    private void openPackage(File tmp, String name, PackageFormats.Kind kind) {
+        ui.post(() -> note(kind.label + " の中身を取り出しています: " + name
+                + "\n(インストールの手順 (スクリプト) は動かさず、中のファイルだけを取り出します)"));
+        File work = new File(getCacheDir(), "pkg-" + System.nanoTime());
+        try {
+            File p = PackageFormats.payload(kind, tmp, work);
+            String pn = p.getName();
+            // cpio を圧縮したもの・zstd などで圧縮した tar は、先に 1 段だけ伸ばす (gz・xz・bz2 の tar はそのまま展開できる)
+            if (pn.startsWith("payload.cpio.") || pn.endsWith(".tar.zst") || pn.endsWith(".tar.lzma")) {
+                Archive.Format f = Archive.detect(p);
+                if (f == Archive.Format.NONE || f == Archive.Format.UNSUPPORTED) {
+                    throw new IOException("中身の圧縮の形 (" + pn + ") を展開できません");
+                }
+                Archive.Result r = Archive.extract(p, f, new File(work, "inner"), "inner");
+                if (r.files.size() != 1) throw new IOException("中身の形が思っていたのと違います");
+                p = r.files.get(0).file;
+            }
+            Archive.Format f = Archive.detect(p);
+            if (f == Archive.Format.NONE || f == Archive.Format.UNSUPPORTED) {
+                throw new IOException(kind == PackageFormats.Kind.APPIMAGE
+                        ? "中身 (SquashFS) を展開できません。新しい圧縮の形の AppImage かもしれません"
+                        : "中身を展開できません");
+            }
+            openArchive(p, name, f);
+        } catch (IOException | RuntimeException e) {
+            final String why = String.valueOf(e.getMessage());
+            ui.post(() -> note("取り出せませんでした (" + name + "): " + why));
+        } finally {
+            tmp.delete();
+            Archive.deleteTree(work);
+        }
+    }
+
+    // ------------------------------------------------------ ELF・exe 以外のもの (Windows・DOS・言語のソース)
+
+    /** 読み込み用のスレッドで呼ぶ。要るものが入っているかと、危険な記述が無いかを調べてから聞く */
+    private void prepareExtraRunner(File tmp, String name, ExtraRunners.Runner r) {
+        java.util.Set<String> pkgs = Linux.ready(this) ? LinuxAddons.installedPackages(this)
+                : new java.util.HashSet<>();
+        boolean ok = ExtraRunners.ready(this, r, pkgs);
+        String warn = null;
+        if (Prefs.scanEnabled(this)) {
+            try {
+                ExeScanner.Report rep = ExeScanner.scan(tmp);
+                Yara.addFindings(this, rep, tmp, null);
+                if (rep.dangerous()) {
+                    StringBuilder sb = new StringBuilder();
+                    for (ExeScanner.Finding f : rep.findings) {
+                        if (sb.length() < 400) sb.append("・").append(f.title).append('\n');
+                    }
+                    warn = sb.toString();
+                }
+            } catch (IOException ignored) {
+                // 検査できなくても続ける
+            }
+        }
+        final String w = warn;
+        ui.post(() -> showExtraRunner(tmp, name, r, ok, w));
+    }
+
+    private void showExtraRunner(File tmp, String name, ExtraRunners.Runner r, boolean ok, String warn) {
+        StringBuilder msg = new StringBuilder("形式: " + r.label + "\n");
+        switch (r.needs) {
+            case WINE:
+                msg.append("動かし方: Wine (Windows の D: ドライブに写して、wine ")
+                        .append(r.command.replace("%f", "D:\\" + ExtraRunners.safeFileName(name))).append(")\n");
+                break;
+            case DOSBOX:
+                msg.append("動かし方: Linux 環境の DOSBox (X11 の画面に出ます。音は出ません)\n");
+                break;
+            default:
+                msg.append("動かし方: Linux 環境で ").append(r.command.replace("%f", ExtraRunners.safeFileName(name)))
+                        .append("\n(出力はコマンドプロンプトに出ます。窓を出すプログラムは X11 の画面に出ます)\n");
+                break;
+        }
+        msg.append("要るもの: ").append(ExtraRunners.needsLabel(r)).append(ok ? " ✔ 入っています" : " ✖ まだ入っていません")
+                .append('\n');
+        if (r.caution != null) msg.append("\n⚠ ").append(r.caution).append('\n');
+        if (warn != null) msg.append("\n⚠ 危険な操作の記述が見つかりました:\n").append(warn);
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle(name)
+                .setMessage(msg.toString())
+                .setOnCancelListener(d -> tmp.delete());
+        if (ok) {
+            b.setPositiveButton("実行", (d, w) -> runExtra(tmp, name, r, false));
+            if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) {
+                b.setNeutralButton("X11 の画面で", (d, w) -> runExtra(tmp, name, r, true));
+            }
+        } else {
+            b.setPositiveButton("追加機能を開く", (d, w) -> {
+                tmp.delete();
+                startActivity(new Intent(this, LinuxAddonsActivity.class));
+            });
+        }
+        b.setNegativeButton("キャンセル", (d, w) -> tmp.delete());
+        b.show();
+    }
+
+    /** 写してから、コマンドプロンプトで動かす。x11 が真なら、X の画面を開いてそこで動かす (窓のあるアプリ用) */
+    private void runExtra(File tmp, String name, ExtraRunners.Runner r, boolean x11) {
+        if (!shell_ok()) {
+            tmp.delete();
+            return;
+        }
+        String safe = ExtraRunners.safeFileName(name);
+        String line;
+        try {
+            switch (r.needs) {
+                case WINE: {
+                    File dest = new File(Wine.shared(this), safe);
+                    copyFile(tmp, dest);
+                    line = "wine " + r.command.replace("%f", sq("D:\\" + safe));
+                    break;
+                }
+                case DOSBOX: {
+                    String dn = ExtraRunners.dosName(safe);
+                    File dir = new File(Linux.rootfs(this), "root/dos");
+                    dir.mkdirs();
+                    copyFile(tmp, new File(dir, dn));
+                    line = "x11 >/dev/null; linux sh -c " + sq(waitX11() + "exec dosbox " + sq("/root/dos/" + dn) + " -exit")
+                            + " >/dev/null 2>&1 &";
+                    break;
+                }
+                default: {
+                    File dir = new File(Linux.rootfs(this), "root/run");
+                    dir.mkdirs();
+                    copyFile(tmp, new File(dir, safe));
+                    String cmd = "cd /root/run && " + r.command.replace("%f", sq("/root/run/" + safe));
+                    line = x11 ? "x11 >/dev/null; linux sh -c " + sq(waitX11() + cmd) + " >/dev/null 2>&1 &"
+                            : "linux sh -c " + sq(cmd);
+                    break;
+                }
+            }
+        } catch (IOException e) {
+            note("写せませんでした: " + e.getMessage());
+            return;
+        } finally {
+            tmp.delete();
+        }
+        appendOutput("> " + line + "\n");
+        shell.send(line);
+    }
+
+    /** X サーバーが待ち受けるまで (最大 90 秒) 待つシェルの文 */
+    private static String waitX11() {
+        return "i=0; while [ ! -S /tmp/.X11-unix/X1 ] && [ $i -lt 90 ]; do sleep 1; i=$((i+1)); done; ";
+    }
+
+    private static void copyFile(File from, File to) throws IOException {
+        java.nio.file.Files.copy(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     }
 
     /** アプリに入っている、glibc 用のプログラムが使えるライブラリの名前 (CPU ごと)。起動時に裏で作る */
