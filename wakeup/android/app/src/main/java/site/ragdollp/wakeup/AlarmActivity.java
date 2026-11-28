@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -26,6 +28,8 @@ public class AlarmActivity extends Activity {
     static volatile boolean visible;
 
     private final Random rnd = new Random();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Button muteButton;
     private TextView progress;
     private TextView question;
     private TextView feedback;
@@ -52,7 +56,7 @@ public class AlarmActivity extends Activity {
         TextView clock = text(new SimpleDateFormat("H:mm", Locale.JAPAN).format(new Date()), 64, true);
         root.addView(clock);
         root.addView(text("起きる時間です！", 22, true));
-        root.addView(text("問題を解くまでアラームは止まりません。音量ボタンも効きません。", 14, false));
+        root.addView(text("問題を解くまでアラームは止まりません。音量ボタンも効きません。\n消音しても 5 分後にまた MAX で鳴ります。", 14, false));
 
         progress = text("", 18, true);
         progress.setPadding(0, dp(32), 0, dp(8));
@@ -80,6 +84,18 @@ public class AlarmActivity extends Activity {
         feedback = text("", 16, false);
         root.addView(feedback);
 
+        // 音量を 0 に: 5 分たっても問題が解かれていなければ再び MAX
+        muteButton = new Button(this);
+        muteButton.setTextSize(16);
+        muteButton.setAllCaps(false);
+        muteButton.setOnClickListener(v -> {
+            startService(new Intent(this, AlarmService.class).setAction(AlarmService.ACTION_MUTE));
+            handler.postDelayed(this::updateMute, 200);
+        });
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
+        mlp.topMargin = dp(32);
+        root.addView(muteButton, mlp);
+
         setContentView(root);
         nextQuestion();
     }
@@ -96,6 +112,26 @@ public class AlarmActivity extends Activity {
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private final Runnable muteTicker = new Runnable() {
+        @Override
+        public void run() {
+            updateMute();
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    private void updateMute() {
+        long left = AlarmService.muteUntil(this) - System.currentTimeMillis();
+        if (left > 0) {
+            long sec = (left + 999) / 1000;
+            muteButton.setText(String.format(Locale.JAPAN, "🔇 消音中 — あと %d:%02d で再び音量 MAX", sec / 60, sec % 60));
+            muteButton.setEnabled(false);
+        } else {
+            muteButton.setText("🔇 音量を 0 にする (5 分間)");
+            muteButton.setEnabled(true);
+        }
     }
 
     private void nextQuestion() {
@@ -135,12 +171,14 @@ public class AlarmActivity extends Activity {
         super.onResume();
         visible = true;
         if (!AlarmService.isRinging(this)) finishAndRemoveTask();
+        handler.post(muteTicker);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         visible = false;
+        handler.removeCallbacks(muteTicker);
     }
 
     @Override

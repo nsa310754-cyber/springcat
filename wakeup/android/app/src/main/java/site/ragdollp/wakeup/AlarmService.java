@@ -26,15 +26,24 @@ import java.io.File;
 
 /**
  * 鳴動本体。問題を解いて ACTION_DISMISS が来るまで、音量を MAX に固定して鳴らし続ける。
- * 殺されても START_STICKY / root ガード / 起動時の BootReceiver で鳴動を再開する。
+ * 時刻になった時にスマホを操作中なら、鳴らさずに「朝になりました」の通知だけ出す。
+ * 殺されても START_STICKY / root ガードで鳴動を再開する (電源を切っての再起動では鳴らさない)。
  */
 public class AlarmService extends Service {
     static final String ACTION_FIRE = "site.ragdollp.wakeup.action.FIRE";
     static final String ACTION_RESUME = "site.ragdollp.wakeup.action.RESUME";
     static final String ACTION_DISMISS = "site.ragdollp.wakeup.action.DISMISS";
+    static final String ACTION_MUTE = "site.ragdollp.wakeup.action.MUTE";
+
+    /** 「音量を0にする」で黙る時間。過ぎても問題が解かれていなければ再び MAX。 */
+    static final long MUTE_MS = 5 * 60_000L;
 
     private static final String CHANNEL = "alarm";
+    private static final String CHANNEL_CHECK = "check";
+    private static final String CHANNEL_MORNING = "morning";
     private static final int NOTIFY_ID = 1;
+    private static final int CHECK_ID = 2;
+    private static final int MORNING_ID = 3;
     private static final long TICK_MS = 1000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -43,6 +52,8 @@ public class AlarmService extends Service {
     private AudioManager audio;
     private AudioFocusRequest focus;
     private boolean ringing;
+    private boolean checking;
+    private boolean muted;
     private int ticks;
 
     static File ringingFlag(Context c) {
@@ -53,34 +64,72 @@ public class AlarmService extends Service {
         return ringingFlag(c).exists();
     }
 
+    static void clearRinging(Context c) {
+        ringingFlag(c).delete();
+        Store.prefs(c).edit().remove("muteUntil").commit();
+    }
+
+    /** 消音中なら解除時刻 (ms)、そうでなければ 0。 */
+    static long muteUntil(Context c) {
+        long t = Store.prefs(c).getLong("muteUntil", 0);
+        return t > System.currentTimeMillis() ? t : 0;
+    }
+
     @Override
     public IBinder onBind(Intent intent) { return null; }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
+        // 以下 2 つは鳴動画面 (前面) から startService で届くので前面化は不要
         if (ACTION_DISMISS.equals(action)) {
-            // 鳴動画面 (前面) から startService で届くので前面化は不要
             dismiss();
             return START_NOT_STICKY;
         }
-        // まず必ず前面化 (startForegroundService から 10 秒以内の義務)
-        startForegroundCompat();
-        if (ACTION_FIRE.equals(action)) {
+        if (ACTION_MUTE.equals(action)) {
+            if (isRinging(this)) {
+                Store.prefs(this).edit().putLong("muteUntil", System.currentTimeMillis() + MUTE_MS).commit();
+                applyMute();
+            }
+            return START_STICKY;
+        }
+
+        if (ACTION_FIRE.equals(action) && !isRinging(this)) {
+            if (checking) return START_STICKY;
             long at = intent.getLongExtra(Scheduler.EXTRA_AT, 0);
             int id = intent.getIntExtra(Scheduler.EXTRA_ID, 0);
-            if (!isRinging(this)) {
-                if (at > 0 && Store.prefs(this).getLong("lastFiredAt", 0) == at) {
-                    // root ガードからの重複起動 (既に鳴らして止めた) は無視
-                    stopIfIdle();
-                    return START_NOT_STICKY;
-                }
-                Store.prefs(this).edit().putLong("lastFiredAt", at).putInt("ringingId", id).commit();
-                RootGuard.markFired(this, at);
-                RootGuard.write(ringingFlag(this), String.valueOf(System.currentTimeMillis()));
+            // 判定中は静かな通知で前面化 (startForegroundService から 10 秒以内の義務)
+            startForegroundWith(CHECK_ID, checkNotification());
+            if (at > 0 && Store.prefs(this).getLong("lastFiredAt", 0) == at) {
+                // root ガードからの重複起動 (既に鳴らして止めた) は無視
+                stopIfIdle();
+                return START_NOT_STICKY;
             }
-        } else if (!isRinging(this)) {
+            Store.prefs(this).edit().putLong("lastFiredAt", at).putInt("ringingId", id)
+                    .remove("muteUntil").commit();
+            RootGuard.markFired(this, at);
+            checking = true;
+            new Thread(() -> {
+                boolean active = UserActivity.isActive(this);
+                handler.post(() -> {
+                    checking = false;
+                    if (active) {
+                        // 操作中 = もう起きている。鳴らさず通知だけ
+                        showMorningNotification();
+                        Scheduler.onDismissed(this, id);
+                        stopIfIdle();
+                    } else {
+                        RootGuard.write(ringingFlag(this), String.valueOf(System.currentTimeMillis()));
+                        startRinging();
+                    }
+                });
+            }).start();
+            return START_STICKY;
+        }
+
+        if (!isRinging(this)) {
             // RESUME / 再生成 (intent == null) だが鳴動中ではない
+            startForegroundWith(CHECK_ID, checkNotification());
             stopIfIdle();
             return START_NOT_STICKY;
         }
@@ -89,20 +138,46 @@ public class AlarmService extends Service {
     }
 
     private void stopIfIdle() {
-        if (!ringing) {
+        if (!ringing && !checking) {
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
         }
     }
 
-    private void startForegroundCompat() {
+    // ---------------------------------------------------------------- 通知
+
+    private void createChannels() {
         NotificationManager nm = getSystemService(NotificationManager.class);
         NotificationChannel ch = new NotificationChannel(CHANNEL, "アラーム鳴動", NotificationManager.IMPORTANCE_HIGH);
         ch.setSound(null, null);
         ch.setBypassDnd(true);
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ch);
+        NotificationChannel check = new NotificationChannel(CHANNEL_CHECK, "アラーム準備", NotificationManager.IMPORTANCE_MIN);
+        check.setSound(null, null);
+        nm.createNotificationChannel(check);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL_MORNING, "朝のお知らせ",
+                NotificationManager.IMPORTANCE_HIGH));
+    }
 
+    private Notification checkNotification() {
+        createChannels();
+        return new Notification.Builder(this, CHANNEL_CHECK)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("アラームの時刻です")
+                .build();
+    }
+
+    private void startForegroundWith(int id, Notification n) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(id, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        } else {
+            startForeground(id, n);
+        }
+    }
+
+    private void startAlarmForeground() {
+        createChannels();
         Intent open = new Intent(this, AlarmActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -116,16 +191,32 @@ public class AlarmService extends Service {
                 .setContentIntent(pi)
                 .setFullScreenIntent(pi, true)
                 .build();
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFY_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        } else {
-            startForeground(NOTIFY_ID, n);
-        }
+        // 別 ID で出し直すことで全画面通知として扱われる
+        startForegroundWith(NOTIFY_ID, n);
+        getSystemService(NotificationManager.class).cancel(CHECK_ID);
     }
+
+    private void showMorningNotification() {
+        createChannels();
+        PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(this, CHANNEL_MORNING)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("朝になりました")
+                .setContentText("スマホを操作中だったのでアラームは鳴らしませんでした")
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build();
+        getSystemService(NotificationManager.class).notify(MORNING_ID, n);
+    }
+
+    // ---------------------------------------------------------------- 鳴動
 
     private void startRinging() {
         if (ringing) return;
         ringing = true;
+        startAlarmForeground();
         audio = getSystemService(AudioManager.class);
 
         PowerManager pm = getSystemService(PowerManager.class);
@@ -137,25 +228,26 @@ public class AlarmService extends Service {
                     "cmd notification set_dnd off >/dev/null 2>&1 || settings put global zen_mode 0")).start();
             RootGuard.watch(this);
         }
-        forceMaxVolume();
-        AudioAttributes attrs = new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build();
+        AudioAttributes attrs = alarmAttrs();
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(attrs)
                 .setOnAudioFocusChangeListener(f -> { /* フォーカスを失っても鳴らし続ける */ })
                 .build();
         audio.requestAudioFocus(focus);
         startPlayer(attrs);
-
-        Vibrator v = getSystemService(Vibrator.class);
-        if (v != null && v.hasVibrator()) {
-            v.vibrate(VibrationEffect.createWaveform(new long[]{0, 800, 400}, 0),
-                    new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
-        }
+        // 消音中に再起動された場合 (アプリが殺されて root が復活させた等) は消音を引き継ぐ
+        muted = false;
+        if (muteUntil(this) > 0) applyMute();
+        else unmute();
         launchActivity();
         handler.post(tick);
+    }
+
+    private static AudioAttributes alarmAttrs() {
+        return new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
     }
 
     private void startPlayer(AudioAttributes attrs) {
@@ -171,7 +263,8 @@ public class AlarmService extends Service {
                 mp.setAudioAttributes(attrs);
                 mp.setDataSource(this, u);
                 mp.setLooping(true);
-                mp.setVolume(1f, 1f);
+                float v = muted ? 0f : 1f;
+                mp.setVolume(v, v);
                 mp.prepare();
                 mp.start();
                 player = mp;
@@ -179,6 +272,25 @@ public class AlarmService extends Service {
             } catch (Exception e) {
                 mp.release(); // ロック解除前で読めない着信音などは内蔵音にフォールバック
             }
+        }
+    }
+
+    /** 音もバイブも止める (再生は続けるので解除すると即座に鳴る)。 */
+    private void applyMute() {
+        muted = true;
+        if (player != null) player.setVolume(0f, 0f);
+        Vibrator v = getSystemService(Vibrator.class);
+        if (v != null) v.cancel();
+    }
+
+    private void unmute() {
+        muted = false;
+        forceMaxVolume();
+        if (player != null) player.setVolume(1f, 1f);
+        Vibrator v = getSystemService(Vibrator.class);
+        if (v != null && v.hasVibrator()) {
+            v.vibrate(VibrationEffect.createWaveform(new long[]{0, 800, 400}, 0),
+                    new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
         }
     }
 
@@ -196,13 +308,17 @@ public class AlarmService extends Service {
         public void run() {
             if (!ringing) return;
             ticks++;
-            // ボタンで音量を下げても 1 秒以内に MAX へ戻す
-            forceMaxVolume();
+            if (muted) {
+                // 5 分たっても問題が解かれていなければ再び MAX
+                if (muteUntil(AlarmService.this) == 0) unmute();
+            } else {
+                // ボタンで音量を下げても 1 秒以内に MAX へ戻す
+                forceMaxVolume();
+            }
             if (player == null || !player.isPlaying()) {
                 if (player != null) player.release();
                 player = null;
-                startPlayer(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                startPlayer(alarmAttrs());
             }
             // 鳴動画面から逃げたら 3 秒ごとに前面へ戻す
             if (!AlarmActivity.visible && ticks % 3 == 0) launchActivity();
@@ -224,10 +340,9 @@ public class AlarmService extends Service {
 
     private void dismiss() {
         int id = Store.prefs(this).getInt("ringingId", 0);
-        ringingFlag(this).delete();
+        clearRinging(this);
         stopRinging();
-        if (id != Scheduler.TEST_ID) Scheduler.onDismissed(this, id);
-        else Scheduler.scheduleNext(this);
+        Scheduler.onDismissed(this, id);
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }

@@ -86,11 +86,15 @@ public class MainActivity extends Activity {
         TextView help = new TextView(this);
         help.setTextSize(12);
         help.setPadding(0, dp(16), 0, 0);
-        help.setText("鳴動中は音量が 1 秒ごとに MAX へ戻され、計算問題を解くまで止まりません。\n"
+        help.setText("鳴動中は音量が 1 秒ごとに MAX へ戻され、計算問題を解くまで止まりません。"
+                + "「音量を 0 にする」で 5 分だけ黙らせられますが、解かないとまた MAX で鳴ります。\n"
+                + "時刻になった時にスマホを操作中なら、鳴らさずに「朝になりました」の通知だけ出します。"
+                + "画面がついていても、直前 5 分間触られていなければ普通に鳴ります"
+                + "(root なしの場合は「画面オン かつ ロック解除中」を操作中とみなします)。\n"
                 + "root を有効にすると: おやすみモードの強制解除、アプリを強制停止されても root の見張りが"
                 + "数秒で鳴動を再開、強制停止でアラーム予約が消えても設定時刻に鳴らす保険、"
                 + "鳴動画面を閉じても前面に戻す、などが働きます。\n"
-                + "鳴動中に再起動しても、起動後にまた鳴ります。");
+                + "電源を切って起動し直した場合は、起きている扱いでアラームを止めます。");
         root.addView(help);
 
         ScrollView sv = new ScrollView(this);
@@ -254,10 +258,12 @@ public class MainActivity extends Activity {
     private void testAlarm() {
         new AlertDialog.Builder(this)
                 .setTitle("テスト")
-                .setMessage("10 秒後に音量 MAX で鳴ります。テストでも問題を解かないと止まりません。")
+                .setMessage("10 秒後に鳴ります。\n"
+                        + "・画面を消して待つ (または 5 分以上触らない) → 音量 MAX で鳴動。テストでも問題を解かないと止まりません\n"
+                        + "・スマホを操作したまま待つ → 鳴らさず「朝になりました」の通知だけ")
                 .setPositiveButton("鳴らす", (d, w) -> {
                     Scheduler.scheduleTest(this, System.currentTimeMillis() + 10_000);
-                    Toast.makeText(this, "10 秒後に鳴ります (画面を消して待っても OK)", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "10 秒後にアラームの時刻になります", Toast.LENGTH_LONG).show();
                 })
                 .setNegativeButton("やめる", null)
                 .show();
