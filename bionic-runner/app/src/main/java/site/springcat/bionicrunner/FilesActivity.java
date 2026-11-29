@@ -100,6 +100,10 @@ public class FilesActivity extends Activity {
     /** 表示中の中身。編集できるファイルでは EditText、閲覧のみでは選択できる TextView */
     private TextView editorText;
     private Button saveButton;
+    /** 制御文字の表示の切り替え (エディターの下の帯) */
+    private Button controlButton;
+    /** 表示中のファイルの中身 (表示の切り替えで、読み直さずに描き直すため) */
+    private byte[] shownData;
     private String editorPath;
     private boolean editorDirty;
 
@@ -947,6 +951,9 @@ public class FilesActivity extends Activity {
         saveButton.setTextColor(0xFF4ADE80);
         bar.addView(saveButton);
         bar.addView(barButton("閉じる", v -> closeEditor()));
+        controlButton = barButton("", v -> toggleControlPictures());
+        refreshControlButton();
+        bar.addView(controlButton);
         col.addView(bar);
         return col;
     }
@@ -978,14 +985,24 @@ public class FilesActivity extends Activity {
         }
         boolean canEdit = RootSession.isEditable(parent(path), appFiles) && !binary && !truncated;
         String note;
-        final String text;
+        String text;
+        boolean pictures = Prefs.controlPictures(this);
+        shownData = data;
         if (binary) {
             note = "バイナリファイル (先頭 " + Math.min(length, HEX_BYTES) + " バイトを 16 進表示)";
-            text = hexDump(data, Math.min(length, HEX_BYTES));
+            text = hexDump(data, Math.min(length, HEX_BYTES), pictures);
         } else {
-            note = truncated ? "大きいため先頭 " + (MAX_VIEW / 1024) + " KB だけ表示 (編集不可)"
-                    : canEdit ? "編集できます" : "閲覧のみ";
             text = new String(data, 0, length, StandardCharsets.UTF_8);
+            String shown = pictures ? controlPictures(text) : text;
+            if (!shown.equals(text)) {
+                // 記号に置き換えたまま保存すると中身が変わってしまうので、このときは編集させない
+                canEdit = false;
+                note = "見えない制御文字を記号 (␀ ␡ など) で表示しています。編集するには「制御文字」を「そのまま」にしてください";
+            } else {
+                note = truncated ? "大きいため先頭 " + (MAX_VIEW / 1024) + " KB だけ表示 (編集不可)"
+                        : canEdit ? "編集できます" : "閲覧のみ";
+            }
+            text = shown;
         }
         editorPath = path;
         editorTitle.setText(path + "\n" + note);
@@ -1036,7 +1053,52 @@ public class FilesActivity extends Activity {
         editor.setVisibility(View.VISIBLE);
     }
 
+    /** 制御文字の表示を切り替えて、今のファイルを描き直す */
+    private void toggleControlPictures() {
+        if (editorDirty) {
+            toast("保存していない変更があります。保存してから切り替えてください");
+            return;
+        }
+        Prefs.setControlPictures(this, !Prefs.controlPictures(this));
+        refreshControlButton();
+        if (editorPath != null && shownData != null) showFile(editorPath, shownData);
+    }
+
+    private void refreshControlButton() {
+        if (controlButton == null) return;
+        controlButton.setText(Prefs.controlPictures(this) ? "制御文字: 記号 (␡)" : "制御文字: そのまま");
+    }
+
+    /**
+     * 見えない制御文字を、1 文字の大きさの記号に置き換える (Unicode の Control Pictures: 0x00 → ␀、0x1B → ␛、
+     * 0x7F → ␡ など)。改行とタブはそのまま。CR は、改行の前 (CRLF) ならそのまま、単独なら ␍
+     */
+    static String controlPictures(String s) {
+        StringBuilder sb = null;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            char rep = 0;
+            if (c < 0x20 && c != '\n' && c != '\t' && !(c == '\r' && i + 1 < s.length() && s.charAt(i + 1) == '\n')) {
+                rep = (char) (0x2400 + c);
+            } else if (c == 0x7f) {
+                rep = '\u2421';
+            }
+            if (rep != 0) {
+                if (sb == null) sb = new StringBuilder(s.length()).append(s, 0, i);
+                sb.append(rep);
+            } else if (sb != null) {
+                sb.append(c);
+            }
+        }
+        return sb == null ? s : sb.toString();
+    }
+
     static String hexDump(byte[] d, int length) {
+        return hexDump(d, length, false);
+    }
+
+    /** 16 進表示。pictures なら、右の欄の制御文字を記号 (␀ ␡ など) で、そうでなければ「.」で出す */
+    static String hexDump(byte[] d, int length, boolean pictures) {
         StringBuilder sb = new StringBuilder();
         for (int off = 0; off < length; off += 8) {
             sb.append(String.format("%06x ", off));
@@ -1045,7 +1107,10 @@ public class FilesActivity extends Activity {
                 if (off + i < length) {
                     int b = d[off + i] & 255;
                     sb.append(String.format(" %02x", b));
-                    text.append(b >= 32 && b < 127 ? (char) b : '.');
+                    if (b >= 32 && b < 127) text.append((char) b);
+                    else if (pictures && b < 32) text.append((char) (0x2400 + b));
+                    else if (pictures && b == 127) text.append('\u2421');
+                    else text.append('.');
                 } else {
                     sb.append("   ");
                 }

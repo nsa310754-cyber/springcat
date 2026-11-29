@@ -33,6 +33,18 @@ final class Prefs {
         sp(c).edit().putBoolean("scan", on).apply();
     }
 
+    /**
+     * エクスプローラーで、見えない制御文字 (0x00〜0x1F・0x7F) を、1 文字の大きさの記号 (␀ ␁ … ␟ ␡) で表示するか
+     * (既定は表示する)
+     */
+    static boolean controlPictures(Context c) {
+        return sp(c).getBoolean("control_pictures", true);
+    }
+
+    static void setControlPictures(Context c, boolean on) {
+        sp(c).edit().putBoolean("control_pictures", on).apply();
+    }
+
     /** root が使えない理由の説明を、起動時に自動で出したことがあるか */
     static boolean rootExplained(Context c) {
         return sp(c).getBoolean("rootExplained", false);
