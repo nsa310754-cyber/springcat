@@ -3295,6 +3295,7 @@ Tブロック専用: 1</div>
       <option value="8">8</option>
     </select>
     <button id="minigameColorBtn" onclick="openMinigameColorPicker()" style="background:linear-gradient(135deg,#334155,#0f172a);color:#e5e7eb;border:1px solid rgba(148,163,184,0.4);padding:4px 12px;border-radius:8px;font-weight:bold;font-size:12px;cursor:pointer;"><span id="minigameColorBtnLabel">5</span> <span style="font-size:10px;opacity:0.7;">▼</span></button>
+    <button id="minigameSolvableBtn" onclick="toggleMinigameSolvable()" style="display:none;background:linear-gradient(135deg,#334155,#0f172a);color:#e5e7eb;border:1px solid rgba(148,163,184,0.4);padding:4px 10px;border-radius:8px;font-weight:bold;font-size:12px;cursor:pointer;margin-left:6px;">🧩 全消し保証: OFF</button>
     <span id="minigameSizeArea" style="display:none;margin-left:6px;">
       <span data-i18n="minigameSizeLabel">サイズ:</span>
       <select id="minigameSizeSel" onchange="applyMinigameSize()" style="display:none;">
@@ -8641,9 +8642,9 @@ const ACHIEVEMENTS = [
   { id:'minigame_clear_3',     tier:'easy',    icon:'🎮', check: ()=> (_minigameClearsByColor && _minigameClearsByColor[3] >= 1) },
   { id:'minigame_clear_4',     tier:'normal',  icon:'🎮', check: ()=> (_minigameClearsByColor && _minigameClearsByColor[4] >= 1) },
   { id:'minigame_clear_5',     tier:'normal',  icon:'🎮', check: ()=> (_minigameClearsByColor && _minigameClearsByColor[5] >= 1) },
-  { id:'minigame_clear_6',     tier:'hard',    icon:'🎮', check: ()=> (_minigameClearsByColor && _minigameClearsByColor[6] >= 1) },
-  { id:'minigame_clear_7',     tier:'hard',    icon:'🎮', check: ()=> (_minigameClearsByColor && _minigameClearsByColor[7] >= 1) },
-  { id:'minigame_clear_8',     tier:'extreme', icon:'🎮', check: ()=> (_minigameClearsByColor && _minigameClearsByColor[8] >= 1) },
+  { id:'minigame_clear_6',     tier:'extreme',    icon:'🎮', check: ()=> (_minigameClearsByColor && _minigameClearsByColor[6] >= 1) },
+  { id:'minigame_clear_7',     tier:'extreme',    icon:'🎮', check: ()=> (_minigameClearsByColor && _minigameClearsByColor[7] >= 1) },
+  { id:'minigame_clear_8',     tier:'ultra', icon:'🎮', check: ()=> (_minigameClearsByColor && _minigameClearsByColor[8] >= 1) },
   // 累計クリア回数
   { id:'minigame_clear_10',    tier:'hard',    icon:'🎮', check: ()=> _minigameClearCount >= 10 },
   { id:'minigame_clear_50',    tier:'extreme', icon:'🎮', check: ()=> _minigameClearCount >= 50 },
@@ -26552,12 +26553,14 @@ function unlockMinigame(){
 // ミニゲーム用の色数設定
 let minigameColors = 5  // 3〜8
 let minigameSize   = 15 // 5〜20 (デフォルト15)
+let minigameSolvable = false // 🧩 どんどん消そう: 必ず全消しできる盤面を出す
 
 const MINIGAME_PREFS_KEY = 'blockdestory_minigamePrefs_v1'
 function _saveMinigamePrefs(){
   try{ localStorage.setItem(MINIGAME_PREFS_KEY, JSON.stringify({
     colors: minigameColors,
     size: minigameSize,
+    solvable: minigameSolvable,
   })) }catch(e){}
 }
 function _loadMinigamePrefs(){
@@ -26569,6 +26572,8 @@ function _loadMinigamePrefs(){
     if(typeof raw.size === 'number' && raw.size >= 5 && raw.size <= 20){
       minigameSize = raw.size
     }
+    minigameSolvable = raw.solvable === true
+    if(typeof _syncMinigameSolvableBtn === 'function') _syncMinigameSolvableBtn()
     // UI を同期
     const cs = document.getElementById('minigameColorSel')
     if(cs) cs.value = String(minigameColors)
@@ -26577,6 +26582,128 @@ function _loadMinigamePrefs(){
     if(typeof _syncMinigamePickerLabels === 'function') _syncMinigamePickerLabels()
   }catch(e){}
 }
+
+// 🧩 全消し保証の盤面を「最後に消すかたまり」から逆向きに組み立てる
+//   空の盤面から始めて、かたまり (同じ色 2〜4 個の縦一列 / 横一列) を1つずつ「差し込む」。
+//   差し込んだかたまりが、その時点で同じ色の隣を持たない (= それだけで1つのかたまり) なら、
+//   遊ぶ側がそのかたまりを消すと、差し込む前の盤面にそのまま戻る (下に落ちる・空いた列は左へ詰まる)。
+//   なので、差し込んだ順の逆に消していけば必ず全消しできる。
+//   置けなくなったら数手戻り、それでもだめなら作り直す。maxMs を過ぎたら null (作れなかった)。
+//   列は左詰め・下から上 (cols[c][0] が一番下)。
+function _mgSolvableCols(N, K, maxMs, rnd, hist){
+  rnd = rnd || Math.random
+  const t0 = Date.now(), NN = N * N
+  const ri = function(a, b){ return a + Math.floor(rnd() * (b - a + 1)) }   // a〜b の整数
+  const steps = []   // { cols, cells, total }
+  let fails = 0, budget = 0
+  for(let it = 0; ; it++){
+    if((it & 1023) === 0 && Date.now() - t0 > (maxMs || 1500)) return null
+    // 戻ってもうまくいかない時は、最初から作り直す
+    if(++budget > NN * 80){ budget = 0; fails = 0; steps.length = 0 }
+    const top = steps.length ? steps[steps.length - 1] : null
+    const cols = top ? top.cols : [], total = top ? top.total : 0
+    if(total === NN){
+      if(hist){ hist.length = 0; steps.forEach(function(s){ hist.push({ cols:s.cols, cells:s.cells }) }) }
+      return cols.map(function(x){ return x.slice() })
+    }
+    // 置けない状態が続いたら数手ぶん戻る
+    if(fails > 120){ fails = 0; steps.splice(Math.max(0, steps.length - ri(1, 6))); continue }
+    const W = cols.length, rem = NN - total
+    // 差し込み方を1つ決める
+    let plan = null
+    if(rnd() < 0.5){
+      // ① 縦一列: 既存の列か、新しい列に k 個
+      const k = ri(2, Math.min(4, rem))
+      if(W < N && (W === 0 || rnd() < (N - W) / N)) plan = { type:'vnew', p:ri(0, W), k:k }
+      else {
+        const c = ri(0, W - 1), hgt = cols[c].length
+        if(hgt + k > N){ fails++; continue }
+        plan = { type:'v', c:c, h:(rnd() < 0.4 ? hgt : ri(0, hgt)), k:k }   // 一番上に積むと隣が少なく置きやすい
+      }
+    } else {
+      // ② 横一列: となり合う m 列の同じ高さに1個ずつ (新しい列なら一番下)
+      const m = ri(2, Math.min(4, rem))
+      if(W < N && (W < 2 || rnd() < (N - W) / N)){
+        if(W + m > N){ fails++; continue }
+        plan = { type:'hnew', p:ri(0, W), m:m }
+      } else {
+        if(W < m){ fails++; continue }
+        const c0 = ri(0, W - m)
+        let minH = N
+        for(let i = 0; i < m; i++){ if(cols[c0 + i].length >= N){ minH = -1; break } minH = Math.min(minH, cols[c0 + i].length) }
+        if(minH < 0){ fails++; continue }
+        plan = { type:'h', c0:c0, m:m, h:(rnd() < 0.4 ? minH : ri(0, minH)) }
+      }
+    }
+    // 差し込んだ後の盤面を作る (色は仮に 0)
+    const nc = cols.map(function(x){ return x.slice() }), cells = []
+    if(plan.type === 'v'){ const a = []; for(let i = 0; i < plan.k; i++){ a.push(0); cells.push([plan.c, plan.h + i]) } nc[plan.c].splice.apply(nc[plan.c], [plan.h, 0].concat(a)) }
+    else if(plan.type === 'vnew'){ const a = []; for(let i = 0; i < plan.k; i++){ a.push(0); cells.push([plan.p, i]) } nc.splice(plan.p, 0, a) }
+    else if(plan.type === 'h'){ for(let i = 0; i < plan.m; i++){ nc[plan.c0 + i].splice(plan.h, 0, 0); cells.push([plan.c0 + i, plan.h]) } }
+    else { const add = []; for(let i = 0; i < plan.m; i++){ add.push([0]); cells.push([plan.p + i, 0]) } nc.splice.apply(nc, [plan.p, 0].concat(add)) }
+    // かたまりのまわりにある色 (かたまり自身は除く) と同じ色は使えない
+    const inG = {}; cells.forEach(function(p){ inG[p[0] + ',' + p[1]] = true })
+    const ban = {}
+    cells.forEach(function(p){
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function(d){
+        const x = p[0] + d[0], y = p[1] + d[1]
+        if(x < 0 || x >= nc.length || y < 0 || y >= nc[x].length || inG[x + ',' + y]) return
+        ban[nc[x][y]] = true
+      })
+    })
+    const ok = []; for(let col = 1; col <= K; col++) if(!ban[col]) ok.push(col)
+    if(!ok.length){ fails++; continue }
+    const color = ok[ri(0, ok.length - 1)]
+    cells.forEach(function(p){ nc[p[0]][p[1]] = color })
+    // 埋められなくなる形は避ける: 残り1マス / 列がそろった後、となり合う「まだ空きのある列」のまとまりの空きが1マスだけ
+    if(rem - cells.length === 1){ fails++; continue }
+    if(nc.length === N){
+      let run = 0, bad = false
+      for(let i = 0; i <= N; i++){
+        const f = i < N ? N - nc[i].length : 0
+        if(f > 0) run += f
+        else { if(run === 1) bad = true; run = 0 }
+      }
+      if(bad){ fails++; continue }
+    }
+    steps.push({ cols:nc, cells:cells, total:total + cells.length }); fails = 0
+  }
+}
+// 🧩 どんどん消そう「全消し保証」: 今の盤面 (grid) を逆向きに組み立てた盤面に置き換える。
+//   作れなかった時 (3色の大きい盤面など) は今の盤面のまま、そのことを知らせる。
+function _mgApplySolvableBoard(){
+  const N = numRows, K = availableColors.length
+  if(N !== numCols || K < 2) return false
+  const cols = _mgSolvableCols(N, K, K <= 3 ? 2000 : 1500)
+  if(!cols){
+    const L = (typeof currentLang !== 'undefined') ? currentLang : 'ja'
+    const m = { ja:'🧩 この色数・大きさでは全消し保証の盤面を作れませんでした。今回はふつうの盤面です。', en:'🧩 Could not build a guaranteed-clear board for this size and color count. This is a normal board.', ko:'🧩 이 색상 수·크기로는 전부 지우기 보장 판을 만들지 못했습니다. 이번에는 일반 판입니다.', zh:'🧩 此颜色数·尺寸无法生成保证可全部消除的盘面。本局为普通盘面。' }
+    setTimeout(function(){ if(typeof appAlert === 'function') appAlert(m[L] || m.ja, { icon:'🧩' }) }, 300)
+    return false
+  }
+  // 列 (下から上) → grid[行][列] (上から下)
+  for(let c = 0; c < N; c++) for(let y = 0; y < N; y++) grid[N - 1 - y][c] = availableColors[cols[c][y] - 1]
+  return true
+}
+function _syncMinigameSolvableBtn(){
+  const b = document.getElementById('minigameSolvableBtn'); if(!b) return
+  const L = (typeof currentLang !== 'undefined') ? currentLang : 'ja'
+  const m = { ja:'🧩 全消し保証', en:'🧩 Solvable', ko:'🧩 클리어 보장', zh:'🧩 保证可解' }
+  b.textContent = (m[L] || m.ja) + ': ' + (minigameSolvable ? 'ON' : 'OFF')
+  b.style.background = minigameSolvable ? 'linear-gradient(135deg,#16a34a,#15803d)' : 'linear-gradient(135deg,#334155,#0f172a)'
+}
+function toggleMinigameSolvable(){
+  minigameSolvable = !minigameSolvable
+  _syncMinigameSolvableBtn()
+  _saveMinigamePrefs()
+  // どんどん消そう中なら新しい盤面にする (色数の変更と同じ)
+  if(currentMode === 'minigame' && _minigameVariant === 'normal'){
+    const n = isMinigameSizeUnlocked() ? Math.max(5, Math.min(20, minigameSize || 15)) : 15
+    numRows = numCols = n
+    initGame()
+  }
+}
+window.toggleMinigameSolvable = toggleMinigameSolvable
 
 function applyMinigameColors(){
   const sel = document.getElementById('minigameColorSel')
@@ -34254,7 +34381,11 @@ function applyMinigameVariant(){
     if(colorLabel) colorLabel.style.display = 'none'
     if(colorBtn) colorBtn.style.display = 'none'
     if(sizeArea) sizeArea.style.display = 'none'
+    const solvBtn0 = document.getElementById('minigameSolvableBtn'); if(solvBtn0) solvBtn0.style.display = 'none'
   } else {
+    // 🧩 全消し保証ボタンは どんどん消そう だけ
+    const solvBtn = document.getElementById('minigameSolvableBtn')
+    if(solvBtn){ solvBtn.style.display = (_minigameVariant === 'normal') ? '' : 'none'; _syncMinigameSolvableBtn() }
     // 🎯 どんどん消そう: 色数とサイズ選択を表示 (専用UI。他バリアントでは非表示)
     if(colorLabel) colorLabel.style.display = ''
     if(colorBtn) colorBtn.style.display = ''
@@ -38719,6 +38850,10 @@ function initGame(resetScore=true){
       row.push((_boroOn && isBoroHoleAt(r, c)) ? null : generateCell())
     }
     grid.push(row)
+  }
+  // 🧩 どんどん消そう「全消し保証」ON: 必ず全消しできる盤面に置き換える
+  if(currentMode === 'minigame' && _minigameVariant === 'normal' && minigameSolvable && typeof _mgApplySolvableBoard === 'function'){
+    try { _mgApplySolvableBoard() } catch(e){ console.warn('[minigame solvable]', e) }
   }
   // ⬛ 大きなブロックモード: 画面外バッファ/大玉状態を初期化 (新規時はプレイ回数も加算)
   if(currentMode==='bigblock'){
@@ -56384,7 +56519,7 @@ window.endGame = function(){
 const MODE_SUBDETAILS = {
   ja: {
     minigame: { title:'🎮 ミニゲーム — 各モードの説明', items:[
-      {emoji:'🎯', label:'どんどん消そう', desc:'15×15。ブロックは上から降らない。同色を消して空になった列は右側が左へ一斉に移動。全消しで「🎉 おめでとう!」。爆弾・アイテム無しの純パズル。(ミニゲーム解禁後すぐ選べる)'},
+      {emoji:'🎯', label:'どんどん消そう', desc:'15×15。ブロックは上から降らない。同色を消して空になった列は右側が左へ一斉に移動。全消しで「🎉 おめでとう!」。爆弾・通常アイテム無しのパズル。ただし ミニゲームのチャレンジ9をクリアし、💎ショップで「最後の希望」を買っていれば、1ゲームに1個 (銀ノード#5 で2個) ブロックを1つ消せる。「🧩 全消し保証」をONにすると、必ず全消しできる盤面が出る (3色の大きい盤面は作れないことがある)。(ミニゲーム解禁後すぐ選べる)'},
       {emoji:'⚔️', label:'チャレンジ', desc:'特殊ルールのミッションに挑戦するモード。クリアで報酬・実績。(ミニゲーム解禁後すぐ選べる)'},
       {emoji:'📦', label:'箱埋もれ', desc:'壊せない箱ブロックが埋まった盤面。周囲を消して箱を露出させ処理していく。(ミニゲーム解禁後すぐ選べる)'},
       {emoji:'🌈', label:'楽園', desc:'レインボー中心の爽快消しモード。(ミニゲーム解禁後すぐ選べる)'},
@@ -56416,7 +56551,7 @@ const MODE_SUBDETAILS = {
   },
   en: {
     minigame: { title:'🎮 Mini Game — Mode details', items:[
-      {emoji:'🎯', label:'Clear-em-up', desc:'15×15. No blocks fall from above. Empty columns make the right side shift left together. Clear all for "🎉". No bombs/items — pure puzzle. (available right after unlocking Mini Game)'},
+      {emoji:'🎯', label:'Clear-em-up', desc:'15×15. No blocks fall from above. Empty columns make the right side shift left together. Clear all for "🎉". No bombs or normal items. If you have cleared Mini Game Challenge 9 and bought "Last Hope" in the 💎 shop, you can remove one block per game (two with Silver node #5). Turn on "🧩 Solvable" to always get a board that can be fully cleared (large 3-color boards may not be possible). (available right after unlocking Mini Game)'},
       {emoji:'⚔️', label:'Challenge', desc:'Missions with special rules; clearing grants rewards & achievements. (available right after unlocking Mini Game)'},
       {emoji:'📦', label:'Box Buried', desc:'Board buried with unbreakable box blocks; clear around them to expose and handle them. (available right after unlocking Mini Game)'},
       {emoji:'🌈', label:'Paradise', desc:'Rainbow-centric satisfying clears. (available right after unlocking Mini Game)'},
@@ -56448,7 +56583,7 @@ const MODE_SUBDETAILS = {
   },
   ko: {
     minigame: { title:'🎮 미니게임 — 각 모드 설명', items:[
-      {emoji:'🎯', label:'팡팡 지우기', desc:'15×15. 블록은 위에서 내려오지 않음. 빈 열이 생기면 오른쪽 열들이 일제히 왼쪽으로 이동. 전부 지우면 "🎉". 폭탄·아이템 없는 순수 퍼즐. (미니게임 해금 후 바로 선택 가능)'},
+      {emoji:'🎯', label:'팡팡 지우기', desc:'15×15. 블록은 위에서 내려오지 않음. 빈 열이 생기면 오른쪽 열들이 일제히 왼쪽으로 이동. 전부 지우면 "🎉". 폭탄·일반 아이템 없는 퍼즐. 단, 미니게임 챌린지 9를 클리어하고 💎상점에서 「마지막 희망」을 사면 1게임에 1개 (은 노드#5로 2개) 블록을 하나 지울 수 있음. 「🧩 클리어 보장」을 ON 하면 반드시 전부 지울 수 있는 판이 나옴 (3색 큰 판은 만들지 못할 수 있음). (미니게임 해금 후 바로 선택 가능)'},
       {emoji:'⚔️', label:'챌린지', desc:'특수 규칙의 미션에 도전. 클리어 시 보상·업적. (미니게임 해금 후 바로 선택 가능)'},
       {emoji:'📦', label:'상자 매몰', desc:'부술 수 없는 상자 블록이 묻힌 판. 주위를 지워 상자를 드러내 처리. (미니게임 해금 후 바로 선택 가능)'},
       {emoji:'🌈', label:'낙원', desc:'무지개 중심의 상쾌한 제거 모드. (미니게임 해금 후 바로 선택 가능)'},
@@ -56480,7 +56615,7 @@ const MODE_SUBDETAILS = {
   },
   zh: {
     minigame: { title:'🎮 迷你游戏 — 各模式说明', items:[
-      {emoji:'🎯', label:'尽情消除', desc:'15×15。方块不会从上方落下。清空的列会让右侧列一起左移。全部消除即「🎉」。无炸弹·道具的纯解谜。(迷你游戏解锁后即可选择)'},
+      {emoji:'🎯', label:'尽情消除', desc:'15×15。方块不会从上方落下。清空的列会让右侧列一起左移。全部消除即「🎉」。无炸弹·普通道具的解谜。但若已通关迷你游戏挑战9并在💎商店购买「最后的希望」，每局可消除1个方块 (银节点#5 时2个)。开启「🧩 保证可解」后，必定出现可全部消除的盘面 (3色的大盘面可能无法生成)。(迷你游戏解锁后即可选择)'},
       {emoji:'⚔️', label:'挑战', desc:'挑战特殊规则的任务，通关获得奖励·成就。(迷你游戏解锁后即可选择)'},
       {emoji:'📦', label:'箱子掩埋', desc:'埋有无法破坏的箱子方块的棋盘，消除周围以露出并处理。(迷你游戏解锁后即可选择)'},
       {emoji:'🌈', label:'乐园', desc:'以彩虹为主的爽快消除模式。(迷你游戏解锁后即可选择)'},
