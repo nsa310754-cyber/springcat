@@ -244,7 +244,7 @@ public class LinuxAddonsActivity extends Activity {
                 if (wine) list.addView(monoRow(mono, monoSize));
                 if (wine) list.addView(webView2Row(wv2Version, wv2Size));
                 for (LinuxAddons.Addon a : LinuxAddons.ALL) {
-                    if (!a.language) list.addView(row(a, LinuxAddons.installed(a, pkgs)));
+                    if (!a.language && !a.decompiler) list.addView(row(a, LinuxAddons.installed(a, pkgs)));
                 }
                 // プログラミング言語は見出しの下にまとめる
                 list.addView(sectionTitle("プログラミング言語",
@@ -252,6 +252,19 @@ public class LinuxAddonsActivity extends Activity {
                                 + "ファイルは /sdcard (端末の内部ストレージ) に置くと、Android 側と受け渡しできます。"));
                 for (LinuxAddons.Addon a : LinuxAddons.ALL) {
                     if (a.language) list.addView(row(a, LinuxAddons.installed(a, pkgs)));
+                }
+                // ソースコードの復元 (逆コンパイル) の道具
+                list.addView(sectionTitle("ソースコードの復元",
+                        "実行の形のファイル (APK・exe・ELF など) から、読めるソースコードの形を作る道具です。"
+                                + "下の「ソースコードの復元を開く」で、ファイルと保存先を選んで使います。"
+                                + "元のソースそのもの (コメントや名前) は戻りません。"));
+                android.widget.Button open = new android.widget.Button(this);
+                open.setText("ソースコードの復元を開く");
+                open.setAllCaps(false);
+                open.setOnClickListener(v -> startActivity(new android.content.Intent(this, DecompileActivity.class)));
+                list.addView(open);
+                for (LinuxAddons.Addon a : LinuxAddons.ALL) {
+                    if (a.decompiler) list.addView(row(a, LinuxAddons.installed(a, pkgs)));
                 }
             });
         }, "linux-addons-list").start();

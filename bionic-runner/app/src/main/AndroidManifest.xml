@@ -181,6 +181,13 @@
             android:persistableMode="persistNever"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
+        <!-- ソースコードの復元 (逆コンパイル): jadx・ILSpy・radare2 (Linux の追加機能) で -->
+        <activity
+            android:name=".DecompileActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:taskAffinity="site.springcat.bionicrunner.decompile" />
+
         <!-- タスク マネージャー: 動いているものの一覧・切り替え・タスクの終了 -->
         <activity
             android:name=".TaskManagerActivity"

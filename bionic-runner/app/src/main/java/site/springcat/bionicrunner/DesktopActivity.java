@@ -71,6 +71,8 @@ public class DesktopActivity extends Activity {
     private static final int KIND_SHORTCUT = 15;
     /** Linux の追加機能で入れた、画面を持つアプリ (Chromium など)。X11 の画面で起動する */
     private static final int KIND_LINUX_APP = 16;
+    /** ソースコードの復元 (逆コンパイル) */
+    private static final int KIND_DECOMPILE = 17;
 
     /** デスクトップのアイコン 1 個 */
     private static final class Item {
@@ -638,6 +640,7 @@ public class DesktopActivity extends Activity {
         if (Linux.supported(this)) {
             items.add(new Item(KIND_X11, "X11", "X", 0xFF1E3A5F, null));
             items.add(new Item(KIND_LINUX_ADDONS, "Linux の追加機能", "+L", 0xFF0F766E, null));
+            items.add(new Item(KIND_DECOMPILE, "ソースコードの復元", "</>", 0xFF6D28D9, null));
         }
         items.add(new Item(KIND_ADD, "プログラムを追加", "+", 0xFF16A34A, null));
         items.add(new Item(KIND_APK, "APK を入れる", "APK", 0xFF65A30D, null));
@@ -955,6 +958,11 @@ public class DesktopActivity extends Activity {
             case KIND_SECURITY:
                 closeStartMenu();
                 startActivity(new Intent(this, SecurityActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                break;
+            case KIND_DECOMPILE:
+                closeStartMenu();
+                startActivity(new Intent(this, DecompileActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 break;
             case KIND_LINUX_ADDONS:

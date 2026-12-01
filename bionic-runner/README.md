@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.55.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.55.0.README.txt`](dist/BionicRunner-1.55.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.56.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.56.0.README.txt`](dist/BionicRunner-1.56.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.55)
+## 最近の主な追加 (1.35〜1.56)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.56 | **ソースコードの復元 (逆コンパイル)**: APK・dex・jar → Java (jadx)、.NET の exe・dll → C# (ILSpy)、ネイティブの exe・ELF・.so → C に近い形 (radare2)。道具は Linux の追加機能から入れ、保存先のフォルダを選べる |
 | 1.55 | **パソコンのように、いくつも同時に動かせる**: 登録したプログラムは 1 つずつ別の窓 (タスク) で動き、窓を閉じたり □ で切り替え・一覧から消したりしても止まらない。デスクトップの「▤ タスク」(タスク マネージャー) で切り替えと「タスクの終了」 |
 | 1.54 | **Android の実行の形を直接開く**: dex (と dex の入った jar) を ART で実行、.so を読み込んで関数を呼ぶ、分割 APK のまとめ (.apks・.xapk・.apkm) をまとめてインストール |
 | 1.53 | **管理者として実行**: ホーム画面のアイコンの長押しから、確認 (Windows のユーザーアカウント制御のような画面) のあと root で実行 |
@@ -405,6 +406,25 @@ APK もインストールできるアプリ。
   - 確かめたこと (PC で、同じ検査の部分を動かして): F-Droid・Fossify Gallery・Termux・OshiLog・BlockDestroy の
     APK は、どれも危険な記述なし (Termux の中のツール集のファイル名 `bin/mkfs.cramfs` に反応していたので、
     「フォーマット」の項目を、装置 (`/dev/…`) を相手に使う記述だけにした)。
+- **ソースコードの復元 (逆コンパイル) (1.56.0〜)** (`DecompileActivity`・`Decompilers`)
+  - デスクトップの「ソースコードの復元」か、Linux の追加機能の「ソースコードの復元を開く」から使う。
+    ① ファイルを選ぶ → ② 保存先のフォルダを選ぶ (Android のフォルダ選択。次回も覚えている) → ③ 復元を始める。
+    できたものは、選んだフォルダの中の「名前_source」フォルダに入る。大きいファイルは時間がかかる (「中止」で止められる)。
+  - ファイルの中身を見て、道具を選ぶ:
+
+    | ファイル | できるもの | 道具 (Linux の追加機能) |
+    | --- | --- | --- |
+    | APK・分割 APK (.apks・.xapk・.apkm・.aab)・dex・jar・class | Java のソース (Kotlin のアプリも Java の形) とリソース | jadx 1.5.6 |
+    | .NET の exe・dll (C#・VB.NET などで作ったもの。PE の CLI ヘッダーで見分ける) | C# のソースとプロジェクト (.csproj) | ILSpy (ilspycmd 11.2) |
+    | ネイティブの exe・ELF・.so・macOS のもの (C・C++・Rust・Go など) | 関数ごとの「C に近い形」の読み物 (.c) と、取り込む関数・文字列などの一覧 | radare2 6.1 (`pdc`) |
+
+  - **元のソースそのものは戻らない**: コメント・変数の名前・書き方は失われている。ネイティブのものは C に近いだけの読み物で、
+    そのままではコンパイルできない。C# にできるのは .NET で作ったものだけ (C で作った exe や ELF は C# にはできない)。
+  - 他の人のソフトの解析は、利用規約で禁止されていることがある。自分で作ったものや、許可のあるものに使う (画面にも書いてある)。
+  - ファイルは Linux 環境の中 (`/root/decompile`) に写して復元し、終わったら消す。端末の外へは送らない。
+  - 道具の入れ方: radare2 と、Java・.NET の実行環境 (openjdk21-jre-headless・dotnet10-runtime) は Alpine の公式の配布元から apk で入れる。
+    jadx は Maven Central と Google Maven から部品 57 個を、ILSpy は NuGet から ilspycmd.any を取り、どれも 1 つずつ
+    SHA-256 で照合する (合わなければ消して止まる)。全部そろってから「入っている」の印 (apk の仮の包み `br-jadx`・`br-ilspy`) を作る。
 - **パソコンのような同時実行とタスク マネージャー (1.55.0〜)** (`TermTask`・`TaskManagerActivity`)
   - Android は、□ (最近使ったアプリ) で別のアプリに切り替えたり、一覧から消したりすると、アプリの画面と一緒に
     中のプログラムも止めてしまう。パソコンでは、プログラムは「タスクの終了」を押すまで止まらない。これに合わせた。

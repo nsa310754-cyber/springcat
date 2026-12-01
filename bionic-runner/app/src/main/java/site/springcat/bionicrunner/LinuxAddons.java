@@ -37,6 +37,13 @@ final class LinuxAddons {
         final boolean language;
         /** 使い方の例 (コマンドプロンプトで打つもの。無ければ null) */
         final String usage;
+        /** ソースコードの復元の道具か (一覧で「ソースコードの復元」の見出しの下にまとめる) */
+        final boolean decompiler;
+        /**
+         * apk の外から取ってくるものがあるときの、まとめの名前 (apk の「仮の包み」)。入れ終わったときだけ作るので、
+         * これがあれば全部入っている。無ければ null (packages をそのまま入れる)
+         */
+        final String bundle;
 
         Addon(String id, String title, String description, String packages, int megabytes,
               String menuLabel, String command, String after, String afterRemove) {
@@ -51,6 +58,26 @@ final class LinuxAddons {
             this.afterRemove = afterRemove;
             this.language = false;
             this.usage = null;
+            this.decompiler = false;
+            this.bundle = null;
+        }
+
+        /** ソースコードの復元の道具。bundle があれば、packages を入れて after を済ませたあとに bundle を作る */
+        Addon(String id, String title, String description, String bundle, String packages, int megabytes,
+              String usage, String after, String afterRemove) {
+            this.id = id;
+            this.title = title;
+            this.description = description;
+            this.packages = packages.split(" ");
+            this.megabytes = megabytes;
+            this.menuLabel = null;
+            this.command = null;
+            this.after = after;
+            this.afterRemove = afterRemove;
+            this.language = false;
+            this.usage = usage;
+            this.decompiler = true;
+            this.bundle = bundle;
         }
 
         /** プログラミング言語 */
@@ -67,6 +94,8 @@ final class LinuxAddons {
             this.afterRemove = afterRemove;
             this.language = true;
             this.usage = usage;
+            this.decompiler = false;
+            this.bundle = null;
         }
     }
 
@@ -328,6 +357,22 @@ final class LinuxAddons {
             lang("octave", "GNU Octave (数値計算)",
                     "MATLAB に近い書き方の数値計算の言語。",
                     "octave", 125, "linux octave --no-gui"),
+
+            // ソースコードの復元 (逆コンパイル)。使うのは「ソースコードの復元」の画面から
+            new Addon("jadx", "jadx (APK・dex・jar → Java)",
+                    "Android のアプリ (APK) や Java のプログラムから、Java のソースを作ります。Kotlin のアプリも Java の形になります。"
+                            + "Java の実行環境と、jadx 1.5.6 の部品 57 個を取ってきて、1 つずつ SHA-256 で照合します。",
+                    "br-jadx", "openjdk21-jre-headless curl", 120, "linux jadx -d 出力のフォルダ app.apk",
+                    Decompilers.jadxInstall(), "-r " + Decompilers.JADX_DIR + " /usr/local/bin/jadx"),
+            new Addon("ilspy", "ILSpy (.NET の exe・dll → C#)",
+                    "C# などで作った .NET の exe・dll から、C# のソースとプロジェクト (.csproj) を作ります。"
+                            + ".NET 10 の実行環境と、ILSpy のコマンド版 (ilspycmd 11.2) を取ってきて、SHA-256 で照合します。",
+                    "br-ilspy", "dotnet10-runtime curl unzip", 65, "linux ilspycmd -p -o 出力のフォルダ app.exe",
+                    Decompilers.ilspyInstall(), "-r " + Decompilers.ILSPY_DIR + " /usr/local/bin/ilspycmd"),
+            new Addon("radare2", "radare2 (exe・ELF・.so → C に近い形)",
+                    "C・C++ などで作ったネイティブのプログラム (Windows の exe・Linux や Android の ELF・.so・macOS のもの) を調べて、"
+                            + "関数ごとに C に近い形の読み物を作ります。x86・ARM などの CPU に対応しています。",
+                    null, "radare2", 6, "linux r2 -c 'aaa; pdc @@F' -q app.exe", null, null),
     };
 
     private LinuxAddons() {
@@ -351,11 +396,26 @@ final class LinuxAddons {
     }
 
     static boolean installed(Addon a, Set<String> packages) {
+        if (a.bundle != null) return packages.contains(a.bundle);
         return packages.containsAll(Arrays.asList(a.packages));
     }
 
     /** 入れるときに中で実行するスクリプト */
     static String installScript(Addon a) {
+        if (a.bundle != null) {
+            // 先に仮の包みで入れ、外から取ってくるものが全部そろってから、本当の包みを作る
+            // (途中で失敗したら「入っている」と表示しないように)
+            String pk = String.join(" ", a.packages);
+            return "set -e\n"
+                    + "echo '>>> apk update'\n"
+                    + "apk --wait 600 update\n"
+                    + "echo '>>> apk add " + pk + "'\n"
+                    + "apk --wait 600 add -t ." + a.bundle + "-tmp " + pk + "\n"
+                    + a.after + "\n"
+                    + "apk --wait 600 add -t " + a.bundle + " " + pk + "\n"
+                    + "apk --wait 600 del ." + a.bundle + "-tmp\n"
+                    + "echo '>>> 完了しました'\n";
+        }
         return "set -e\n"
                 + "echo '>>> apk update'\n"
                 + "apk --wait 600 update\n"
@@ -368,6 +428,13 @@ final class LinuxAddons {
 
     /** 消すときに中で実行するスクリプト。ほかに使われていない関連のものも一緒に消える */
     static String removeScript(Addon a) {
+        if (a.bundle != null) {
+            return "set -e\n"
+                    + "echo '>>> apk del " + a.bundle + "'\n"
+                    + "apk --wait 600 del " + a.bundle + "\n"
+                    + (a.afterRemove == null ? "" : "rm -f " + a.afterRemove + "\n")
+                    + "echo '>>> 完了しました'\n";
+        }
         return "set -e\n"
                 + "echo '>>> apk del " + String.join(" ", a.packages) + "'\n"
                 + "apk --wait 600 del " + String.join(" ", a.packages) + "\n"
