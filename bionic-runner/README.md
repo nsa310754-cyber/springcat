@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.53.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.53.0.README.txt`](dist/BionicRunner-1.53.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.54.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.54.0.README.txt`](dist/BionicRunner-1.54.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.53)
+## 最近の主な追加 (1.35〜1.54)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.54 | **Android の実行の形を直接開く**: dex (と dex の入った jar) を ART で実行、.so を読み込んで関数を呼ぶ、分割 APK のまとめ (.apks・.xapk・.apkm) をまとめてインストール |
 | 1.53 | **管理者として実行**: ホーム画面のアイコンの長押しから、確認 (Windows のユーザーアカウント制御のような画面) のあと root で実行 |
 | 1.52 | エクスプローラーで、見えない制御文字を 1 文字の記号 (␀ ␛ ␡ など) で表示する切り替え (例: ELF の先頭が「␡ELF」) |
 | 1.51 | **「実行ファイル」で開ける形式を追加**: Linux のパッケージ (.deb・.rpm・AppImage)、Windows の .msi・.bat・.cmd・.vbs・.reg、MS-DOS のプログラム (.com・16bit の .exe)、Linux 環境の言語のソース (Ruby・Perl・PHP・C・C++・Rust・Java・.jar など 25 種類) |
@@ -403,6 +404,27 @@ APK もインストールできるアプリ。
   - 確かめたこと (PC で、同じ検査の部分を動かして): F-Droid・Fossify Gallery・Termux・OshiLog・BlockDestroy の
     APK は、どれも危険な記述なし (Termux の中のツール集のファイル名 `bin/mkfs.cramfs` に反応していたので、
     「フォーマット」の項目を、装置 (`/dev/…`) を相手に使う記述だけにした)。
+- **Android の実行の形を「実行ファイル」から開く (1.54.0〜)** (`AndroidFormats`)
+  - **dex** (`.dex` と、中に `classes.dex` がある `.jar` / `.zip`): dex の中の method_ids から、実行の入口
+    (`public static void main(String[])`) を持つクラスを探して選んでもらい、端末に入っている Android の実行環境 (ART) の
+    `app_process` で実行する (`CLASSPATH=… app_process /system/bin クラス 引数`。出力はコマンドプロンプト)。
+    Android 14 から書き換えられる dex は読み込めないので、写したものを読み取り専用にする。ART の作業の場所
+    (`ANDROID_DATA`) はアプリの一時フォルダにする。画面 (Activity) を持つアプリの部品は、APK としてインストールしないと動かない。
+    PC で、d8 で作った dex と、それを入れた jar から main のあるクラスだけを正しく見つけることを確かめた。
+  - **共有ライブラリ** (`.so`。ローダの指定の無い ELF。中にローダの指定があるものは今まで通り実行ファイルとして動かす):
+    外から呼べる関数 (動的シンボルの表の、定義された FUNC の GLOBAL・WEAK) の一覧から 1 つ選ぶと、同梱の小さな道具
+    `libbrsocall.so` (`native/brsocall.c`。4 種類の CPU 向け) が `dlopen` で読み込んで、その関数を main と同じ形
+    (`int 関数(int argc, char **argv)`) で呼び、戻った値を出す。「読み込むだけ」も選べる (初期化の処理だけが動く)。
+    JNI の関数 (`Java_…`・`JNI_OnLoad`) は Java から呼ぶものなので並べない。端末のアプリの部品と CPU の種類が違う .so は
+    読み込めないので、そう出す。root で動いていないと、Android の制限 (アプリのデータの場所のファイルを実行の形で読み込めない)
+    で読み込めないことがある。PC で、ARM64・ARM 32bit・x86_64 の .so から関数の一覧を読めることと、道具が関数を呼べることを確かめた。
+  - **分割 APK のまとめ** (`.apks`: bundletool の出力。`splits/` の中を使い、古い端末用の `standalones/` は使わない・
+    `.xapk`・`.apkm`): 中の APK を取り出し、本体 (base) から名前・パッケージ・版・署名・注意が必要な権限を読み、すべての APK の
+    実行できる部分を調べてから (危険な記述があれば赤い画面)、まとめてインストールする。root があれば `pm install-create` の
+    セッションに 1 個ずつ `cat` で流し込んで `pm install-commit` (確認の画面なし)、無ければ Android の PackageInstaller の
+    セッションで入れる (確認の画面は Android が出す)。`.xapk` の追加データ (`Android/obb/<パッケージ>/`) も
+    `/sdcard/Android/obb/` に置く (root が無いときは、アプリがそこに書けるときだけ)。新しい `.apkm` は暗号化されていて読めないことがある。
+  - Android App Bundle (`.aab`) はそのままでは入れられない (bundletool で APK にして、署名し直す必要がある)。
 - **いろいろな形式のファイルを「実行ファイル」から開く (1.51.0〜)** — ELF・Windows の exe・圧縮ファイル以外に、次の形式を
   見分けて動かす。要るもの (Wine・Linux の追加機能の言語・DOSBox) が入っていなければ、そう出して「追加機能を開く」へ案内する。
   動かす前に、危険な操作の記述が無いかも調べる (見つかれば、確認の画面に並べる)。

@@ -123,6 +123,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 分割 APK を root なしで入れるときの、Android からの結果 (確認の画面を出す・結果を伝える)
+        android.content.IntentFilter installFilter = new android.content.IntentFilter(INSTALL_RESULT);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(installReceiver, installFilter, RECEIVER_NOT_EXPORTED);
+        else registerReceiver(installReceiver, installFilter);
         appContext = getApplicationContext();
         binDir = new File(getFilesDir(), "bin");
         homeDir = new File(getFilesDir(), "home");
@@ -226,6 +230,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try {
+            unregisterReceiver(installReceiver);
+        } catch (IllegalArgumentException ignored) {
+            // 登録していない
+        }
         shellGeneration++;
         if (shell != null) shell.close();
         if (webRun != null) {
@@ -1054,6 +1063,18 @@ public class MainActivity extends Activity {
                 openYaraRule(tmp, name);
                 return;
             }
+            // Android の形: 分割 APK のまとめ (.apks・.xapk・.apkm) はまとめてインストール、
+            // dex (と、中に classes.dex がある jar) は Android の ART で main を実行する
+            java.util.List<String> bundle = AndroidFormats.bundleApks(tmp, name);
+            if (bundle != null) {
+                checkBundle(tmp, name, bundle);
+                return;
+            }
+            if (AndroidFormats.isDex(tmp) || (name.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(jar|zip)")
+                    && AndroidFormats.isDexJar(tmp))) {
+                openDex(tmp, name);
+                return;
+            }
             // Linux のパッケージ (.deb・.rpm・AppImage): 中の一式を取り出して、圧縮ファイルと同じ流れで登録する
             PackageFormats.Kind pk = PackageFormats.kind(tmp, name);
             if (pk != null) {
@@ -1090,6 +1111,383 @@ public class MainActivity extends Activity {
             }
         }, "import").start();
     }
+
+    // ------------------------------------------------------ Android の dex・.so・分割 APK のまとめ
+
+    /** 読み込み用のスレッドで呼ぶ。dex の中の main を探して、選んでもらう */
+    private void openDex(File tmp, String name) {
+        java.util.List<String> mains;
+        try {
+            mains = AndroidFormats.dexMainClasses(tmp);
+        } catch (IOException e) {
+            tmp.delete();
+            ui.post(() -> note("dex を読めませんでした (" + name + "): " + e.getMessage()));
+            return;
+        }
+        String warn = null;
+        if (Prefs.scanEnabled(this)) {
+            try {
+                ExeScanner.Report rep = ExeScanner.scan(tmp);
+                Yara.addFindings(this, rep, tmp, null);
+                if (rep.dangerous()) {
+                    StringBuilder sb = new StringBuilder();
+                    for (ExeScanner.Finding f : rep.findings) if (sb.length() < 400) sb.append("・").append(f.title).append('\n');
+                    warn = sb.toString();
+                }
+            } catch (IOException ignored) {
+                // 検査できなくても続ける
+            }
+        }
+        final java.util.List<String> m = mains;
+        final String w = warn;
+        ui.post(() -> {
+            if (m.isEmpty()) {
+                tmp.delete();
+                note("この dex には、実行の入口 (public static void main(String[] args)) を持つクラスがありません: " + name
+                        + "\nアプリの部品 (Activity など) は、APK としてインストールしないと動きません。");
+                return;
+            }
+            final EditText argsField = dialogField("引数 (省略可)", "");
+            final String[] chosen = {m.get(0)};
+            LinearLayout body = dialogBody("形式: Android の dex (" + (AndroidFormats.isDex(tmp) ? "dex" : "dex の入った jar")
+                    + ")\n端末に入っている Android の実行環境 (ART。app_process) で、選んだクラスの main を実行します。"
+                    + "出力はコマンドプロンプトに出ます。画面 (Activity) を持つアプリの部品は動きません。"
+                    + (w != null ? "\n\n⚠ 危険な操作の記述が見つかりました:\n" + w : "")
+                    + "\n\n実行するクラス:", argsField);
+            android.widget.RadioGroup rg = new android.widget.RadioGroup(this);
+            for (int i = 0; i < m.size() && i < 30; i++) {
+                android.widget.RadioButton rb = new android.widget.RadioButton(this);
+                rb.setText(m.get(i));
+                rb.setId(1000 + i);
+                rg.addView(rb);
+            }
+            rg.check(1000);
+            rg.setOnCheckedChangeListener((g, id) -> chosen[0] = m.get(id - 1000));
+            body.addView(rg, 1);
+            new AlertDialog.Builder(this)
+                    .setTitle(name)
+                    .setView(body)
+                    .setPositiveButton("実行", (d, x) -> runDex(tmp, name, chosen[0], argsField.getText().toString()))
+                    .setNegativeButton("キャンセル", (d, x) -> tmp.delete())
+                    .setOnCancelListener(d -> tmp.delete())
+                    .show();
+        });
+    }
+
+    private void runDex(File tmp, String name, String cls, String args) {
+        if (!shell_ok() || !cls.matches("[A-Za-z0-9_.$]+")) {
+            tmp.delete();
+            return;
+        }
+        File dir = new File(getCacheDir(), "br-dex");
+        File art = new File(dir, "art/dalvik-cache");
+        art.mkdirs();
+        File dex = new File(dir, ExtraRunners.safeFileName(name) + (AndroidFormats.isDex(tmp) ? "" : ".jar"));
+        try {
+            dex.delete();
+            copyFile(tmp, dex);
+        } catch (IOException e) {
+            note("写せませんでした: " + e.getMessage());
+            return;
+        } finally {
+            tmp.delete();
+        }
+        // Android 14 からは、書き換えられる dex は読み込ませてもらえないので、読み取り専用にする
+        dex.setReadOnly();
+        String a = args.trim();
+        String line = "ANDROID_DATA=" + sq(art.getParent()) + " CLASSPATH=" + sq(dex.getAbsolutePath())
+                + " app_process /system/bin " + cls + (a.isEmpty() ? "" : " " + a);
+        appendOutput("> " + line + "\n");
+        shell.send(line);
+    }
+
+    /** 共有ライブラリ (.so): 外から呼べる関数の一覧から選んで呼ぶ (読み込むだけもできる) */
+    private void showSoDialog(File tmp, String name, ElfInfo info) {
+        java.util.List<String> all;
+        try {
+            all = AndroidFormats.soExports(tmp);
+        } catch (IOException e) {
+            all = new java.util.ArrayList<>();
+        }
+        final java.util.List<String> funcs = new java.util.ArrayList<>();
+        int jni = 0;
+        for (String f : all) {
+            if (AndroidFormats.isJni(f)) jni++;
+            else funcs.add(f);
+        }
+        String abi = info.abi();
+        boolean match = abi != null && abi.equals(Build.SUPPORTED_ABIS[0]);
+        StringBuilder msg = new StringBuilder("形式: 共有ライブラリ (.so)  CPU: " + info.machineName()
+                + (info.is64 ? " (64bit)" : " (32bit)") + "\n");
+        if (!match) {
+            msg.append("\n✖ この端末のアプリの部品 (" + Build.SUPPORTED_ABIS[0] + ") とは CPU の種類が違うので、読み込めません。"
+                    + "ライブラリは、それを使うプログラムと同じ種類のものしか読み込めません。");
+            new AlertDialog.Builder(this).setTitle(name).setMessage(msg.toString())
+                    .setPositiveButton("閉じる", (d, w) -> tmp.delete()).setOnCancelListener(d -> tmp.delete()).show();
+            return;
+        }
+        msg.append("ライブラリは単体では動かないので、読み込んで、中の関数を 1 つ呼びます。関数は main と同じ形"
+                + " (int 関数(int argc, char **argv)) として呼び、戻った値を出します。違う形の関数は正しく動かないことがあります。\n"
+                + "外から呼べる関数: " + funcs.size() + " 個" + (jni > 0 ? " (ほかに、Java から呼ぶ JNI の関数が " + jni
+                + " 個。ここからは呼べません)" : "") + "\n"
+                + "root で動いていないと、Android の制限で読み込めないことがあります。");
+        String[] items = new String[funcs.size() + 1];
+        items[0] = "読み込むだけ (初期化の処理だけを動かす)";
+        for (int i = 0; i < funcs.size(); i++) items[i + 1] = funcs.get(i) + "()";
+        new AlertDialog.Builder(this)
+                .setTitle(name)
+                .setMessage(msg.toString())
+                .setPositiveButton("関数を選ぶ…", (d, w) -> new AlertDialog.Builder(this)
+                        .setTitle("呼ぶ関数")
+                        .setItems(items, (d2, which) -> {
+                            if (which == 0) {
+                                runSo(tmp, name, null, "");
+                                return;
+                            }
+                            final String fn = funcs.get(which - 1);
+                            final EditText argsField = dialogField("引数 (省略可)", "");
+                            new AlertDialog.Builder(this)
+                                    .setTitle(fn + "() を呼ぶ")
+                                    .setView(dialogBody("関数に渡す引数 (空白で区切る):", argsField))
+                                    .setPositiveButton("呼ぶ", (d3, w3) -> runSo(tmp, name, fn, argsField.getText().toString()))
+                                    .setNegativeButton("キャンセル", (d3, w3) -> tmp.delete())
+                                    .show();
+                        })
+                        .setOnCancelListener(d2 -> tmp.delete())
+                        .show())
+                .setNegativeButton("キャンセル", (d, w) -> tmp.delete())
+                .setOnCancelListener(d -> tmp.delete())
+                .show();
+    }
+
+    private void runSo(File tmp, String name, String fn, String args) {
+        if (!shell_ok()) {
+            tmp.delete();
+            return;
+        }
+        File dir = new File(getCacheDir(), "br-so");
+        dir.mkdirs();
+        File so = new File(dir, ExtraRunners.safeFileName(name));
+        try {
+            copyFile(tmp, so);
+        } catch (IOException e) {
+            note("写せませんでした: " + e.getMessage());
+            return;
+        } finally {
+            tmp.delete();
+        }
+        String helper = new File(getApplicationInfo().nativeLibraryDir, "libbrsocall.so").getAbsolutePath();
+        String a = args.trim();
+        String line = "LD_LIBRARY_PATH=" + sq(dir.getAbsolutePath()) + " " + sq(helper) + " " + sq(so.getAbsolutePath())
+                + (fn == null ? "" : " " + sq(fn) + (a.isEmpty() ? "" : " " + a));
+        appendOutput("> " + line + "\n");
+        shell.send(line);
+    }
+
+    /** 読み込み用のスレッドで呼ぶ。分割 APK のまとめの中を取り出して調べ、インストールを確かめる */
+    private void checkBundle(File tmp, String name, java.util.List<String> apks) {
+        ui.post(() -> note("分割 APK のまとめを調べています: " + name + " (" + apks.size() + " 個の APK)"));
+        File work = new File(getCacheDir(), "bundle-" + System.nanoTime());
+        work.mkdirs();
+        java.util.List<File> files = new java.util.ArrayList<>();
+        File base = null;
+        String baseName = AndroidFormats.baseApk(apks);
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(tmp)) {
+            int i = 0;
+            for (String e : apks) {
+                File out = new File(work, (i++) + "-" + ExtraRunners.safeFileName(e.substring(e.lastIndexOf('/') + 1)));
+                try (InputStream in = z.getInputStream(z.getEntry(e))) {
+                    java.nio.file.Files.copy(in, out.toPath());
+                }
+                files.add(out);
+                if (e.equals(baseName)) base = out;
+            }
+        } catch (IOException | RuntimeException e) {
+            Archive.deleteTree(work);
+            tmp.delete();
+            ui.post(() -> note("分割 APK のまとめを読めませんでした (" + name + "): " + e.getMessage()
+                    + "\n(.apkm の新しい形は暗号化されていて、読めないことがあります)"));
+            return;
+        }
+        final ApkCheck.Info info = ApkCheck.inspect(this, base);
+        ExeScanner.Report report = null;
+        if (Prefs.scanEnabled(this)) {
+            report = new ExeScanner.Report();
+            for (File f : files) {
+                File sw = new File(work, "scan-" + f.getName());
+                try {
+                    ExeScanner.Report r = ApkCheck.scan(this, f, sw);
+                    report.findings.addAll(r.findings);
+                    report.truncated |= r.truncated;
+                } finally {
+                    Archive.deleteTree(sw);
+                }
+            }
+        }
+        final java.util.List<String> obbs = AndroidFormats.bundleObbs(tmp);
+        final ExeScanner.Report fr = report;
+        ui.post(() -> {
+            Runnable install = () -> confirmBundleInstall(tmp, name, files, work, info, obbs);
+            if (fr != null && fr.dangerous()) {
+                showDangerScreen(tmp, name, fr, null, install, "このアプリ (分割 APK)", "インストール");
+            } else {
+                install.run();
+            }
+        });
+    }
+
+    private void confirmBundleInstall(File tmp, String name, java.util.List<File> files, File work,
+                                      ApkCheck.Info info, java.util.List<String> obbs) {
+        final boolean root = shell != null && shell.isAlive() && shell.isRoot();
+        long total = 0;
+        StringBuilder list = new StringBuilder();
+        for (File f : files) {
+            total += f.length();
+            list.append("・").append(f.getName().replaceFirst("^\\d+-", "")).append(" (").append(f.length() / 1024)
+                    .append(" KB)\n");
+        }
+        String about = (info.label.isEmpty() ? "" : info.label + "  ") + info.packageName + "  版 " + info.versionName
+                + (info.signer.isEmpty() ? "" : "\n発行元 (署名): " + info.signer)
+                + (info.otherSignerInstalled ? "\n⚠ 同じパッケージのアプリが別の署名で入っています (発行元が違います)" : "")
+                + (info.risky.isEmpty() ? "" : "\n⚠ 注意が必要な権限: " + String.join("、", info.risky)) + "\n\n";
+        final long size = total;
+        new AlertDialog.Builder(this)
+                .setTitle("分割 APK をまとめてインストール")
+                .setMessage(about + files.size() + " 個の APK (合計 " + (total / 1024) + " KB):\n" + list
+                        + (obbs.isEmpty() ? "" : "\n追加データ (OBB) " + obbs.size() + " 個も、Android/obb に置きます\n")
+                        + "\n" + (root ? "root 権限の pm で、確認画面なしにまとめてインストールします (同じアプリがあれば上書き更新)。"
+                        : "Android 標準のインストールの確認画面を出します。") + "\n\n信頼できる入手元のものだけをインストールしてください。")
+                .setPositiveButton("インストール", (d, w) -> {
+                    if (root) installBundleRoot(tmp, files, work, size, info.packageName, obbs);
+                    else installBundleSession(tmp, files, work, info.packageName, obbs);
+                })
+                .setNegativeButton("キャンセル", (d, w) -> {
+                    tmp.delete();
+                    Archive.deleteTree(work);
+                })
+                .setOnCancelListener(d -> {
+                    tmp.delete();
+                    Archive.deleteTree(work);
+                })
+                .show();
+    }
+
+    /** root: pm のインストールのセッションに、1 個ずつ流し込んでから確定する (pm はアプリの場所を直接読めないので cat で渡す) */
+    private void installBundleRoot(File tmp, java.util.List<File> files, File work, long total, String pkg,
+                                   java.util.List<String> obbs) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("sid=$(pm install-create -r -S ").append(total)
+                .append(" | sed -n 's/.*\\[\\([0-9]*\\)\\].*/\\1/p'); ")
+                .append("if [ -z \"$sid\" ]; then echo 'インストールを始められませんでした'; else ");
+        int i = 0;
+        for (File f : files) {
+            sb.append("cat ").append(sq(f.getAbsolutePath())).append(" | pm install-write -S ").append(f.length())
+                    .append(" \"$sid\" split").append(i++).append(".apk - >/dev/null && ");
+        }
+        sb.append("pm install-commit \"$sid\"; fi");
+        String obbDir = extractObbs(tmp, obbs, work);
+        if (obbDir != null && pkg.matches("[A-Za-z0-9_.]+")) {
+            sb.append("; mkdir -p /sdcard/Android/obb/").append(pkg).append(" && cp -r ").append(sq(obbDir))
+                    .append("/. /sdcard/Android/obb/").append(pkg).append("/ && echo '追加データ (OBB) を置きました'");
+        }
+        sb.append("; rm -rf ").append(sq(work.getAbsolutePath()));
+        tmp.delete();
+        appendOutput("> (分割 APK を " + files.size() + " 個まとめてインストール)\n");
+        shell.send(sb.toString());
+    }
+
+    /** まとめの中の OBB を work/obb に取り出す (無ければ null) */
+    private String extractObbs(File tmp, java.util.List<String> obbs, File work) {
+        if (obbs.isEmpty()) return null;
+        File dir = new File(work, "obb");
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(tmp)) {
+            for (String e : obbs) {
+                String rest = e.substring("Android/obb/".length());
+                int slash = rest.indexOf('/');
+                File out = new File(dir, slash >= 0 ? rest.substring(slash + 1) : rest);
+                if (!out.getCanonicalPath().startsWith(dir.getCanonicalPath())) continue;
+                out.getParentFile().mkdirs();
+                try (InputStream in = z.getInputStream(z.getEntry(e))) {
+                    java.nio.file.Files.copy(in, out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        return dir.getAbsolutePath();
+    }
+
+    /** root なし: Android の PackageInstaller のセッションで入れる (確認の画面は Android が出す) */
+    private void installBundleSession(File tmp, java.util.List<File> files, File work, String pkg,
+                                      java.util.List<String> obbs) {
+        new Thread(() -> {
+            String err = null;
+            try {
+                android.content.pm.PackageInstaller pi = getPackageManager().getPackageInstaller();
+                android.content.pm.PackageInstaller.SessionParams params = new android.content.pm.PackageInstaller.SessionParams(
+                        android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                int sid = pi.createSession(params);
+                try (android.content.pm.PackageInstaller.Session s = pi.openSession(sid)) {
+                    int i = 0;
+                    for (File f : files) {
+                        try (InputStream in = new java.io.FileInputStream(f);
+                             OutputStream out = s.openWrite("split" + (i++) + ".apk", 0, f.length())) {
+                            byte[] buf = new byte[65536];
+                            int n;
+                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                            s.fsync(out);
+                        }
+                    }
+                    Intent result = new Intent(INSTALL_RESULT).setPackage(getPackageName());
+                    int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                            | (Build.VERSION.SDK_INT >= 31 ? android.app.PendingIntent.FLAG_MUTABLE : 0);
+                    android.app.PendingIntent pend = android.app.PendingIntent.getBroadcast(this, sid, result, flags);
+                    s.commit(pend.getIntentSender());
+                }
+                // OBB は、アプリがそこに書けるとき (全ファイルへのアクセス) だけ置く
+                String obbDir = extractObbs(tmp, obbs, work);
+                if (obbDir != null && pkg.matches("[A-Za-z0-9_.]+")) {
+                    File dest = new File(Environment.getExternalStorageDirectory(), "Android/obb/" + pkg);
+                    File[] fs = new File(obbDir).listFiles();
+                    if (dest.mkdirs() || dest.isDirectory()) {
+                        if (fs != null) for (File f : fs) copyFile(f, new File(dest, f.getName()));
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                err = e.getMessage();
+            } finally {
+                tmp.delete();
+                Archive.deleteTree(work);
+            }
+            final String e2 = err;
+            ui.post(() -> note(e2 == null ? "インストールの確認の画面を出しました" : "インストールできませんでした: " + e2));
+        }, "bundle-install").start();
+    }
+
+    /** PackageInstaller の結果を受け取る (確認の画面を出す・結果を伝える) */
+    static final String INSTALL_RESULT = "site.springcat.bionicrunner.INSTALL_RESULT";
+    private final android.content.BroadcastReceiver installReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context c, Intent intent) {
+            int status = intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
+            if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                if (confirm != null) {
+                    confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(confirm);
+                    } catch (ActivityNotFoundException ignored) {
+                        // 出せない
+                    }
+                }
+            } else if (status == android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+                note("✔ インストールしました");
+            } else {
+                String m = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
+                note("インストールできませんでした (" + status + "): " + (m == null ? "" : m));
+            }
+        }
+    };
 
     // ------------------------------------------------------ Linux のパッケージ (.deb・.rpm・AppImage)
 
@@ -1397,6 +1795,16 @@ public class MainActivity extends Activity {
             peScans.put(tmp.getAbsolutePath(), scanWindows(tmp, fr));
         }
         ui.post(() -> {
+            if (fi.kind == ElfInfo.Kind.SHARED_OBJECT) {
+                // 共有ライブラリ (.so): 読み込んで、中の関数を呼ぶ
+                Runnable open = () -> showSoDialog(tmp, name, fi);
+                if (fr != null && fr.dangerous()) {
+                    showDangerScreen(tmp, name, fr, null, open, "このライブラリ (.so)", "読み込む");
+                } else {
+                    open.run();
+                }
+                return;
+            }
             if (fr != null && fr.dangerous()) showDangerScreen(tmp, name, fi, fr, null);
             else showExecDialog(tmp, name, fi, fr != null, null);
         });

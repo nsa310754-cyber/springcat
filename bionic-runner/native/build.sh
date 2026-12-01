@@ -28,6 +28,12 @@ for pair in arm64-v8a:aarch64-linux-android24 armeabi-v7a:armv7a-linux-androidea
         -o "$OUT/$abi/libbr.so" br.c
     "$BIN/llvm-strip" "$OUT/$abi/libbr.so"
     ls -la "$OUT/$abi/libbr.so"
+    # brsocall: 共有ライブラリ (.so) を読み込んで、中の関数を 1 つ呼ぶ (「実行ファイル」で .so を選んだとき)
+    "$BIN/${pair##*:}-clang" -O2 -Wall -Wextra -fPIE -pie -Wl,--build-id=none \
+        -Wl,-z,max-page-size=16384 \
+        -o "$OUT/$abi/libbrsocall.so" brsocall.c
+    "$BIN/llvm-strip" "$OUT/$abi/libbrsocall.so"
+    ls -la "$OUT/$abi/libbrsocall.so"
 done
 
 # brcp932: Wine のコンソールのプログラムの出力 (Shift_JIS) を UTF-8 に直すフィルター (arm64 だけ。Wine は arm64 だけで動くため)
