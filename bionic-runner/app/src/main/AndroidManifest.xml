@@ -172,12 +172,22 @@
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
         <!-- ゲームモード: Go / Python / Lua / シェルスクリプトを文字端末の画面で動かす -->
+        <!-- 窓ごとに「最近使ったアプリ」の別の項目になる (いくつも同時に開ける)。プログラムは窓ではなく
+             アプリ全体が持つので、窓を閉じても動き続ける (止めるのは「タスクの終了」) -->
         <activity
             android:name=".TermGameActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
             android:exported="false"
-            android:taskAffinity="site.springcat.bionicrunner.terminal"
+            android:persistableMode="persistNever"
             android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- タスク マネージャー: 動いているものの一覧・切り替え・タスクの終了 -->
+        <activity
+            android:name=".TaskManagerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="site.springcat.bionicrunner.tasks" />
 
         <!-- 画面の上への表示や自動操作のプログラムが動いているあいだ、アプリを生かしておく常駐 -->
         <service

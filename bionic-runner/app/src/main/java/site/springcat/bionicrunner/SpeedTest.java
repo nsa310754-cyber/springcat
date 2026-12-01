@@ -75,7 +75,7 @@ final class SpeedTest {
                     env.add("BR_MKEXE=" + Mkexe.script(app).getAbsolutePath());
                     env.add("BR_MKEXE_SUPPORT=" + Mkexe.support(app).getAbsolutePath());
                 }
-                a.startActivity(new Intent(a, TermGameActivity.class)
+                a.startActivity(TermGameActivity.newWindow(a)
                         .putExtra(TermGameActivity.EXTRA_ARGV, new String[]{
                                 new File(lib, "libbash.so").getAbsolutePath(),
                                 new File(dir(app), "bench.sh").getAbsolutePath()})

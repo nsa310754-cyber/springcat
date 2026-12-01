@@ -113,6 +113,106 @@ public class MainActivity extends Activity {
     private EditText input;
 
     private RootShell shell;
+    /** いまのシェルの出力の行き先 (窓を閉じて預けたシェルを、次の窓が引き継ぐときに付け替える) */
+    private Route route;
+    /** 「タスクの終了」で閉じる: 窓を閉じるときにシェルも止める */
+    private boolean endShellOnClose;
+
+    /**
+     * シェルの出力の行き先。窓 (この画面) が閉じているあいだは出力をため、次に開いた窓が引き継ぐ。
+     * パソコンと同じく、コマンドプロンプトは窓を閉じても (□ で一覧から消しても) 止まらない。
+     */
+    private static final class Route {
+        private volatile MainActivity act;
+        private volatile int gen;
+        RootShell shell;
+        private final StringBuilder kept = new StringBuilder();
+        CharSequence log;
+        String status;
+        int statusColor;
+
+        Route(MainActivity a, int gen) {
+            act = a;
+            this.gen = gen;
+        }
+
+        MainActivity target() {
+            MainActivity a = act;
+            return a != null && a.shellGeneration == gen && a.route == this ? a : null;
+        }
+
+        void keep(String text) {
+            synchronized (kept) {
+                kept.append(text);
+                if (kept.length() > 256 * 1024) kept.delete(0, kept.length() - 192 * 1024);
+            }
+        }
+
+        String takeKept() {
+            synchronized (kept) {
+                String t = kept.toString();
+                kept.setLength(0);
+                return t;
+            }
+        }
+    }
+
+    /** 窓を閉じて預けているシェル (無ければ null) */
+    private static Route parked;
+    /** いま窓に映っているシェル */
+    private static Route shown;
+
+    /** コマンドプロンプトのシェルが動いているか (窓を閉じて預けているものも含む) */
+    static synchronized boolean promptAlive() {
+        Route r = shown != null ? shown : parked;
+        return r != null && r.shell != null && r.shell.isAlive();
+    }
+
+    /** タスク マネージャーの「タスクの終了」: シェル (と中で動いているもの) を止め、窓も閉じる */
+    static void endPrompt(android.content.Context c) {
+        Route p, v;
+        synchronized (MainActivity.class) {
+            p = parked;
+            v = shown;
+            parked = null;
+        }
+        if (p != null && p.shell != null) p.shell.close();
+        MainActivity a = v == null ? null : v.act;
+        if (a != null) {
+            a.runOnUiThread(() -> {
+                a.endShellOnClose = true;
+                a.finishAndRemoveTask();
+            });
+        } else if (v != null && v.shell != null) {
+            v.shell.close();
+        }
+        KeepAliveService.tasksChanged(c.getApplicationContext());
+    }
+
+    /** 前の窓が預けたシェルがあれば引き継ぐ。引き継いだら真 */
+    private boolean adoptParkedShell() {
+        Route r;
+        synchronized (MainActivity.class) {
+            r = parked;
+            parked = null;
+        }
+        if (r == null || r.shell == null || !r.shell.isAlive()) return false;
+        shell = r.shell;
+        route = r;
+        r.gen = ++shellGeneration;
+        r.act = this;
+        synchronized (MainActivity.class) {
+            shown = r;
+        }
+        if (r.log != null) output.setText(r.log, TextView.BufferType.EDITABLE);
+        r.log = null;
+        if (r.status != null) setStatus(r.status, r.statusColor);
+        note("前に開いていたコマンドプロンプトの続きです (窓を閉じても、中のプログラムは動き続けていました)");
+        String kept = r.takeKept();
+        if (!kept.isEmpty()) appendOutput(kept);
+        shellReady = true;
+        return true;
+    }
     /** シェルの起動と初期設定が済み、コマンドを送ってよい状態か (UI スレッドだけが触る) */
     private boolean shellReady;
     private int shellGeneration;
@@ -170,7 +270,7 @@ public class MainActivity extends Activity {
         // glibc 用プログラムの起動スクリプトを今の版の作りに合わせて作り直してから、シェルを起動する
         Glibc.rewriteWrappers(this);
         // 前に「root のシェルでは作業領域に入れない」と分かった端末では、最初から root を使わない
-        startShell(Prefs.shellNoRoot(this));
+        if (!adoptParkedShell()) startShell(Prefs.shellNoRoot(this));
         handleViewIntent(getIntent());
     }
 
@@ -184,6 +284,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         consumePending();
+        // 裏に回っても Android に止められないよう、常駐を始める (前面にいるうちに)
+        KeepAliveService.ensureForTasks(getApplicationContext());
     }
 
     private void consumePending() {
@@ -235,8 +337,26 @@ public class MainActivity extends Activity {
         } catch (IllegalArgumentException ignored) {
             // 登録していない
         }
+        Route r = route;
+        if (shell != null && shell.isAlive() && !endShellOnClose && r != null && r.shell == shell) {
+            // パソコンと同じく、窓を閉じてもシェルと中のプログラムは止めない。次に開いた窓が引き継ぐ
+            r.log = new android.text.SpannableStringBuilder(output.getText());
+            r.status = String.valueOf(status.getText());
+            r.statusColor = status.getCurrentTextColor();
+            r.act = null;
+            synchronized (MainActivity.class) {
+                if (parked != null && parked != r && parked.shell != null) parked.shell.close();
+                parked = r;
+                if (shown == r) shown = null;
+            }
+        } else {
+            synchronized (MainActivity.class) {
+                if (shown == r) shown = null;
+            }
+            if (shell != null) shell.close();
+        }
         shellGeneration++;
-        if (shell != null) shell.close();
+        KeepAliveService.tasksChanged(getApplicationContext());
         if (webRun != null) {
             // 実行モードで動かしていたページを止める
             ui.removeCallbacks(webRunTimeout);
@@ -294,6 +414,19 @@ public class MainActivity extends Activity {
         });
         bar.addView(kb);
         bar.addView(barButton("再起動", v -> startShell()));
+        // 動いているもの (ほかの窓のプログラム・X11 など) の一覧。切り替えと「タスクの終了」ができる
+        bar.addView(barButton("▤ タスク", v -> startActivity(new Intent(this, TaskManagerActivity.class))));
+        // パソコンの「タスクの終了」: シェルと中のプログラムを止めて、窓を閉じる。
+        // (□ で一覧から消したり、窓を閉じたりしただけでは止まらない)
+        bar.addView(barButton("✕ 終了", v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("コマンドプロンプトのタスクの終了")
+                .setMessage("シェルと、その中で動いているプログラムを止めて、窓を閉じます。")
+                .setPositiveButton("タスクの終了", (d, w) -> {
+                    endShellOnClose = true;
+                    finishAndRemoveTask();
+                })
+                .setNegativeButton("キャンセル", null)
+                .show()));
         bar.addView(barButton("消去", v -> output.setText("")));
         bar.addView(barButton("権限", v -> requestStorageAccess()));
         bar.addView(barButton("root で実行", v -> askRootCommand()));
@@ -715,53 +848,48 @@ public class MainActivity extends Activity {
         if (shell != null) shell.close();
         setStatus("シェル起動中… su の許可ダイアログが出たら「許可」してください", 0xFFFACC15);
 
+        final Route r = new Route(this, gen);
         final RootShell s = new RootShell(new RootShell.Listener() {
             @Override
             public void onOutput(String text) {
-                if (gen == shellGeneration) {
-                    appendOutput(text);
-                    watchNotFound(text);
+                MainActivity a = r.target();
+                if (a != null) {
+                    a.appendOutput(text);
+                    a.watchNotFound(text);
+                } else {
+                    r.keep(text); // 窓を閉じているあいだの出力は、開き直したときに出す
                 }
             }
 
             @Override
             public void onExit(int code) {
-                ui.post(() -> {
-                    if (gen != shellGeneration) return;
-                    shellReady = false;
-                    note("シェルが終了しました (終了コード " + code + ")。「再起動」で起動し直せます");
-                    setStatus("シェル停止中", 0xFFF87171);
+                synchronized (MainActivity.class) {
+                    if (parked == r) parked = null;
+                }
+                final MainActivity a = r.target();
+                if (a == null) {
+                    KeepAliveService.tasksChanged(appContext);
+                    return;
+                }
+                a.ui.post(() -> {
+                    if (r.target() != a) return;
+                    a.shellReady = false;
+                    a.note("シェルが終了しました (終了コード " + code + ")。「再起動」で起動し直せます");
+                    a.setStatus("シェル停止中", 0xFFF87171);
+                    KeepAliveService.tasksChanged(appContext);
                 });
             }
         }, ptyHelperPath());
+        r.shell = s;
         shell = s;
+        route = r;
+        synchronized (MainActivity.class) {
+            shown = r;
+        }
 
         s.setNoRoot(noRoot);
-        final GameHost gameHost = GameHost.get(this);
-        final Control control = Control.get(this);
-        final File rc = writeShellRc();
-        // 同梱のコマンド (br・7z・yara) は files/tools に置いたリンクから呼ぶ (スクリプトからも使えるように)
-        final File tools = Tools.install(this);
-        final String env = "export PATH=" + sq(binDir.getAbsolutePath()) + ":"
-                + sq(tools.getAbsolutePath()) + ":$PATH"
-                + "; export HOME=" + sq(homeDir.getAbsolutePath())
-                + "; export TMPDIR=" + sq(getCacheDir().getAbsolutePath())
-                // root なしでも実行できる補助プログラム (glibc のローダなど) の置き場所
-                + "; export BR_NATIVE=" + sq(getApplicationInfo().nativeLibraryDir)
-                + "; export BR_YARA_RULES=" + sq(Yara.rulesDir(this).getAbsolutePath())
-                // Linux 環境 (linux・x11 の命令) の場所と、proot が使う設定。root のシェルから
-                // アプリの権限に戻すときのために、アプリの利用者番号も渡す
-                + "; " + Linux.shellExports(this)
-                // C のソースから実行ファイルを作るコマンド mkexe の本体と、コンパイラの補助一式
-                + (Mkexe.install(this) ? "; export BR_MKEXE=" + sq(Mkexe.script(this).getAbsolutePath())
-                        + "; export BR_MKEXE_SUPPORT=" + sq(Mkexe.support(this).getAbsolutePath()) : "")
-                + "; export BR_APP_UID=" + android.os.Process.myUid()
-                // Windows のプログラムを動かすコマンド wine の本体 (Wine は「追加機能」から入れる)
-                + "; export BR_WINE=" + sq(Wine.script(this).getAbsolutePath())
-                // 絵や音を出すプログラム (同梱の SDL2) がアプリの画面へつなぐための接続先
-                + (gameHost == null ? "" : "; export BR_DISPLAY=" + sq(gameHost.address()))
-                // 画面の上への表示や自動操作をアプリに頼む窓口 (br コマンドが使う)
-                + (control == null ? "" : "; export BR_API=" + sq(control.address()));
+        final File rc = writeShellRc(this);
+        final String env = shellEnv(this);
         // sudo / asroot が root 側のシェルに同じ環境 (PATH や dir などの命令) を作るための前置き
         // (シェルへは 1 行ずつ送るので、途中に改行を入れない)
         final String sudoPre = env + (rc == null ? "" : "; [ -r " + sq(rc.getAbsolutePath())
@@ -842,11 +970,42 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * シェルの環境 (PATH や、wine・linux などの命令が使う場所) を作るコマンド。コマンドプロンプトと、
+     * デスクトップから別の窓 (タスク) で動かすプログラムの両方で使う
+     */
+    static String shellEnv(android.content.Context c) {
+        final GameHost gameHost = GameHost.get(c);
+        final Control control = Control.get(c);
+        // 同梱のコマンド (br・7z・yara) は files/tools に置いたリンクから呼ぶ (スクリプトからも使えるように)
+        final File tools = Tools.install(c);
+        return "export PATH=" + sq(new File(c.getFilesDir(), "bin").getAbsolutePath()) + ":"
+                + sq(tools.getAbsolutePath()) + ":$PATH"
+                + "; export HOME=" + sq(new File(c.getFilesDir(), "home").getAbsolutePath())
+                + "; export TMPDIR=" + sq(c.getCacheDir().getAbsolutePath())
+                // root なしでも実行できる補助プログラム (glibc のローダなど) の置き場所
+                + "; export BR_NATIVE=" + sq(c.getApplicationInfo().nativeLibraryDir)
+                + "; export BR_YARA_RULES=" + sq(Yara.rulesDir(c).getAbsolutePath())
+                // Linux 環境 (linux・x11 の命令) の場所と、proot が使う設定。root のシェルから
+                // アプリの権限に戻すときのために、アプリの利用者番号も渡す
+                + "; " + Linux.shellExports(c)
+                // C のソースから実行ファイルを作るコマンド mkexe の本体と、コンパイラの補助一式
+                + (Mkexe.install(c) ? "; export BR_MKEXE=" + sq(Mkexe.script(c).getAbsolutePath())
+                        + "; export BR_MKEXE_SUPPORT=" + sq(Mkexe.support(c).getAbsolutePath()) : "")
+                + "; export BR_APP_UID=" + android.os.Process.myUid()
+                // Windows のプログラムを動かすコマンド wine の本体 (Wine は「追加機能」から入れる)
+                + "; export BR_WINE=" + sq(Wine.script(c).getAbsolutePath())
+                // 絵や音を出すプログラム (同梱の SDL2) がアプリの画面へつなぐための接続先
+                + (gameHost == null ? "" : "; export BR_DISPLAY=" + sq(gameHost.address()))
+                // 画面の上への表示や自動操作をアプリに頼む窓口 (br コマンドが使う)
+                + (control == null ? "" : "; export BR_API=" + sq(control.address()));
+    }
+
+    /**
      * Windows のコマンドプロンプトと同じ名前の命令を定義したファイルを書き出す。
      * シェルの起動時に読み込ませる。書けなければ null (命令が増えないだけで他は動く)。
      */
-    private File writeShellRc() {
-        File f = new File(getFilesDir(), "shellrc");
+    static File writeShellRc(android.content.Context c) {
+        File f = new File(c.getFilesDir(), "shellrc");
         try {
             Glibc.writeText(f, ShellRc.text());
             f.setReadable(true, false);
@@ -1928,7 +2087,7 @@ public class MainActivity extends Activity {
                 startWebRun(lang, readable, path);
             }
         } else if (game) {
-            startActivity(new Intent(this, TermGameActivity.class)
+            startActivity(TermGameActivity.newWindow(this)
                     .putExtra(TermGameActivity.EXTRA_FILE, readable)
                     .putExtra(TermGameActivity.EXTRA_ORIGIN, path));
         } else {
@@ -3168,26 +3327,30 @@ public class MainActivity extends Activity {
     }
 
     private void run(File f, String args) {
+        sendLine(launchCommand(this, f, args, shell != null && shell.isRoot()));
+    }
+
+    /** 登録したプログラムを動かすコマンド (シェルに渡す 1 行) */
+    static String launchCommand(android.content.Context c, File f, String args, boolean root) {
         ElfInfo info;
         try {
             info = ElfInfo.read(f);
         } catch (IOException e) {
             info = new ElfInfo();
         }
-        boolean root = shell != null && shell.isRoot();
         String cmd = sq(f.getAbsolutePath());
         if (!root) {
             // root が無いと、アプリのデータ領域にあるファイルは直接 exec できない
             // (Android 10 以降の制限)。システムのローダに読み込ませる形なら起動できる。
             if (info.kind == ElfInfo.Kind.SCRIPT) {
                 // 1 行目 (#!) の処理系に読み込ませる (sh とは限らない: python3 や lua のこともある)
-                cmd = Scripts.runCommand(this, f, info.shebang);
+                cmd = Scripts.runCommand(c, f, info.shebang);
             } else if (info.kind == ElfInfo.Kind.BIONIC_DYNAMIC) {
                 cmd = (info.is64 ? "/system/bin/linker64 " : "/system/bin/linker ") + cmd;
             }
         }
         String a = args.trim();
-        sendLine(a.isEmpty() ? cmd : cmd + " " + a);
+        return a.isEmpty() ? cmd : cmd + " " + a;
     }
 
     /**

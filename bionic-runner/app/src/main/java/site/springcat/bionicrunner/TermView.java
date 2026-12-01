@@ -57,6 +57,18 @@ final class TermView extends View {
         fixedRows = rows;
     }
 
+    /**
+     * 外で作った画面 (タスクが持っている画面) を映す。文字数はその画面に合わせて固定し、
+     * 窓の大きさに収まるように文字の大きさを決める
+     */
+    void attach(VtScreen s) {
+        fixedCols = s.cols;
+        fixedRows = s.rows;
+        screen = s;
+        if (getWidth() > 0 && getHeight() > 0) fit(getWidth(), getHeight(), s.cols, s.rows);
+        invalidate();
+    }
+
     void showKeyboard() {
         requestFocus();
         InputMethodManager imm = (InputMethodManager) getContext()

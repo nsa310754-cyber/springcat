@@ -21,6 +21,7 @@ import java.util.Set;
  * 止めるもの:
  *   - すべてのコマンドプロンプトで実行中のプログラム (その子孫も)。コマンドプロンプト自体は残る
  *   - 画面の上への表示 (br overlay) と常駐
+ *   - 窓で動いているプログラム (タスク)
  *   - X11 (X サーバーと、その上の Linux のアプリ)、仮想マシン、ゲームなどの画面
  *   - それ以外の、このアプリの権限で動いている取り残されたプログラム (nohup などで切り離したもの)
  * 止めないもの:
@@ -70,6 +71,8 @@ final class StopAll {
         X11Activity.stopSession(c);
         // 4. 取り残されたもの (このアプリの権限のものだけ見える)
         programs += killStrays();
+        // 窓で動いているプログラム (タスク)
+        programs += TermTask.endAll(app);
         // 5. ゲーム・X11・仮想マシンなどの画面を閉じる (中のプログラムは上で止まっている)
         int windows = finishScreens();
         StringBuilder sb = new StringBuilder();

@@ -213,6 +213,8 @@ public class DesktopActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applyWallpaper(); // 設定画面で変えた壁紙を反映する
+        // 窓を閉じても動いているタスクがあれば、裏に回っても止められないよう常駐を続ける
+        KeepAliveService.ensureForTasks(getApplicationContext());
         ElfName.migrate(this); // 前の版で登録した ELF の名前に、種類の拡張子を付け直す
         reloadIcons(); // ターミナル側で登録・削除した結果を反映する
         // Android アプリとショートカットも並べる表示なら、一覧を読み直す (入れた・消したを反映)
@@ -361,6 +363,14 @@ public class DesktopActivity extends Activity {
         stopAll.setTextColor(0xFFFCA5A5);
         stopAll.setOnClickListener(v -> confirmStopAll());
         buttons.addView(stopAll);
+
+        // タスク マネージャー: 動いているもの (窓を閉じても動き続けているもの) の切り替えと「タスクの終了」
+        Button tasks = taskbarButton("▤ タスク");
+        tasks.setOnClickListener(v -> {
+            closeStartMenu();
+            startActivity(new Intent(this, TaskManagerActivity.class));
+        });
+        buttons.addView(tasks);
 
         Button term = taskbarButton("C:\\ コマンド");
         term.setOnClickListener(v -> openTerminal(null, null, null));
@@ -1373,10 +1383,33 @@ public class DesktopActivity extends Activity {
     /** ターミナル画面を前面に出す。action があれば、開いたあとにその操作をさせる */
     private void openTerminal(String action, String name, String args) {
         closeStartMenu();
+        // 登録したプログラムは、パソコンと同じく 1 つずつ別の窓 (タスク) で動かす。いくつも同時に動かせて、
+        // 窓を閉じても止まらない (止めるのは「タスクの終了」)
+        if (MainActivity.ACTION_RUN.equals(action) && runInWindow(name, args == null ? "" : args)) return;
         MainActivity.setPending(action, name, args);
         Intent i = new Intent(this, MainActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(i);
+    }
+
+    /**
+     * 登録したプログラムを、新しい窓で動かす。窓では動かせないもの (root が要る静的リンクの ELF) は偽を返す
+     * (そのときはコマンドプロンプトで動かす)
+     */
+    private boolean runInWindow(String name, String args) {
+        if (name == null) return false;
+        File f = new File(new File(getFilesDir(), "bin"), name);
+        if (!f.isFile() || name.contains("/")) return false;
+        try {
+            // 静的リンクの ELF は、root が無いとアプリの領域から起動できない (Android の制限)
+            if (ElfInfo.read(f).kind == ElfInfo.Kind.STATIC) return false;
+        } catch (java.io.IOException e) {
+            return false;
+        }
+        startActivity(TermGameActivity.newWindow(this)
+                .putExtra(TermGameActivity.EXTRA_COMMAND, MainActivity.launchCommand(this, f, args, false))
+                .putExtra(TermGameActivity.EXTRA_TITLE, name));
+        return true;
     }
 
     private void openSettings(int tab) {

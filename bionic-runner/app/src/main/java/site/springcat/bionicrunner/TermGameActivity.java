@@ -1,6 +1,9 @@
 package site.springcat.bionicrunner;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.Intent;
+import android.net.Uri;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -26,7 +29,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +39,10 @@ import java.util.Map;
  * 下に操作ボタンを並べ、矢印キーなどを送れるようにする。画面をタップすると文字も打てる。
  *
  * 起動の前に文法の誤りを調べ、誤りがあればプログラムは動かさずに、エラーとコードを画面に表示する。
+ *
+ * パソコンと同じく、この画面は「窓」で、プログラムはアプリ全体が持つ ({@link TermTask})。窓を閉じたり、
+ * Android の □ で切り替えたりしてもプログラムは止まらない。止めるのは「タスクの終了」。
+ * 窓は 1 つずつ別の「最近使ったアプリ」の項目になるので、いくつも同時に開いて切り替えられる。
  */
 public class TermGameActivity extends Activity {
 
@@ -49,28 +55,76 @@ public class TermGameActivity extends Activity {
     /** EXTRA_ARGV と一緒に: 足す環境変数 ("名前=値") と、画面の題名 */
     static final String EXTRA_ENV = "env";
     static final String EXTRA_TITLE = "title";
+    /**
+     * このコマンド (シェルの 1 行) を、コマンドプロンプトと同じ環境 (PATH・wine・linux などの命令) で動かす。
+     * デスクトップから登録したプログラムを動かすときに使う。文法の確認はしない
+     */
+    static final String EXTRA_COMMAND = "command";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    /** キー入力を順番どおりに送るための 1 本のスレッド */
-    private final java.util.concurrent.ExecutorService sender =
-            java.util.concurrent.Executors.newSingleThreadExecutor();
     private FrameLayout stage;
     private TermView term;
-    private Process process;
-    private OutputStream toProgram;
+    /** この窓が映しているタスク (起動前・起動できなかったときは null) */
+    private volatile TermTask task;
+    private String taskId;
     private volatile boolean closed;
     private boolean started;
     private String file, origin;
     private Lang lang;
     private String[] argv, extraEnv;
+    private String command;
+
+    /** 新しい窓を開く Intent (窓ごとに「最近使ったアプリ」の別の項目になる) */
+    static Intent newWindow(android.content.Context c) {
+        Intent i = new Intent(c, TermGameActivity.class)
+                .setData(Uri.fromParts("brtask", TermTask.newId(), null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+        if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return i;
+    }
+
+    /** そのタスクの窓を前に出す (窓を閉じていれば、開き直して映す) */
+    static void switchTo(android.content.Context c, TermTask t) {
+        Uri data = Uri.fromParts("brtask", t.id, null);
+        ActivityManager am = (ActivityManager) c.getSystemService(ACTIVITY_SERVICE);
+        if (am != null) {
+            for (ActivityManager.AppTask at : am.getAppTasks()) {
+                try {
+                    Intent base = at.getTaskInfo().baseIntent;
+                    if (base != null && data.equals(base.getData())) {
+                        at.moveToFront();
+                        return;
+                    }
+                } catch (IllegalArgumentException ignored) {
+                    // その項目はもう無い
+                }
+            }
+        }
+        c.startActivity(new Intent(c, TermGameActivity.class).setData(data)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         StopAll.register(this); // 「すべて終了」で閉じる
+        Uri data = getIntent().getData();
+        taskId = data != null && "brtask".equals(data.getScheme()) ? data.getSchemeSpecificPart() : TermTask.newId();
+        TermTask existing = TermTask.get(taskId);
+        if (existing != null) {
+            // 閉じた窓を開き直した: 動いているタスクをそのまま映す
+            task = existing;
+            setTitle(existing.title);
+            buildUi();
+            term.attach(existing.screen);
+            existing.setView(term);
+            return;
+        }
         file = getIntent().getStringExtra(EXTRA_FILE);
         origin = getIntent().getStringExtra(EXTRA_ORIGIN);
         argv = getIntent().getStringArrayExtra(EXTRA_ARGV);
+        command = getIntent().getStringExtra(EXTRA_COMMAND);
+        if (command != null) argv = new String[]{"/system/bin/sh"}; // 中身は起動のときに作る (run)
         extraEnv = getIntent().getStringArrayExtra(EXTRA_ENV);
         if (argv != null) {
             String title = getIntent().getStringExtra(EXTRA_TITLE);
@@ -79,11 +133,35 @@ public class TermGameActivity extends Activity {
             if (origin == null) origin = file;
             lang = file == null ? null : Lang.of(origin);
             if (lang == null || lang.type != Lang.Type.TERM) {
+                if (file == null) {
+                    // 前に開いていた窓の項目から開いたが、そのタスクはもう終わっている (アプリが止められたなど)
+                    setTitle("終了したタスク");
+                    buildUi();
+                    fail("このタスクはもう終了しています。「✕ 閉じる」で窓を閉じてください", 0);
+                    return;
+                }
                 finish();
                 return;
             }
             setTitle(new File(origin).getName());
         }
+        buildUi();
+        // 画面の大きさ (何文字ぶんか) が決まってからプログラムを起動する
+        term.onReady = this::start;
+    }
+
+    @Override
+    public void setTitle(CharSequence title) {
+        super.setTitle(title);
+        // 「最近使ったアプリ」の一覧に、窓ごとの名前を出す
+        try {
+            setTaskDescription(new ActivityManager.TaskDescription(String.valueOf(title)));
+        } catch (RuntimeException ignored) {
+            // 出せなくても動く
+        }
+    }
+
+    private void buildUi() {
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -102,15 +180,39 @@ public class TermGameActivity extends Activity {
             startActivity(new android.content.Intent(this, KeyboardSettingsActivity.class));
             return true;
         });
+        // 最小化: 窓を裏に回すだけ。プログラムは動き続ける (□ の一覧や「タスク」から戻れる)
+        Button minimize = GameKeys.button(this, "▁ 最小化");
+        minimize.setOnClickListener(v -> moveTaskToBack(true));
+        Button tasks = GameKeys.button(this, "▤ タスク");
+        tasks.setOnClickListener(v -> startActivity(new Intent(this, TaskManagerActivity.class)));
         Button close = GameKeys.button(this, "✕ 閉じる");
-        close.setOnClickListener(v -> finish());
+        close.setOnClickListener(v -> askClose());
         col.addView(GameKeys.bar(this, (k, down) -> {
             if (down) send(k.bytes);
-        }, keyboard, pro, close));
+        }, keyboard, pro, minimize, tasks, close));
         setContentView(col);
+    }
 
-        // 画面の大きさ (何文字ぶんか) が決まってからプログラムを起動する
-        term.onReady = this::start;
+    /** ✕: 終わっていれば窓を閉じる。動いていれば、パソコンと同じく「タスクの終了」か「窓だけ閉じる」かを選ぶ */
+    private void askClose() {
+        final TermTask t = task;
+        if (t == null || t.exited()) {
+            if (t != null) t.remove(this);
+            finishAndRemoveTask();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("「" + t.title + "」")
+                .setMessage("プログラムはまだ動いています。\n\n"
+                        + "・タスクの終了: プログラムを止めて、窓を閉じます\n"
+                        + "・窓だけ閉じる: プログラムは裏で動き続けます。デスクトップの「▤ タスク」から、また開けます")
+                .setPositiveButton("タスクの終了", (d, w) -> {
+                    t.end(this);
+                    finishAndRemoveTask();
+                })
+                .setNeutralButton("窓だけ閉じる", (d, w) -> finishAndRemoveTask())
+                .setNegativeButton("キャンセル", null)
+                .show();
     }
 
     private void showKeyboard() {
@@ -119,21 +221,8 @@ public class TermGameActivity extends Activity {
 
     /** プログラムへ文字を送る (キー入力) */
     private void send(final String text) {
-        final OutputStream out = toProgram;
-        if (out == null || closed) return;
-        // パイプが詰まっていても画面が固まらないよう、別スレッドで送る
-        try {
-            sender.execute(() -> {
-                try {
-                    out.write(text.getBytes(StandardCharsets.UTF_8));
-                    out.flush();
-                } catch (IOException ignored) {
-                    // プログラムが終了している
-                }
-            });
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {
-            // 画面を閉じたあと
-        }
+        TermTask t = task;
+        if (t != null) t.send(text);
     }
 
     private void start() {
@@ -172,8 +261,17 @@ public class TermGameActivity extends Activity {
     }
 
     private void run(String lib, int cols, int rows) {
-        List<String> cmd = argv != null ? new java.util.ArrayList<>(java.util.Arrays.asList(argv))
-                : lang.argv(lib, file);
+        List<String> cmd;
+        if (command != null) {
+            // コマンドプロンプトと同じ環境を作ってから動かす (環境を作る処理はファイルを書くので、ここで)
+            File rc = MainActivity.writeShellRc(this);
+            String rcs = rc == null ? "" : "[ -r " + MainActivity.sq(rc.getAbsolutePath()) + " ] && . "
+                    + MainActivity.sq(rc.getAbsolutePath()) + "; ";
+            cmd = new java.util.ArrayList<>(java.util.Arrays.asList("/system/bin/sh", "-c",
+                    MainActivity.shellEnv(this) + "; " + rcs + "cd \"$HOME\" 2>/dev/null; " + command));
+        } else {
+            cmd = argv != null ? new java.util.ArrayList<>(java.util.Arrays.asList(argv)) : lang.argv(lib, file);
+        }
         // 疑似端末を挟む。これが無いと、1 文字ずつのキー入力や画面の大きさの取得ができない
         File pty = new File(lib, "libptyrun.so");
         if (pty.isFile()) cmd.add(0, pty.getAbsolutePath());
@@ -204,39 +302,24 @@ public class TermGameActivity extends Activity {
         }
         File dir = origin == null ? null : new File(origin).getParentFile();
         pb.directory(dir != null && dir.canRead() ? dir : new File(getFilesDir(), "home"));
-        final Process p;
+        if (closed) return; // 起動の前に窓を閉じた
+        // プログラムは窓ではなくタスクが持つ (窓を閉じても止まらない)
+        final TermTask t = TermTask.create(taskId, String.valueOf(getTitle()), cols, rows);
         try {
-            p = pb.start();
+            t.start(pb, this);
         } catch (IOException e) {
+            t.remove(this);
             fail("起動できませんでした: " + e.getMessage(), 0);
             return;
         }
-        process = p;
-        toProgram = p.getOutputStream();
-        if (closed) {
-            p.destroy();
-            return;
-        }
-        byte[] buf = new byte[8192];
-        try (InputStream in = p.getInputStream()) {
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                term.screen.feed(buf, n);
-                term.postInvalidate();
-            }
-        } catch (IOException ignored) {
-            // 画面を閉じた
-        }
-        int code;
-        try {
-            code = p.waitFor();
-        } catch (InterruptedException e) {
-            return;
-        }
-        if (closed) return;
-        term.screen.feed("\u001B[0m\u001B[?25l\r\n\u001B[7m プログラムが終了しました (exit " + code
-                + ")。「閉じる」で戻ります \u001B[0m");
-        term.postInvalidate();
+        task = t;
+        ui.post(() -> {
+            if (closed) return;
+            term.attach(t.screen);
+            t.setView(term);
+            // 裏に回っても Android に止められないよう、常駐を始める (前面にいるうちに)
+            KeepAliveService.ensureForTasks(getApplicationContext());
+        });
     }
 
     /** プログラムを動かせなかった: エラーの内容と、(分かれば) その行に印を付けたコードを画面に出す */
@@ -303,18 +386,11 @@ public class TermGameActivity extends Activity {
     @Override
     protected void onDestroy() {
         closed = true;
-        sender.shutdownNow();
-        final Process p = process;
-        if (p != null) {
-            // 入力を閉じると、間に挟んだ疑似端末がプログラムへ「端末が閉じた」と伝えて終わらせる
-            new Thread(() -> {
-                try {
-                    p.getOutputStream().close();
-                } catch (IOException ignored) {
-                    // 既に閉じている
-                }
-                p.destroy();
-            }, "term-close").start();
+        // 窓を閉じても、プログラムは止めない (止めるのは「タスクの終了」)。終わっていたタスクは一覧から消す
+        TermTask t = task;
+        if (t != null) {
+            if (term != null) t.clearView(term);
+            if (t.exited() && isFinishing()) t.remove(this);
         }
         super.onDestroy();
     }
