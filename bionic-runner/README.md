@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.52.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.52.0.README.txt`](dist/BionicRunner-1.52.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.53.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.53.0.README.txt`](dist/BionicRunner-1.53.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.52)
+## 最近の主な追加 (1.35〜1.53)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.53 | **管理者として実行**: ホーム画面のアイコンの長押しから、確認 (Windows のユーザーアカウント制御のような画面) のあと root で実行 |
 | 1.52 | エクスプローラーで、見えない制御文字を 1 文字の記号 (␀ ␛ ␡ など) で表示する切り替え (例: ELF の先頭が「␡ELF」) |
 | 1.51 | **「実行ファイル」で開ける形式を追加**: Linux のパッケージ (.deb・.rpm・AppImage)、Windows の .msi・.bat・.cmd・.vbs・.reg、MS-DOS のプログラム (.com・16bit の .exe)、Linux 環境の言語のソース (Ruby・Perl・PHP・C・C++・Rust・Java・.jar など 25 種類) |
 | 1.50 | **Linux の追加機能のプログラミング言語を 39 に** (34 を追加): Rust・.NET (C#・F#)・Ruby・PHP・Perl・Lua・TypeScript・Deno・Zig・Nim・Haskell・OCaml・Elixir・Gleam・Lisp・Scheme・R など。一覧の「プログラミング言語」の見出しの下にまとめ、使い方の例も出す |
@@ -49,6 +50,13 @@ APK もインストールできるアプリ。
   - **Chrome の「ホーム画面に追加」** — Bionic Runner をホームアプリにしていると、Chrome などがホーム画面に
     ショートカットを置くときに確認が出て、「追加」でホーム画面に並ぶ (Android 8 以降)。PWA を
     インストールしたもの (WebAPK) は Android アプリとして並ぶ。
+  - **管理者として実行 (1.53.0〜)** — 登録したプログラムのアイコンを長押しして (フォルダの中のアイコンも)
+    「管理者として実行」を選ぶと、Windows のユーザーアカウント制御のように「root で動くと端末のすべてのファイルや
+    システムの設定を読み書きできる」ことを見せて確かめてから (引数も付けられる)、root (su) で実行する。
+    コマンドプロンプトが root で動いていないとき (制限モードや、root を使わずに起動し直したとき) でも、そのプログラムだけ
+    root で動かす (中身はコマンドプロンプトの `asroot`)。もう root で動いているときは、そう知らせてそのまま実行する。
+    Windows のプログラム (Wine) は、安全のため root では動かさず、いつも通りアプリの権限で動かす
+    (Wine の中では、もともと管理者 (Administrator) として動く)。
   - **アイコンの情報** — アイコンを長押しして (動かさずに) 離すと、アプリ情報が出る。
     種類 (APK / AAB から入れた分割 APK / PWA / ショートカット / bionic / glibc / 静的リンク /
     ほかの CPU 用 / スクリプトの言語 / 圧縮ファイルから展開)、版・大きさ・入手元・CPU・ローダなどの詳しい情報、

@@ -824,7 +824,7 @@ public class DesktopActivity extends Activity {
             final Item child = folder.children.get(pos);
             final boolean exe = child.kind == KIND_EXE;
             String[] choices = exe
-                    ? new String[]{"フォルダから出す", "実行", "引数を付けて実行", "アンインストール", "情報"}
+                    ? new String[]{"フォルダから出す", "実行", "引数を付けて実行", "管理者として実行", "アンインストール", "情報"}
                     : new String[]{"フォルダから出す", "情報"};
             new AlertDialog.Builder(this)
                     .setTitle(child.label)
@@ -839,6 +839,8 @@ public class DesktopActivity extends Activity {
                             openTerminal(MainActivity.ACTION_RUN, child.file.getName(), "");
                         } else if (which == 2) {
                             askArgsAndRun(child);
+                        } else if (which == 3) {
+                            confirmRunAsAdmin(child);
                         } else {
                             confirmDelete(child);
                         }
@@ -1014,15 +1016,17 @@ public class DesktopActivity extends Activity {
         if (it.kind != KIND_EXE) return false;
         new AlertDialog.Builder(this)
                 .setTitle(it.label)
-                .setItems(new String[]{"実行", "引数を付けて実行", "アンインストール", "アイコンを変更",
+                .setItems(new String[]{"実行", "引数を付けて実行", "管理者として実行", "アンインストール", "アイコンを変更",
                         "アイコンを元に戻す"}, (d, which) -> {
                     if (which == 0) {
                         openTerminal(MainActivity.ACTION_RUN, it.file.getName(), "");
                     } else if (which == 1) {
                         askArgsAndRun(it);
                     } else if (which == 2) {
-                        confirmDelete(it);
+                        confirmRunAsAdmin(it);
                     } else if (which == 3) {
+                        confirmDelete(it);
+                    } else if (which == 4) {
                         pickIcon(it.file.getName());
                     } else {
                         Icons.delete(this, it.file.getName());
@@ -1331,6 +1335,39 @@ public class DesktopActivity extends Activity {
             }
         }
         loadApps();
+    }
+
+    /**
+     * 管理者として実行: Windows の「ユーザーアカウント制御」のように、何が起きるかを見せて確かめてから、
+     * root (su) で動かす。Windows のプログラム (Wine) は、安全のため root では動かさない (Wine の中では
+     * もともと管理者として動く)
+     */
+    private void confirmRunAsAdmin(final Item it) {
+        final EditText args = new EditText(this);
+        args.setHint("引数 (省略可)");
+        args.setSingleLine(true);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Math.round(getResources().getDisplayMetrics().density * 20);
+        box.setPadding(p, p / 2, p, 0);
+        TextView msg = new TextView(this);
+        msg.setText("「" + it.label + "」を管理者 (root) の権限で実行します。\n\n"
+                + "root で動くプログラムは、端末のすべてのファイルやシステムの設定を読み書きできます。"
+                + "信頼できるプログラムだけを管理者として実行してください。\n"
+                + "root の許可を求める画面 (Magisk など) が出たら「許可」してください。\n\n"
+                + "Windows のプログラム (Wine) は、安全のため root では動かさず、いつも通りアプリの権限で動かします"
+                + " (Wine の中では、もともと管理者 (Administrator) として動きます)。");
+        msg.setTextColor(0xFFE5E7EB);
+        msg.setTextSize(14);
+        box.addView(msg);
+        box.addView(args);
+        new AlertDialog.Builder(this)
+                .setTitle("🛡 管理者として実行しますか?")
+                .setView(box)
+                .setPositiveButton("はい (管理者として実行)", (d, w) ->
+                        openTerminal(MainActivity.ACTION_RUN_ADMIN, it.file.getName(), args.getText().toString()))
+                .setNegativeButton("いいえ", null)
+                .show();
     }
 
     /** ターミナル画面を前面に出す。action があれば、開いたあとにその操作をさせる */

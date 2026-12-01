@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
 
     /** デスクトップ画面から頼まれる操作 */
     static final String ACTION_RUN = "run";
+    /** 管理者 (root) として実行 */
+    static final String ACTION_RUN_ADMIN = "runAdmin";
     static final String ACTION_PICK_EXEC = "pickExec";
     static final String ACTION_PICK_APK = "pickApk";
     static final String ACTION_AI = "ai";
@@ -66,7 +68,8 @@ public class MainActivity extends Activity {
     private static synchronized String[] takePending(boolean shellReady) {
         String[] p = pendingRequest;
         // 実行の依頼はシェルが立ち上がるまで取っておく
-        if (p != null && (ACTION_RUN.equals(p[0]) || ACTION_RUN_FILE.equals(p[0]) || ACTION_WINE.equals(p[0]))
+        if (p != null && (ACTION_RUN.equals(p[0]) || ACTION_RUN_ADMIN.equals(p[0]) || ACTION_RUN_FILE.equals(p[0])
+                || ACTION_WINE.equals(p[0]))
                 && !shellReady) {
             return null;
         }
@@ -199,6 +202,15 @@ public class MainActivity extends Activity {
             case ACTION_WINE:
                 runWine(p[1]);
                 break;
+            case ACTION_RUN_ADMIN: {
+                File af = new File(binDir, safeName(p[1]));
+                if (af.isFile()) {
+                    runAsAdmin(af, p[2] == null ? "" : p[2]);
+                } else {
+                    note("見つかりません: " + p[1]);
+                }
+                break;
+            }
             case ACTION_RUN:
                 File f = new File(binDir, safeName(p[1]));
                 if (f.isFile()) {
@@ -2725,6 +2737,40 @@ public class MainActivity extends Activity {
         }
         String a = args.trim();
         sendLine(a.isEmpty() ? cmd : cmd + " " + a);
+    }
+
+    /**
+     * 管理者 (root) として実行する。シェルが root でなければ、このプログラムだけ su で root として動かす。
+     * Windows のプログラム (Wine) は root では動かさない (起動用のスクリプトがアプリの権限に戻して動かす)
+     */
+    private void runAsAdmin(File f, String args) {
+        if (isWineLauncher(f)) {
+            note("Windows のプログラムは、安全のため root では動かしません。いつも通りアプリの権限で動かします"
+                    + " (Wine の中では、もともと管理者 (Administrator) として動きます)。");
+            run(f, args);
+            return;
+        }
+        if (shell != null && shell.isRoot()) {
+            note("このコマンドプロンプトは、もう管理者 (root) の権限で動いています。そのまま実行します");
+            run(f, args);
+            return;
+        }
+        note("管理者 (root) として実行します: " + f.getName());
+        String a = args.trim();
+        String cmd = sq(f.getAbsolutePath()) + (a.isEmpty() ? "" : " " + a);
+        sendLine("asroot " + sq(cmd));
+    }
+
+    /** 登録した Windows のプログラム (Wine で動かす起動用のスクリプト) か */
+    private static boolean isWineLauncher(File f) {
+        if (f.length() > 4096) return false;
+        try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+            byte[] b = new byte[(int) f.length()];
+            int n = in.read(b);
+            return n > 0 && new String(b, 0, n, java.nio.charset.StandardCharsets.UTF_8).contains("Windows のプログラム (Wine で動かす)");
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private void showRegistered() {
