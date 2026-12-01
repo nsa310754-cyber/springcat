@@ -1112,6 +1112,37 @@ public class MainActivity extends Activity {
         }, "import").start();
     }
 
+    // ------------------------------------------------------ zip.exe (解凍アプリ) へ渡す
+
+    /** 元の圧縮ファイルを、zip.exe に渡せる場所へ移す (移せなければ消して null) */
+    private File keepForZipApp(File tmp) {
+        File dir = new File(getCacheDir(), "zip-handoff");
+        dir.mkdirs();
+        // 古い渡し残し (1 日より前) は片付ける
+        File[] old = dir.listFiles();
+        if (old != null) {
+            for (File f : old) if (System.currentTimeMillis() - f.lastModified() > 24L * 3600 * 1000) f.delete();
+        }
+        File h = new File(dir, "a-" + System.nanoTime());
+        if (tmp.renameTo(h)) return h;
+        tmp.delete();
+        return null;
+    }
+
+    /** 「zip.exe で解凍」を勧める。押さなければ渡す用のファイルを消す */
+    private void offerZipApp(File handoff, String name, String message) {
+        if (handoff == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle(name)
+                .setMessage(message)
+                .setPositiveButton("zip.exe で解凍", (d, w) -> startActivity(new Intent(this, ZipActivity.class)
+                        .putExtra(ZipActivity.EXTRA_FILE, handoff.getAbsolutePath())
+                        .putExtra(ZipActivity.EXTRA_NAME, name)))
+                .setNegativeButton("閉じる", (d, w) -> handoff.delete())
+                .setOnCancelListener(d -> handoff.delete())
+                .show();
+    }
+
     // ------------------------------------------------------ Android の dex・.so・分割 APK のまとめ
 
     /** 読み込み用のスレッドで呼ぶ。dex の中の main を探して、選んでもらう */
@@ -2061,10 +2092,15 @@ public class MainActivity extends Activity {
                     safeName(Archive.stripExtension(name)));
         } catch (IOException | RuntimeException e) {
             if (staging != null) Archive.deleteTree(staging);
+            if (e instanceof ZipCrypt.PasswordException) {
+                // パスワード付き: zip.exe ならパスワードを入れて解凍できる
+                File handoff = keepForZipApp(tmp);
+                ui.post(() -> offerZipApp(handoff, name, "パスワード付きの圧縮ファイルです: " + name
+                        + "\nzip.exe でパスワードを入れて解凍できます。"));
+                return;
+            }
             tmp.delete();
-            final String why = e instanceof ZipCrypt.PasswordException
-                    ? "パスワード付きの圧縮ファイルです。zip.exe かエクスプローラーで解凍してから、中の実行ファイルを選んでください"
-                    : e instanceof java.io.EOFException
+            final String why = e instanceof java.io.EOFException
                     || e instanceof java.util.zip.ZipException
                     ? "圧縮ファイルが壊れているか、途中で切れています" : String.valueOf(e.getMessage());
             ui.post(() -> note("展開に失敗しました (" + name + "): " + why));
@@ -2075,13 +2111,15 @@ public class MainActivity extends Activity {
         // exe に埋め込まれたアイコンがあれば、消す前に取り出しておく
         final File exeIcon = fromExe && result.tree
                 ? Icons.fromWindowsExe(tmp, new File(staging, "exe-icon")) : null;
-        tmp.delete();
+        // 実行できるものが無かったときに zip.exe で解凍できるよう、元のファイルはまだ消さずに取っておく
+        final File handoff = keepForZipApp(tmp);
         if (!result.tree) {
             // 圧縮されていただけの 1 個のファイル (prog.gz など)。取り出して、ふつうの実行ファイルとして扱う
             Archive.Entry only = result.files.get(0);
             File one = new File(Archive.pkgRoot(getFilesDir()), ".incoming-file-" + System.nanoTime());
             boolean moved = only.file.renameTo(one);
             Archive.deleteTree(staging);
+            if (handoff != null) handoff.delete();
             if (moved) inspectFile(one, only.path);
             else ui.post(() -> note("展開に失敗しました (" + name + ")"));
             return;
@@ -2090,15 +2128,20 @@ public class MainActivity extends Activity {
                 Archive.candidates(result, name, Build.SUPPORTED_ABIS);
         if (candidates.isEmpty()) {
             Archive.deleteTree(staging);
-            ui.post(() -> note(fromExe
+            final String msg = fromExe
                     ? "この exe はインストーラー (または自己解凍形式) で、中身を展開できましたが、"
                     + "Linux / Android 用の実行ファイルは入っていませんでした (" + result.files.size()
                     + " 個)。Windows 用のプログラムを Linux 用に変換することはできません。"
-                    + "中身を取り出すだけなら、エクスプローラーで exe を長押し →「解凍」を使ってください。"
                     : "実行できるファイルが見つかりませんでした: " + name + " (中のファイル "
-                    + result.files.size() + " 個に、ELF の実行ファイルもスクリプトもありません)"));
+                    + result.files.size() + " 個に、ELF の実行ファイルもスクリプトもありません)";
+            ui.post(() -> {
+                note(msg);
+                offerZipApp(handoff, name, msg + "\n\n中の " + result.files.size()
+                        + " 個のファイルは、zip.exe で好きな場所に解凍できます。");
+            });
             return;
         }
+        if (handoff != null) handoff.delete();
         final ExeScanner.Report report = Prefs.scanEnabled(this) ? scanAll(result) : null;
         if (report != null) {
             File root = new File(staging, "root");

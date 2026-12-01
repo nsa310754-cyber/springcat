@@ -3,7 +3,7 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.54.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.54.0.README.txt`](dist/BionicRunner-1.54.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.54.1.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.54.1.README.txt`](dist/BionicRunner-1.54.1.README.txt))
 
 ## 最近の主な追加 (1.35〜1.54)
 
@@ -503,6 +503,10 @@ APK もインストールできるアプリ。
   zip の決まりで、暗号化されるのは中身だけで、ファイルの名前と大きさは見える。
   パスワード付きで作れるのは合計 4GB・1 個 4GB まで。暗号の計算は Android 標準の機能
   (AES・HMAC-SHA1) だけで行い、外部のライブラリは使っていない。
+  - 1.54.1: 「圧縮して保存…」のボタンが出ていなかったのを直した (横に並べた「クリア」が横幅いっぱいの設定のままで、
+    幅を分け合う側の「圧縮して保存…」の幅が 0 になっていた)。「実行ファイル」で開いた圧縮ファイルに実行できるものが
+    無かったとき (中のファイル何個に…と出るとき) と、パスワード付きだったときは、「zip.exe で解凍」のボタンを出し、
+    押すとその圧縮ファイルを zip.exe で開いて、好きな場所に解凍できる (元のファイルは、押すまでアプリのキャッシュに取っておく)。
 - **いろいろな形式の圧縮と解凍 (7-Zip 同梱)** — zip.exe・エクスプローラー・「実行ファイル」のどれでも、
   zip・tar・gzip 以外の形式を同梱の 7-Zip 26.06 (`native/build-7zip.sh` でビルドした `7zz`) で扱う。
   - 解凍できるもの: 7z・rar (RAR5 を含む)・zip・tar (gz / xz / bz2 / zst / lzma)・cab・iso・msi・

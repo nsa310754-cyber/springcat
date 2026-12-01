@@ -53,6 +53,9 @@ public class ZipActivity extends Activity {
     private static final int REQ_ADD = 1;
     private static final int REQ_SAVE = 2;
     private static final int REQ_OPEN = 3;
+    /** コマンドプロンプトなどから、アプリの中のファイルをそのまま開いてもらうとき (場所と、見せる名前) */
+    static final String EXTRA_FILE = "file";
+    static final String EXTRA_NAME = "name";
     private static final int REQ_TREE = 4;
     /** 一覧に出す項目の上限 (それ以上は「ほか N 個」とする) */
     private static final int MAX_LISTED = 300;
@@ -96,6 +99,19 @@ public class ZipActivity extends Activity {
         work.mkdirs();
         SevenZip.init(getApplicationInfo().nativeLibraryDir);
         setContentView(buildUi());
+        String handed = getIntent().getStringExtra(EXTRA_FILE);
+        if (savedInstanceState == null && handed != null) {
+            File f = new File(handed);
+            // 渡されるのは、このアプリのキャッシュの中のファイルだけ
+            try {
+                if (f.getCanonicalPath().startsWith(getCacheDir().getCanonicalPath() + File.separator) && f.isFile()) {
+                    String n = getIntent().getStringExtra(EXTRA_NAME);
+                    openLocal(f, n == null ? f.getName() : n);
+                }
+            } catch (IOException ignored) {
+                // 開けない
+            }
+        }
     }
 
     @Override
@@ -152,12 +168,19 @@ public class ZipActivity extends Activity {
         col.addView(note("パスワードを忘れると、中身は取り出せません。zip は決まりにより、ファイルの名前と"
                 + "大きさは暗号化されません (中身だけ)。7z は名前の一覧も暗号化します。"));
         LinearLayout row = new LinearLayout(this);
-        row.addView(button("圧縮して保存…", 0xFF16A34A, v -> compress()), weight());
+        LinearLayout.LayoutParams compressLp = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        compressLp.topMargin = dp(6);
+        compressLp.rightMargin = dp(6);
+        row.addView(button("圧縮して保存…", 0xFF16A34A, v -> compress()), compressLp);
+        // 横に並べるボタンは、どちらも幅を分け合う形にする (「クリア」が横幅いっぱいの設定のままだと、
+        // 「圧縮して保存…」の幅が 0 になって見えなくなっていた)
+        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(0, dp(48), 0.45f);
+        clearLp.topMargin = dp(6);
         row.addView(button("クリア", 0xFF475569, v -> {
             inputs.clear();
             inputNames.clear();
             showInputs();
-        }));
+        }), clearLp);
         col.addView(row);
 
         // ---- 解凍
@@ -493,6 +516,39 @@ public class ZipActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ 解凍
+
+    /** アプリの中のファイル (コマンドプロンプトから渡されたもの) を開く。渡されたファイルは作業の場所へ移す */
+    private void openLocal(final File src, final String name) {
+        final File copy = new File(work, "archive-" + System.nanoTime());
+        final Archive.Format[] format = {Archive.Format.NONE};
+        final StringBuilder info = new StringBuilder();
+        final boolean[] encrypted = {false};
+        runBusy("読み込み中…", () -> {
+            try {
+                if (!src.renameTo(copy)) {
+                    java.nio.file.Files.copy(src.toPath(), copy.toPath());
+                    src.delete();
+                }
+                format[0] = Archive.detect(copy);
+                if (format[0] == Archive.Format.NONE || format[0] == Archive.Format.UNSUPPORTED) {
+                    throw new IOException("圧縮ファイルとして開けません: " + name);
+                }
+                encrypted[0] = describe(copy, name, format[0], info);
+            } catch (IOException | RuntimeException e) {
+                copy.delete();
+                throw e;
+            }
+        }, () -> {
+            if (archive != null) archive.delete();
+            archive = copy;
+            archiveName = name;
+            archiveFormat = format[0];
+            archiveInfo.setText(info.toString().trim());
+            unzipPassword.setText("");
+            unzipPassword.setVisibility(encrypted[0] ? View.VISIBLE : View.GONE);
+            extractButton.setVisibility(View.VISIBLE);
+        });
+    }
 
     private void openArchive(final Uri uri) {
         final String name = displayName(uri);
