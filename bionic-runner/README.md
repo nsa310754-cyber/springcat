@@ -3,7 +3,7 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.56.1.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.56.1.README.txt`](dist/BionicRunner-1.56.1.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.56.2.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.56.2.README.txt`](dist/BionicRunner-1.56.2.README.txt))
 
 ## 最近の主な追加 (1.35〜1.56)
 
@@ -427,6 +427,9 @@ APK もインストールできるアプリ。
     SHA-256 で照合する (合わなければ消して止まる)。全部そろってから「入っている」の印 (Linux 環境の `/etc/bionic-runner/br-jadx`・`br-ilspy`) を作る。
   - 1.56.1: 1.56.0 では「入っている」の印に apk の仮の包み (`apk add -t`) を使っていたが、Alpine 3.24 の apk で
     「1 error」になって jadx と ILSpy が入らなかったのを直した。印はふつうのファイルにし、前の版が残した仮の包みは入れ直すときに片付ける。
+  - 1.56.2: 「1 error」の本当の原因は、Java の証明書などの後処理 (トリガー) が proot の中で失敗することだった
+    (パッケージ自体は入っている)。apk が error を返しても、入れるものが全部入ったかを 1 つずつ確かめ、入っていれば先へ進むようにした
+    (すべての追加機能で同じ)。SHA-256 の照合はそのまま。
 - **パソコンのような同時実行とタスク マネージャー (1.55.0〜)** (`TermTask`・`TaskManagerActivity`)
   - Android は、□ (最近使ったアプリ) で別のアプリに切り替えたり、一覧から消したりすると、アプリの画面と一緒に
     中のプログラムも止めてしまう。パソコンでは、プログラムは「タスクの終了」を押すまで止まらない。これに合わせた。

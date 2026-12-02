@@ -410,10 +410,25 @@ final class LinuxAddons {
         return packages.containsAll(Arrays.asList(a.packages));
     }
 
+    /**
+     * apk add。入れたあとの後処理 (証明書の一覧を作り直すトリガーなど) が proot の中で失敗すると、
+     * パッケージ自体は入っていても apk は「1 error」で失敗を返す。そのときは、入ったかを 1 つずつ確かめて、
+     * 入っていれば先へ進む (入っていないものがあれば、そこで止める)
+     */
+    private static String apkAdd(String pk) {
+        return "apk --wait 600 add " + pk + " 2>&1 || echo '>>> apk が「error」を返しました。"
+                + "入れたあとの後処理のどれかが、この Linux 環境では動かなかったためです。入ったかどうかを確かめます'\n"
+                + "for p in " + pk + "; do apk info -e \"$p\" >/dev/null || { echo \"ERROR: $p が入っていません\"; exit 1; }; done\n";
+    }
+
+    private static String apkDel(String pk) {
+        return "apk --wait 600 del " + pk + " 2>&1 || echo '>>> apk が「error」を返しましたが、消す作業は終わっています'\n";
+    }
+
     /** 入れるときに中で実行するスクリプト */
     static String installScript(Addon a) {
         if (a.bundle != null) {
-            // 先に仮の包みで入れ、外から取ってくるものが全部そろってから、本当の包みを作る
+            // 外から取ってくるものが全部そろってから、入れ終わった印を作る
             // (途中で失敗したら「入っている」と表示しないように)
             String pk = String.join(" ", a.packages);
             String mark = MARKS + "/" + a.bundle;
@@ -427,7 +442,7 @@ final class LinuxAddons {
                     + "echo '>>> apk update'\n"
                     + "apk --wait 600 update\n"
                     + "echo '>>> apk add " + pk + "'\n"
-                    + "apk --wait 600 add " + pk + "\n"
+                    + apkAdd(pk)
                     + a.after + "\n"
                     + "mkdir -p " + MARKS + " && touch " + mark + "\n"
                     + "echo '>>> 完了しました'\n";
@@ -436,7 +451,7 @@ final class LinuxAddons {
                 + "echo '>>> apk update'\n"
                 + "apk --wait 600 update\n"
                 + "echo '>>> apk add " + String.join(" ", a.packages) + "'\n"
-                + "apk --wait 600 add " + String.join(" ", a.packages) + "\n"
+                + apkAdd(String.join(" ", a.packages))
                 + (a.after == null ? "" : a.after + "\n")
                 + "/bin/sh /usr/local/bin/br-twm-menu\n"
                 + "echo '>>> 完了しました'\n";
@@ -450,12 +465,12 @@ final class LinuxAddons {
                     + "rm -f " + MARKS + "/" + a.bundle + "\n"
                     + (a.afterRemove == null ? "" : "rm -f " + a.afterRemove + "\n")
                     + "echo '>>> apk del " + a.packages[0] + "'\n"
-                    + "apk --wait 600 del " + a.packages[0] + "\n"
+                    + apkDel(a.packages[0])
                     + "echo '>>> 完了しました'\n";
         }
         return "set -e\n"
                 + "echo '>>> apk del " + String.join(" ", a.packages) + "'\n"
-                + "apk --wait 600 del " + String.join(" ", a.packages) + "\n"
+                + apkDel(String.join(" ", a.packages))
                 + (a.afterRemove == null ? "" : "rm -f " + a.afterRemove + "\n")
                 + "/bin/sh /usr/local/bin/br-twm-menu\n"
                 + "echo '>>> 完了しました'\n";
