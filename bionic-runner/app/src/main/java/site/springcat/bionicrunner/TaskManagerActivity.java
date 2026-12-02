@@ -111,6 +111,7 @@ public class TaskManagerActivity extends Activity {
         Button stopAll = button("■ すべて終了", 0xFFB91C1C);
         stopAll.setOnClickListener(v -> confirmStopAll());
         Button desktop = button("デスクトップ", 0xFF334155);
+        Tutorial.mark("tasks.desktop", desktop);
         desktop.setOnClickListener(v -> startActivity(new Intent(this, DesktopActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
         Button close = button("閉じる", 0xFF334155);
@@ -126,6 +127,7 @@ public class TaskManagerActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        Tutorial.attach(this); // 使い方の案内中なら、ネコの案内を出す
         ui.post(vmTick);
         ui.post(tick);
     }

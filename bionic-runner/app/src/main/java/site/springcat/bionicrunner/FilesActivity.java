@@ -274,6 +274,7 @@ public class FilesActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Tutorial.attach(this); // 使い方の案内中なら、ネコの案内を出す
         // 許可の画面から戻ってきたときなど、開けていなければ開き直す
         if (browser != null && browser.getVisibility() == View.VISIBLE && !listed && started) {
             open(internalStorage());

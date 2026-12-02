@@ -73,6 +73,8 @@ public class DesktopActivity extends Activity {
     private static final int KIND_LINUX_APP = 16;
     /** ソースコードの復元 (逆コンパイル) */
     private static final int KIND_DECOMPILE = 17;
+    /** Bionic Runner の使い方 (ネコが案内する) */
+    private static final int KIND_TUTORIAL = 18;
 
     /** デスクトップのアイコン 1 個 */
     private static final class Item {
@@ -215,6 +217,7 @@ public class DesktopActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applyWallpaper(); // 設定画面で変えた壁紙を反映する
+        Tutorial.attach(this); // 使い方の案内中なら、ネコの案内を出す
         // 窓を閉じても動いているタスクがあれば、裏に回っても止められないよう常駐を続ける
         KeepAliveService.ensureForTasks(getApplicationContext());
         // 端末のアプリを「止めない」にしていれば、root の見張りを動かす (アプリが動き出してから 1 回)
@@ -363,6 +366,7 @@ public class DesktopActivity extends Activity {
         buttons.setGravity(Gravity.CENTER_VERTICAL);
 
         Button start = taskbarButton("▦ スタート");
+        Tutorial.mark("desktop.start", start);
         start.setTypeface(Typeface.DEFAULT_BOLD);
         start.setOnClickListener(v -> toggleStartMenu());
         buttons.addView(start);
@@ -383,10 +387,12 @@ public class DesktopActivity extends Activity {
         buttons.addView(tasks);
 
         Button term = taskbarButton("C:\\ コマンド");
+        Tutorial.mark("desktop.term", term);
         term.setOnClickListener(v -> openTerminal(null, null, null));
         buttons.addView(term);
 
         Button files = taskbarButton("📁 ファイル");
+        Tutorial.mark("desktop.files", files);
         files.setOnClickListener(v -> openFiles());
         buttons.addView(files);
 
@@ -641,6 +647,8 @@ public class DesktopActivity extends Activity {
         items.add(new Item(KIND_TASKS, "タスクマネージャー", "CPU", 0xFF0E7490, null));
         // 最初から入っている圧縮・解凍アプリ (アンインストールはできない)
         items.add(new Item(KIND_ZIP, "zip.exe", "ZIP", 0xFFB45309, null));
+        // 使い方の案内 (最初から入っている。アンインストールはできない)
+        items.add(new Item(KIND_TUTORIAL, "Bionic Runner の使い方", "?", 0xFFCA8A04, null));
         // ウイルス対策 (スキャン・リアルタイム保護・定義の更新)
         items.add(new Item(KIND_SECURITY, "セキュリティ", "🛡", 0xFF1D4ED8, null));
         // セキュリティ研究用の仮想マシン (64bit の ARM 端末だけ)
@@ -968,6 +976,10 @@ public class DesktopActivity extends Activity {
                 closeStartMenu();
                 startActivity(new Intent(this, SecurityActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                break;
+            case KIND_TUTORIAL:
+                closeStartMenu();
+                Tutorial.start(this);
                 break;
             case KIND_DECOMPILE:
                 closeStartMenu();
@@ -1564,12 +1576,14 @@ public class DesktopActivity extends Activity {
         scrim.setVisibility(View.VISIBLE);
         startMenu.setVisibility(View.VISIBLE);
         loadApps();
+        Tutorial.event("startmenu.open", null);
     }
 
     private void closeStartMenu() {
         if (startMenu == null || startMenu.getVisibility() != View.VISIBLE) return;
         startMenu.setVisibility(View.GONE);
         scrim.setVisibility(View.GONE);
+        Tutorial.event("startmenu.close", null);
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
     }

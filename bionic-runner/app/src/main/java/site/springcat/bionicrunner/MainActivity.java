@@ -263,6 +263,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         consumePending();
+        Tutorial.attach(this); // 使い方の案内中なら、ネコの案内を出す
         // 裏に回っても Android に止められないよう、常駐を始める (前面にいるうちに)
         KeepAliveService.ensureForTasks(getApplicationContext());
     }
@@ -394,7 +395,9 @@ public class MainActivity extends Activity {
         bar.addView(kb);
         bar.addView(barButton("再起動", v -> startShell()));
         // 動いているもの (ほかの窓のプログラム・X11 など) の一覧。切り替えと「タスクの終了」ができる
-        bar.addView(barButton("▤ タスク", v -> startActivity(new Intent(this, TaskManagerActivity.class))));
+        Button tasksButton = barButton("▤ タスク", v -> startActivity(new Intent(this, TaskManagerActivity.class)));
+        Tutorial.mark("main.tasks", tasksButton);
+        bar.addView(tasksButton);
         // パソコンの「タスクの終了」: シェルと中のプログラムを止めて、窓を閉じる。
         // (□ で一覧から消したり、窓を閉じたりしただけでは止まらない)
         bar.addView(barButton("✕ 終了", v -> new android.app.AlertDialog.Builder(this)
@@ -529,6 +532,8 @@ public class MainActivity extends Activity {
         });
         line.addView(input, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        // 使い方の案内で「ここに打ってね」と示す場所 (入力欄と送信ボタン)
+        Tutorial.mark("main.input", line);
         Button send = new Button(this, null, android.R.attr.borderlessButtonStyle);
         send.setText("送信");
         send.setTextColor(0xFF4ADE80);
@@ -1142,6 +1147,7 @@ public class MainActivity extends Activity {
     }
 
     private void submitLine(String line) {
+        Tutorial.event("command", line);
         if (line.trim().equals("/run") || line.trim().startsWith("/run ")) {
             runCommand(line.trim().substring(4).trim());
             return;
