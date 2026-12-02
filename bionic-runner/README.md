@@ -3,7 +3,7 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.56.2.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.56.2.README.txt`](dist/BionicRunner-1.56.2.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.56.3.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.56.3.README.txt`](dist/BionicRunner-1.56.3.README.txt))
 
 ## 最近の主な追加 (1.35〜1.56)
 
@@ -447,6 +447,9 @@ APK もインストールできるアプリ。
   - タスクがあるあいだは常駐 (通知「N 個のタスクが動いています」) を出す。これが無いと、裏に回ったときに Android が
     アプリごとプログラムを一時停止してしまう。タスクが全部終わると、常駐も自動で終わる。
   - 端末の電源を切ったときや、Android が (メモリ不足などで) アプリを強制的に止めたときは、パソコンの電源を切ったのと同じく止まる。
+  - 1.56.3: アプリを更新したあと、コマンドプロンプトを一度も開かずにデスクトップから Windows のプログラムを動かすと、
+    「Wine は使えません (Box64 が使えない)」と出ていたのを直した。アプリの部品の場所は更新のたびに変わり、wine などの起動用の
+    スクリプトはコマンドプロンプトを開いたときにしか作り直していなかった。別の窓で動かすときも、先に作り直すようにした。
 - **Android の実行の形を「実行ファイル」から開く (1.54.0〜)** (`AndroidFormats`)
   - **dex** (`.dex` と、中に `classes.dex` がある `.jar` / `.zip`): dex の中の method_ids から、実行の入口
     (`public static void main(String[])`) を持つクラスを探して選んでもらい、端末に入っている Android の実行環境 (ART) の

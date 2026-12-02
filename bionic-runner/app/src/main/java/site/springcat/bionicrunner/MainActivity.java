@@ -236,29 +236,8 @@ public class MainActivity extends Activity {
         final int renamed = ElfName.migrate(this);
         // x86_64 などのエミュレータ用の起動スクリプトを、今の版の形 (Box64 対応) に作り直す
         // あわせて、Box64 が自分を起動し直すときのリンクと、wine コマンドの中身も今の版に合わせる
-        new Thread(() -> {
-            android.content.Context app = getApplicationContext();
-            // アプリを更新したときに、展開済みの glibc 一式 (補助ライブラリを含む) を新しい版に入れ替える
-            // (中身が同じなら何もしない)
-            for (String abi : new String[]{"arm64-v8a", "armeabi-v7a", "x86_64", "x86"}) {
-                if (!Glibc.libDir(app, abi).isDirectory()) continue;
-                try {
-                    Glibc.ensureInstalled(app, abi);
-                } catch (IOException ignored) {
-                    // 古いまま使う
-                }
-            }
-            try {
-                if (Wine.installed(app)) Box64.ensureInstalled(app);
-            } catch (IOException ignored) {
-                // 古いまま使う
-            }
-            Wine.updatePatches(app);
-            loadBundledLibs(app);
-            Emu.rewriteWrappers(app);
-            Box64.linkLoader(app);
-            Wine.writeScript(app);
-        }, "emu-wrappers").start();
+        // (glibc 用の起動スクリプトは、シェルより先に下で作り直す)
+        new Thread(() -> prepareRuntime(getApplicationContext(), false), "emu-wrappers").start();
         if (renamed > 0) {
             ui.post(() -> note("登録済みの Linux の実行ファイル " + renamed + " 個の名前に、種類の拡張子"
                     + " (bionic 用は .Belf、glibc 用は .Gelf、そのほかは .elf) を付けました"));
@@ -967,6 +946,41 @@ public class MainActivity extends Activity {
                 consumePending(); // 起動待ちの間にデスクトップから頼まれていた実行を始める
             });
         }, "shell-start").start();
+    }
+
+    private static boolean runtimeReady;
+
+    /**
+     * アプリの更新のあとに、端末の中の場所 (アプリの部品の場所は更新のたびに変わる) を書き込んだ起動用のスクリプト
+     * (wine・glibc・x86_64 の起動用など) を今の版に合わせて作り直す。アプリが動き出してから 1 回だけ行う。
+     * コマンドプロンプトを開かずに、デスクトップから別の窓でプログラムを動かすときも、先にこれを済ませる
+     * (済ませないと、古い場所を見て「Box64 が使えない」などと出る)。時間がかかるので UI スレッド以外で呼ぶ
+     */
+    static synchronized void prepareRuntime(android.content.Context c, boolean glibcWrappers) {
+        if (runtimeReady) return;
+        android.content.Context app = c.getApplicationContext();
+        // アプリを更新したときに、展開済みの glibc 一式 (補助ライブラリを含む) を新しい版に入れ替える
+        // (中身が同じなら何もしない)
+        for (String abi : new String[]{"arm64-v8a", "armeabi-v7a", "x86_64", "x86"}) {
+            if (!Glibc.libDir(app, abi).isDirectory()) continue;
+            try {
+                Glibc.ensureInstalled(app, abi);
+            } catch (IOException ignored) {
+                // 古いまま使う
+            }
+        }
+        try {
+            if (Wine.installed(app)) Box64.ensureInstalled(app);
+        } catch (IOException ignored) {
+            // 古いまま使う
+        }
+        Wine.updatePatches(app);
+        loadBundledLibs(app);
+        Emu.rewriteWrappers(app);
+        Box64.linkLoader(app);
+        Wine.writeScript(app);
+        if (glibcWrappers) Glibc.rewriteWrappers(app);
+        runtimeReady = true;
     }
 
     /**

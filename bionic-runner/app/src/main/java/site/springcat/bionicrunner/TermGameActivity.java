@@ -264,6 +264,8 @@ public class TermGameActivity extends Activity {
         List<String> cmd;
         if (command != null) {
             // コマンドプロンプトと同じ環境を作ってから動かす (環境を作る処理はファイルを書くので、ここで)
+            // アプリを更新したあとなら、起動用のスクリプト (wine など) を今の場所に合わせて作り直してから
+            MainActivity.prepareRuntime(this, true);
             File rc = MainActivity.writeShellRc(this);
             String rcs = rc == null ? "" : "[ -r " + MainActivity.sq(rc.getAbsolutePath()) + " ] && . "
                     + MainActivity.sq(rc.getAbsolutePath()) + "; ";
