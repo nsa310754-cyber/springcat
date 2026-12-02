@@ -27,6 +27,9 @@ public class TaskManagerActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private LinearLayout list;
+    private LinearLayout appsBox, appsList;
+    private TextView appsNote;
+    private Button freezerButton;
     private TextView summary;
     /** 仮想マシンが動いているか (確かめるのに少しかかるので、別スレッドで調べた結果を覚えておく) */
     private volatile boolean vmRunning;
@@ -84,7 +87,15 @@ public class TaskManagerActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        sv.addView(list);
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.addView(list);
+        // 端末のふつうのアプリ (root)。2 秒ごとに作り直す上の一覧とは分けて、押したときだけ読み直す
+        appsBox = new LinearLayout(this);
+        appsBox.setOrientation(LinearLayout.VERTICAL);
+        inner.addView(appsBox);
+        sv.addView(inner);
+        buildAppsHeader();
         col.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         TextView note = new TextView(this);
@@ -207,6 +218,169 @@ public class TaskManagerActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.bottomMargin = dp(8);
         list.addView(row, rlp);
+    }
+
+    // ------------------------------------------------------------------ 端末のふつうのアプリ (root)
+
+    private void buildAppsHeader() {
+        TextView h = new TextView(this);
+        h.setText("📱 Android のアプリ (root)");
+        h.setTextColor(0xFF93C5FD);
+        h.setTextSize(16);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setPadding(0, dp(16), 0, dp(4));
+        appsBox.addView(h);
+        appsNote = new TextView(this);
+        appsNote.setText("root があれば、端末のふつうのアプリも一覧に出して、切り替えとタスクの終了ができます。"
+                + "「止めない」にしたアプリは、□ で裏に回したり画面を消したり (スリープ) しても、Android に一時停止されません。\n"
+                + "ただし、見えなくなると自分で止まるアプリ (ゲームや動画など) は止まります。メモリが足りなくなったときに "
+                + "Android がアプリを終わらせることも防げません。");
+        appsNote.setTextColor(0xFF94A3B8);
+        appsNote.setTextSize(12);
+        appsBox.addView(appsNote);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+        Button load = button("アプリの一覧を読み込む", 0xFF2563EB);
+        load.setOnClickListener(v -> loadApps());
+        freezerButton = button("", 0xFF334155);
+        freezerButton.setOnClickListener(v -> toggleFreezer());
+        showFreezer();
+        row.addView(load, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        lp.setMarginStart(dp(8));
+        row.addView(freezerButton, lp);
+        appsBox.addView(row);
+        appsList = new LinearLayout(this);
+        appsList.setOrientation(LinearLayout.VERTICAL);
+        appsBox.addView(appsList);
+        // 「止めない」にしたアプリがあれば、root の見張りを動かしておく
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            if (!AppKeeper.kept(app).isEmpty()) AppKeeper.ensureLoop(app);
+        }, "app-keeper-start").start();
+    }
+
+    private void showFreezer() {
+        freezerButton.setText(AppKeeper.freezerDisabled(this)
+                ? "全体の一時停止: 切 (戻す)" : "全体の一時停止を切る (再起動で反映)");
+    }
+
+    /** Android 全体の「キャッシュされたアプリの実行を停止」を切る・戻す (開発者向けオプションと同じ) */
+    private void toggleFreezer() {
+        final boolean disable = !AppKeeper.freezerDisabled(this);
+        new AlertDialog.Builder(this)
+                .setTitle(disable ? "全体の一時停止を切る" : "全体の一時停止を戻す")
+                .setMessage(disable
+                        ? "裏に回ったすべてのアプリの一時停止 (開発者向けオプションの「キャッシュされたアプリの実行を停止」) を切ります。"
+                        + "アプリごとの「止めない」より確実ですが、裏のアプリが電池を使いやすくなります。端末の再起動で反映されます。"
+                        : "Android の初めの設定 (裏に回ったアプリを一時停止する) に戻します。端末の再起動で反映されます。")
+                .setPositiveButton(disable ? "切る" : "戻す", (d, w) -> new Thread(() -> {
+                    boolean ok = AppKeeper.setFreezerDisabled(disable);
+                    ui.post(() -> {
+                        showFreezer();
+                        Toast.makeText(this, ok ? "設定しました。端末を再起動すると反映されます"
+                                : "root で設定できませんでした", Toast.LENGTH_LONG).show();
+                    });
+                }, "freezer").start())
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
+    private void loadApps() {
+        appsList.removeAllViews();
+        TextView wait = new TextView(this);
+        wait.setText("読み込み中… (root の許可を求められたら「許可」してください)");
+        wait.setTextColor(0xFF94A3B8);
+        appsList.addView(wait);
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            final java.util.Map<String, String> apps = AppKeeper.running(app);
+            final java.util.Set<String> kept = AppKeeper.kept(app);
+            ui.post(() -> {
+                appsList.removeAllViews();
+                if (apps == null) {
+                    TextView t = new TextView(this);
+                    t.setText("root が使えないため、ほかのアプリは見られません (Android の決まり)");
+                    t.setTextColor(0xFFFCA5A5);
+                    appsList.addView(t);
+                    return;
+                }
+                // 「止めない」にしたが今は動いていないものも出す (解除できるように)
+                java.util.Map<String, String> all = new java.util.TreeMap<>(apps);
+                for (String p : kept) if (!all.containsKey(p)) all.put(p, p);
+                if (all.isEmpty()) {
+                    TextView t = new TextView(this);
+                    t.setText("(動いているアプリはありません)");
+                    t.setTextColor(0xFF64748B);
+                    appsList.addView(t);
+                }
+                for (java.util.Map.Entry<String, String> e : all.entrySet()) {
+                    appRow(e.getKey(), e.getValue(), apps.containsKey(e.getKey()), kept.contains(e.getKey()));
+                }
+            });
+        }, "apps-load").start();
+    }
+
+    private void appRow(final String pkg, final String label, boolean runningNow, boolean keep) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackgroundColor(0xFF1E293B);
+        row.setPadding(dp(12), dp(8), dp(12), dp(8));
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextColor(0xFFFFFFFF);
+        t.setTextSize(15);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(t);
+        TextView s = new TextView(this);
+        s.setText(pkg + " · " + (runningNow ? "動いています" : "止まっています") + (keep ? " · 止めない" : ""));
+        s.setTextColor(keep ? 0xFF86EFAC : 0xFF94A3B8);
+        s.setTextSize(12);
+        row.addView(s);
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setPadding(0, dp(6), 0, 0);
+        Button sw = button("切り替え", 0xFF2563EB);
+        sw.setOnClickListener(v -> {
+            if (!AppKeeper.open(this, pkg)) Toast.makeText(this, "開けないアプリです", Toast.LENGTH_SHORT).show();
+        });
+        Button k = button(keep ? "止めない: 入" : "止めない: 切", keep ? 0xFF15803D : 0xFF475569);
+        k.setOnClickListener(v -> {
+            final android.content.Context app = getApplicationContext();
+            k.setEnabled(false);
+            new Thread(() -> {
+                String msg;
+                try {
+                    msg = label + ": " + AppKeeper.setKept(app, pkg, !keep);
+                } catch (java.io.IOException e) {
+                    msg = e.getMessage();
+                }
+                final String m = msg;
+                ui.post(() -> {
+                    Toast.makeText(app, m, Toast.LENGTH_LONG).show();
+                    loadApps();
+                });
+            }, "app-keep").start();
+        });
+        Button end = button("タスクの終了", 0xFF991B1B);
+        end.setOnClickListener(v -> confirmEnd(label, "このアプリを強制停止します (am force-stop)。",
+                () -> new Thread(() -> {
+                    AppKeeper.forceStop(pkg);
+                    ui.post(this::loadApps);
+                }, "app-stop").start()));
+        buttons.addView(sw, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        lp1.setMarginStart(dp(6));
+        buttons.addView(k, lp1);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        lp2.setMarginStart(dp(6));
+        buttons.addView(end, lp2);
+        row.addView(buttons);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.bottomMargin = dp(8);
+        appsList.addView(row, rlp);
     }
 
     private void confirmEnd(String name, String message, Runnable end) {

@@ -217,6 +217,14 @@ public class DesktopActivity extends Activity {
         applyWallpaper(); // 設定画面で変えた壁紙を反映する
         // 窓を閉じても動いているタスクがあれば、裏に回っても止められないよう常駐を続ける
         KeepAliveService.ensureForTasks(getApplicationContext());
+        // 端末のアプリを「止めない」にしていれば、root の見張りを動かす (アプリが動き出してから 1 回)
+        if (!keeperChecked) {
+            keeperChecked = true;
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> {
+                if (!AppKeeper.kept(app).isEmpty()) AppKeeper.ensureLoop(app);
+            }, "app-keeper-start").start();
+        }
         ElfName.migrate(this); // 前の版で登録した ELF の名前に、種類の拡張子を付け直す
         reloadIcons(); // ターミナル側で登録・削除した結果を反映する
         // Android アプリとショートカットも並べる表示なら、一覧を読み直す (入れた・消したを反映)
@@ -414,6 +422,7 @@ public class DesktopActivity extends Activity {
     }
 
     private Button filterButton;
+    private static boolean keeperChecked;
 
     private void chooseFilter() {
         closeStartMenu();
