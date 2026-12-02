@@ -70,7 +70,8 @@ public class LinuxAddonsActivity extends Activity {
             Linux.configure(a);
             int code = run(a, script);
             return code == 0 ? "完了しました: " + title
-                    : "失敗しました (終了コード " + code + ")。ネットワークにつながっているか確かめてください";
+                    : "失敗しました (終了コード " + code + ")。上の表示の ERROR や「合いません」の行が原因です。"
+                    + "何も出ていなければ、ネットワークにつながっているか確かめて、もう一度試してください";
         });
     }
 

@@ -40,8 +40,9 @@ final class LinuxAddons {
         /** ソースコードの復元の道具か (一覧で「ソースコードの復元」の見出しの下にまとめる) */
         final boolean decompiler;
         /**
-         * apk の外から取ってくるものがあるときの、まとめの名前 (apk の「仮の包み」)。入れ終わったときだけ作るので、
-         * これがあれば全部入っている。無ければ null (packages をそのまま入れる)
+         * apk の外から取ってくるものがあるときの、入れ終わった印の名前 (Linux 環境の /etc/bionic-runner/名前)。
+         * 全部そろったときだけ作るので、これがあれば全部入っている。無ければ null (packages をそのまま入れる)。
+         * (1.56.0 では apk の「仮の包み」を使っていたが、Alpine 3.24 の apk で失敗することがあったのでやめた)
          */
         final String bundle;
 
@@ -392,8 +393,17 @@ final class LinuxAddons {
         } catch (IOException ignored) {
             // 読めなければ、何も入っていない扱い
         }
+        // apk の外から取ってきたもの (jadx・ILSpy) は、入れ終わった印のファイルで見る
+        for (Addon a : ALL) {
+            if (a.bundle != null && new File(Linux.rootfs(c), MARKS.substring(1) + "/" + a.bundle).isFile()) {
+                out.add(a.bundle);
+            }
+        }
         return out;
     }
+
+    /** 入れ終わった印を置く場所 (Linux 環境の中) */
+    private static final String MARKS = "/etc/bionic-runner";
 
     static boolean installed(Addon a, Set<String> packages) {
         if (a.bundle != null) return packages.contains(a.bundle);
@@ -406,14 +416,20 @@ final class LinuxAddons {
             // 先に仮の包みで入れ、外から取ってくるものが全部そろってから、本当の包みを作る
             // (途中で失敗したら「入っている」と表示しないように)
             String pk = String.join(" ", a.packages);
+            String mark = MARKS + "/" + a.bundle;
             return "set -e\n"
+                    + "rm -f " + mark + "\n"
+                    // 1.56.0 が作った apk の「仮の包み」が残っていれば消す (これが残っていると apk add が失敗する)
+                    + "for v in ." + a.bundle + "-tmp " + a.bundle + "; do\n"
+                    + "  if apk info -e \"$v\" >/dev/null 2>&1; then echo \">>> 前の版の残り ($v) を片付けます\"; "
+                    + "apk --wait 600 del \"$v\" || true; fi\n"
+                    + "done\n"
                     + "echo '>>> apk update'\n"
                     + "apk --wait 600 update\n"
                     + "echo '>>> apk add " + pk + "'\n"
-                    + "apk --wait 600 add -t ." + a.bundle + "-tmp " + pk + "\n"
+                    + "apk --wait 600 add " + pk + "\n"
                     + a.after + "\n"
-                    + "apk --wait 600 add -t " + a.bundle + " " + pk + "\n"
-                    + "apk --wait 600 del ." + a.bundle + "-tmp\n"
+                    + "mkdir -p " + MARKS + " && touch " + mark + "\n"
                     + "echo '>>> 完了しました'\n";
         }
         return "set -e\n"
@@ -429,10 +445,12 @@ final class LinuxAddons {
     /** 消すときに中で実行するスクリプト。ほかに使われていない関連のものも一緒に消える */
     static String removeScript(Addon a) {
         if (a.bundle != null) {
+            // 実行環境 (Java・.NET) は、ほかの追加機能が使っていれば apk が残す
             return "set -e\n"
-                    + "echo '>>> apk del " + a.bundle + "'\n"
-                    + "apk --wait 600 del " + a.bundle + "\n"
+                    + "rm -f " + MARKS + "/" + a.bundle + "\n"
                     + (a.afterRemove == null ? "" : "rm -f " + a.afterRemove + "\n")
+                    + "echo '>>> apk del " + a.packages[0] + "'\n"
+                    + "apk --wait 600 del " + a.packages[0] + "\n"
                     + "echo '>>> 完了しました'\n";
         }
         return "set -e\n"
