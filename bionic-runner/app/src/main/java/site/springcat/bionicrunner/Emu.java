@@ -108,8 +108,13 @@ final class Emu {
         return new File(c.getFilesDir(), "emu-bin");
     }
 
-    private static File libDir(Context c) {
+    static File libDir(Context c) {
         return new File(new File(c.getFilesDir(), "qemu"), HOST_ABI + "/lib");
+    }
+
+    /** QEMU 自身が使うライブラリを展開する (amd64 の Linux 環境から使う)。UI スレッド以外で呼ぶ */
+    static void installQemuLibs(Context c) throws IOException {
+        Glibc.installAsset(c, "qemu", HOST_ABI, new File(libDir(c), "libglib-2.0.so.0"));
     }
 
     /** エミュレータのライブラリと、(glibc 用なら) 32bit 用の glibc を展開する。UI スレッド以外で呼ぶ */

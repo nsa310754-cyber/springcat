@@ -62,7 +62,7 @@ final class Linux {
         return new File(dir(c), "rootfs");
     }
 
-    private static File proot(Context c) {
+    static File proot(Context c) {
         return new File(c.getApplicationInfo().nativeLibraryDir, "libproot.so");
     }
 
@@ -110,7 +110,17 @@ final class Linux {
     static void prepare(Context c, Vm.Progress progress) throws IOException {
         String arch = alpineArch();
         if (arch == null) throw new IOException("この端末の CPU には対応していません");
-        File d = dir(c);
+        String ver = fetchRootfs(arch, dir(c), rootfs(c), 600, progress);
+        Glibc.writeText(versionFile(c), ver + "\n");
+        configure(c);
+    }
+
+    /**
+     * その CPU 用の Alpine の minirootfs を公式の配布元から取ってきて、SHA-256 で照合してから root に展開する。
+     * 版を返す。amd64 の Linux 環境 ({@link Amd64}) でも使う
+     */
+    static String fetchRootfs(String arch, File d, File root, int needMegabytes, Vm.Progress progress)
+            throws IOException {
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("保存先を作れません");
         String base = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/" + arch + "/";
         progress.update("最新版を確認しています…", 0);
@@ -119,8 +129,8 @@ final class Linux {
         String file = release[0], sha256 = release[1], ver = release[2];
         long size = Long.parseLong(release[3]);
         long free = d.getUsableSpace();
-        if (free > 0 && free < 600L * 1024 * 1024) {
-            throw new IOException("空き容量が足りません (X11 まで入れると 600MB ほど必要です)");
+        if (free > 0 && free < needMegabytes * 1024L * 1024) {
+            throw new IOException("空き容量が足りません (" + needMegabytes + "MB ほど必要です)");
         }
         File part = new File(d, "rootfs.tar.gz.part");
         Vm.download(base + file, part, size, sha256, (m, p) -> progress.update(
@@ -137,11 +147,9 @@ final class Linux {
             Archive.deleteTree(fresh);
             throw new IOException("展開した中に Linux の基本のコマンド (busybox) がありません");
         }
-        File root = rootfs(c);
         Archive.deleteTree(root);
         if (!fresh.renameTo(root)) throw new IOException("保存できません");
-        Glibc.writeText(versionFile(c), ver + "\n");
-        configure(c);
+        return ver;
     }
 
     /**
@@ -199,9 +207,22 @@ final class Linux {
     static void configure(Context c) {
         File root = rootfs(c);
         if (!root.isDirectory()) return;
+        try {
+            writeNetConfig(c, root);
+            new File(root, "tmp").mkdirs();
+            tmp(c).mkdirs();
+            writeScripts(root);
+            downloadPolicies(root);
+        } catch (IOException ignored) {
+            // 書けなくても、中に入ること自体はできる
+        }
+    }
+
+    /** 名前解決 (DNS)・hosts・apk の設定を書く。amd64 の Linux 環境でも使う */
+    static void writeNetConfig(Context c, File root) throws IOException {
         StringBuilder rc = new StringBuilder("# Bionic Runner が起動のたびに書き直します\n");
         for (String dns : dnsServers(c)) rc.append("nameserver ").append(dns).append('\n');
-        try {
+        {
             File etc = new File(root, "etc");
             File resolv = new File(etc, "resolv.conf");
             if (!Archive.isSymlink(resolv)) Glibc.writeText(resolv, rc.toString());
@@ -215,12 +236,6 @@ final class Linux {
             if (!apkConfig.exists() && apkConfig.getParentFile().isDirectory()) {
                 Glibc.writeText(apkConfig, "wait 300\n");
             }
-            new File(root, "tmp").mkdirs();
-            tmp(c).mkdirs();
-            writeScripts(root);
-            downloadPolicies(root);
-        } catch (IOException ignored) {
-            // 書けなくても、中に入ること自体はできる
         }
     }
 
@@ -467,6 +482,7 @@ final class Linux {
         }
         File sd = android.os.Environment.getExternalStorageDirectory();
         sb.append("; export BR_LINUX_SD=").append(MainActivity.sq(sd == null ? "" : sd.getAbsolutePath()));
+        sb.append("; ").append(Amd64.shellExports(c));
         return sb.toString();
     }
 }

@@ -234,6 +234,8 @@ public class LinuxAddonsActivity extends Activity {
             final long wv2Size = wv2Version != null ? WineWebView2.size(app) : 0;
             final boolean mono = wine && Wine.monoInstalled(app);
             final long monoSize = mono ? Wine.monoSize(app) : 0;
+            final boolean amd64 = Amd64.ready(app);
+            final long amd64Size = amd64 ? Amd64.size(app) : 0;
             ui.post(() -> {
                 if (destroyed) return;
                 summary.setText(ready ? "Linux 環境: Alpine Linux " + Linux.version(app) + " (使用中 "
@@ -247,6 +249,7 @@ public class LinuxAddonsActivity extends Activity {
                 for (LinuxAddons.Addon a : LinuxAddons.ALL) {
                     if (!a.language && !a.decompiler) list.addView(row(a, LinuxAddons.installed(a, pkgs)));
                 }
+                if (Amd64.supported(app) || amd64) list.addView(amd64Row(amd64, amd64Size));
                 // プログラミング言語は見出しの下にまとめる
                 list.addView(sectionTitle("プログラミング言語",
                         "コマンドプロンプトで「linux コマンド」の形で使います (例: linux python3 hello.py)。"
@@ -556,6 +559,54 @@ public class LinuxAddonsActivity extends Activity {
                     }
                     refresh();
                 })
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
+    /** amd64 (x86_64・PC 用) の Linux 環境。ふつうの Linux 環境とは別に置き、QEMU で動かす */
+    private View amd64Row(final boolean installed, long size) {
+        String desc = "PC 用 (amd64・x86_64) の Alpine Linux を、ふつうの Linux 環境とは別に入れます。"
+                + "中のプログラムはすべて CPU エミュレータ (QEMU) を通して動くので、PC 用にしか無いプログラムも "
+                + "apk で入れて動かせます。そのかわり、ふつうの Linux 環境よりずっと遅くなります。\n"
+                + "使い方: コマンドプロンプトで amd64 と打つと中に入ります (amd64 uname -m のように、1 つだけ動かすこともできます)。"
+                + "中で apk add 名前 で入れられます。";
+        String meta = installed ? "✓ 入っています: Alpine Linux " + Amd64.version(this) + " (x86_64)・使用中 "
+                + (size / 1024 / 1024) + "MB。削除すると容量が戻ります"
+                : "ダウンロード 約 4MB (Alpine の公式の配布元から。SHA-256 で照合します)";
+        return card("amd64 (x86_64) の Linux 環境", desc, meta, installed, true, v -> {
+            if (installed) confirmAmd64Remove();
+            else confirmAmd64Install();
+        });
+    }
+
+    private void confirmAmd64Install() {
+        new AlertDialog.Builder(this)
+                .setTitle("amd64 (x86_64) の Linux 環境")
+                .setMessage("Alpine Linux の公式の配布元 (dl-cdn.alpinelinux.org) から、PC 用 (x86_64) の最小構成 "
+                        + "(約 4MB) をダウンロードし、SHA-256 で照合してから入れます。\n\n"
+                        + "入れたあと、この端末で x86_64 のプログラムが動くかを確かめます。")
+                .setPositiveButton("ダウンロード", (d, w) -> beginJob("amd64 の Linux 環境を入れる", app -> {
+                    final int[] last = {-1};
+                    Amd64.install(app, (m, p) -> {
+                        if (p / 10 != last[0]) {
+                            last[0] = p / 10;
+                            log((m != null ? m : p + "%") + "\n");
+                        }
+                    }, line -> log(line + "\n"));
+                    return "完了しました: コマンドプロンプトで amd64 と打つと中に入れます (例: amd64 apk add bash)";
+                }))
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
+    private void confirmAmd64Remove() {
+        new AlertDialog.Builder(this)
+                .setTitle("amd64 (x86_64) の Linux 環境")
+                .setMessage("amd64 の Linux 環境を、中で入れたものも含めて削除します。ふつうの Linux 環境はそのまま残ります。")
+                .setPositiveButton("削除", (d, w) -> beginJob("amd64 の Linux 環境を削除", app -> {
+                    Amd64.remove(app);
+                    return "完了しました: amd64 の Linux 環境を削除しました";
+                }))
                 .setNegativeButton("キャンセル", null)
                 .show();
     }

@@ -990,6 +990,15 @@ public class MainActivity extends Activity {
         } catch (IOException ignored) {
             // 古いまま使う
         }
+        if (Amd64.ready(app)) {
+            // amd64 の Linux 環境: QEMU の部品を新しい版に入れ替え、名前解決 (DNS) の設定を書き直す
+            try {
+                Emu.installQemuLibs(app);
+            } catch (IOException ignored) {
+                // 古いまま使う
+            }
+            Amd64.configure(app);
+        }
         Wine.updatePatches(app);
         loadBundledLibs(app);
         Emu.rewriteWrappers(app);
