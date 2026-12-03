@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Bionic Runner PC")]
 [assembly: AssemblyCompany("springcat")]
 [assembly: AssemblyCopyright("springcat")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
+[assembly: AssemblyFileVersion("1.5.1.0")]
 [assembly: ComVisible(false)]
 
 namespace BionicRunnerPC
@@ -109,6 +109,22 @@ namespace BionicRunnerPC
                 return;
             }
 
+            // 古い版の exe を開いたが、もっと新しい版が入っている: そちらを開く
+            try
+            {
+                var installed = Installer.InstalledVersion;
+                if (!Installer.IsInstalledCopy && installed != null && installed > Installer.SelfVersion)
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Installer.InstalledExe,
+                        string.Join(" ", Array.ConvertAll(args, a => "\"" + a + "\""))) { UseShellExecute = false });
+                    return;
+                }
+                // 新しい版を開いた: 入っている exe (アイコンの先) を先に入れ替えておく (古い版が起動中でも)
+                System.IO.Directory.CreateDirectory(Installer.InstallDir);
+                Installer.UpdateInstalledExe();
+            }
+            catch (Exception) { }
+
             using (var mutex = new Mutex(false, "BionicRunnerPC-single-instance"))
             {
                 bool first;
@@ -123,7 +139,9 @@ namespace BionicRunnerPC
                 }
                 if (!first)
                 {
-                    MessageBox.Show(Installer.AppName + " は既に起動しています。", Installer.AppName);
+                    MessageBox.Show(Installer.AppName + " はもう開いています。\n\n"
+                                    + "新しい版 (" + Installer.VersionText + ") に入れ替えた場合は、開いている " + Installer.AppName
+                                    + " を閉じてから、もう一度開いてください。", Installer.AppName);
                     return;
                 }
                 bool iconCreated = false;

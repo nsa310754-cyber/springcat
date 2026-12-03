@@ -451,6 +451,7 @@ namespace BionicRunnerPC
             string tmp = null;
             var obbs = new List<KeyValuePair<string, string>>(); // ローカル → 端末のパス
             ApkInfo info;
+            List<string> before = null;
             try
             {
                 if (ext == ".apks" || ext == ".xapk" || ext == ".apkm")
@@ -485,11 +486,21 @@ namespace BionicRunnerPC
                 {
                     apks.Add(path);
                 }
-                info = ApkInfo.Read(apks[0]);
-                log(info.Label + " (" + info.Package + " " + info.VersionName + ") を入れます");
-                if (info.Signatures.Count == 0) throw new Exception("署名の無い APK は Android に入れられません");
+                try
+                {
+                    info = ApkInfo.Read(apks[0]);
+                    log(info.Label + " (" + info.Package + " " + info.VersionName + ") を入れます");
+                }
+                catch (Exception e)
+                {
+                    // 中身を読み切れない APK でも、Android 自身は入れられることがある。入れたあとで名前を調べる
+                    log("APK の中身を読み切れませんでした (" + e.Message + ")。そのまま入れてみます");
+                    info = null;
+                }
+                if (info != null && info.Signatures.Count == 0) throw new Exception("署名の無い APK は Android に入れられません");
 
                 if (!EnsureRunning(log)) return null;
+                before = info == null ? ThirdPartyPackages() : null;
                 log("インストールしています…");
                 string quoted = string.Join(" ", apks.Select(a => "\"" + a + "\""));
                 var r = apks.Count == 1 ? Adb("install -r -d " + quoted, 600000) : Adb("install-multiple -r -d " + quoted, 600000);
@@ -507,6 +518,14 @@ namespace BionicRunnerPC
                 if (tmp != null) try { Directory.Delete(tmp, true); } catch (Exception) { }
             }
 
+            if (info == null)
+            {
+                info = new ApkInfo();
+                var added = ThirdPartyPackages().Except(before ?? new List<string>()).FirstOrDefault();
+                info.Package = added ?? Path.GetFileNameWithoutExtension(path);
+                info.Label = Path.GetFileNameWithoutExtension(path);
+                info.LauncherActivity = added != null ? ResolveLauncher(added) : null;
+            }
             var app = new Installed { Package = info.Package, Label = info.Label, Activity = info.LauncherActivity,
                                       Version = info.VersionName };
             SaveApp(app, info.IconPng);
@@ -515,6 +534,24 @@ namespace BionicRunnerPC
             Installer.RegisterAndroidUninstall(app, new FileInfo(path).Length);
             log("インストールしました: " + info.Label);
             return app;
+        }
+
+        /// <summary>Android に入っている (利用者が入れた) アプリのパッケージ名の一覧</summary>
+        static List<string> ThirdPartyPackages()
+        {
+            var r = Adb("shell pm list packages -3", 60000);
+            return r.Output.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("package:", StringComparison.Ordinal))
+                    .Select(l => l.Substring(8)).ToList();
+        }
+
+        /// <summary>Android 自身に起動画面を尋ねる (例 "com.example/.MainActivity")</summary>
+        static string ResolveLauncher(string package)
+        {
+            var r = Adb("shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER " + package, 60000);
+            var last = r.Output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Contains("/"));
+            if (last == null) return null;
+            string act = last.Substring(last.IndexOf('/') + 1);
+            return act.StartsWith(".", StringComparison.Ordinal) ? package + act : act;
         }
 
         /// <summary>adb install の失敗理由を日本語で</summary>

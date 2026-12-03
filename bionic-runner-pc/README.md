@@ -4,7 +4,7 @@ Windows の PC で **Linux (glibc)** と **Android (bionic)** の実行ファイ
 Android 版 [Bionic Runner](https://github.com/nsa310754-cyber/springcat/tree/6189b5ca92325ec797d0d8cc05693b6b38211cf5/bionic-runner)
 と同じ作り (状態表示・ボタン列・出力・入力欄、ELF の判定、登録してコマンド名で実行) の PC 版です。
 
-ビルド済み exe: [`dist/BionicRunnerPC-1.5.0.exe`](dist/BionicRunnerPC-1.3.0.exe)
+ビルド済み exe: [`dist/BionicRunnerPC-1.5.1.exe`](dist/BionicRunnerPC-1.3.0.exe)
 (約 240 KB・インストール不要。Windows 10 / 11 に最初から入っている .NET Framework 4.x で動きます)
 
 ## 使い方

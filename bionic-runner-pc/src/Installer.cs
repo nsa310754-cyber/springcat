@@ -54,21 +54,77 @@ namespace BionicRunnerPC
         /// 起動のたびに呼ぶ。インストール先に最新の exe とアイコンを置き、メインのアイコンが無ければ作る。
         /// 戻り値は新しくアイコンを作ったかどうか。
         /// </summary>
-        public static bool EnsureInstalled()
+        public static string VersionText
         {
-            Directory.CreateDirectory(InstallDir);
-            string self = Assembly.GetExecutingAssembly().Location;
-            if (!string.Equals(Path.GetFullPath(self), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase))
+            get { var v = SelfVersion; return v.Major + "." + v.Minor + "." + v.Build; }
+        }
+
+        public static Version SelfVersion
+        {
+            get { return Assembly.GetExecutingAssembly().GetName().Version; }
+        }
+
+        public static bool IsInstalledCopy
+        {
+            get
+            {
+                return string.Equals(Path.GetFullPath(CurrentExe), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        /// <summary>入っている exe の版 (無ければ null)</summary>
+        public static Version InstalledVersion
+        {
+            get
+            {
+                try { return File.Exists(InstalledExe) ? AssemblyName.GetAssemblyName(InstalledExe).Version : null; }
+                catch (Exception) { return null; }
+            }
+        }
+
+        /// <summary>
+        /// ダウンロードした exe を開いたとき、入っている exe (デスクトップのアイコンの先) を新しい版に入れ替える。
+        /// 入っている方が起動中で上書きできなくても、Windows は実行中の exe の名前は変えられるので、
+        /// 古い方を .old に改名してから置く (次にアイコンから開くと新しい版になる)。
+        /// 返り値: 入れ替えたら true
+        /// </summary>
+        public static bool UpdateInstalledExe()
+        {
+            foreach (var old in Directory.GetFiles(InstallDir, "BionicRunnerPC.exe.old-*"))
+                try { File.Delete(old); } catch (Exception) { } // 前回改名した古い版 (もう使われていなければ消える)
+            if (IsInstalledCopy) return false;
+            var installed = InstalledVersion;
+            if (installed != null && installed > SelfVersion) return false; // 入っている方が新しい: 古い版で上書きしない
+            if (installed != null && installed == SelfVersion
+                && new FileInfo(InstalledExe).Length == new FileInfo(CurrentExe).Length) return false;
+            try
+            {
+                File.Copy(CurrentExe, InstalledExe, true);
+                return true;
+            }
+            catch (IOException)
             {
                 try
                 {
-                    File.Copy(self, InstalledExe, true);
+                    File.Move(InstalledExe, InstalledExe + ".old-" + DateTime.Now.Ticks);
+                    File.Copy(CurrentExe, InstalledExe, true);
+                    return true;
                 }
-                catch (IOException)
+                catch (Exception)
                 {
-                    // インストール済みの方が実行中で上書きできない: そのまま使う
+                    return false;
                 }
             }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        public static bool EnsureInstalled()
+        {
+            Directory.CreateDirectory(InstallDir);
+            UpdateInstalledExe();
             foreach (var name in new[] { "app.ico", "linux.ico", "termux.ico", "apk.ico" }) ExtractIcon(name);
             try { RegisterSelfUninstall(); } catch (Exception) { }
 

@@ -64,7 +64,7 @@ namespace BionicRunnerPC
 
         void BuildUi()
         {
-            Text = Installer.AppName + (Wsl.IsAdmin ? " (管理者)" : "");
+            Text = Installer.AppName + " " + Installer.VersionText + (Wsl.IsAdmin ? " (管理者)" : "");
             Size = new Size(980, 640);
             MinimumSize = new Size(560, 360);
             StartPosition = FormStartPosition.CenterScreen;
@@ -645,7 +645,18 @@ namespace BionicRunnerPC
         void PickFromApk(string path, string displayName)
         {
             ApkInfo apk = null;
-            try { apk = ApkInfo.Read(path); } catch (Exception) { apk = null; }
+            string readError = null;
+            try { apk = ApkInfo.Read(path); } catch (Exception e) { apk = null; readError = e.Message; }
+            if (apk == null)
+            {
+                // 中身を読み切れなくても、Android 本体は入れられることがある
+                var r2 = MessageBox.Show(this, "APK の中身を読み切れませんでした: " + readError + "\n\n"
+                                         + "「はい」: それでも Android にインストールしてみる\n"
+                                         + "「いいえ」: 中のネイティブの実行ファイル (lib/…) を探す",
+                                         displayName, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+                if (r2 == DialogResult.Cancel) return;
+                if (r2 == DialogResult.Yes) { OpenAndroid(path); return; }
+            }
             if (apk != null)
             {
                 var r = MessageBox.Show(this, apk.Describe() + "\n\n「はい」: Android にインストールして開く (Windows のアプリのように使えます)\n"
@@ -657,15 +668,30 @@ namespace BionicRunnerPC
             PickNativeFromApk(path, displayName);
         }
 
+        /// <summary>ZIP の中身のあらまし (フォルダーごとの数)</summary>
+        static string Summarize(ZipArchive z)
+        {
+            var groups = z.Entries.Where(e => e.Length > 0)
+                          .GroupBy(e => { var n = e.FullName.Replace('\\', '/'); int i = n.IndexOf('/'); return i < 0 ? n : n.Substring(0, i + 1); })
+                          .OrderByDescending(g => g.Count()).Take(8)
+                          .Select(g => g.Key.EndsWith("/", StringComparison.Ordinal) ? g.Key + " " + g.Count() + " 個" : g.Key);
+            return string.Join(", ", groups) + " (合計 " + z.Entries.Count + " 個)";
+        }
+
         void PickNativeFromApk(string path, string displayName)
         {
             List<string> entries;
+            string summary;
             try
             {
                 using (var z = new ZipArchive(File.OpenRead(path), ZipArchiveMode.Read))
-                    entries = z.Entries.Where(en => en.FullName.StartsWith("lib/", StringComparison.Ordinal)
+                {
+                    // Windows で作られた ZIP は区切りが \ のことがあるので / にそろえて探す
+                    entries = z.Entries.Where(en => en.FullName.Replace('\\', '/').StartsWith("lib/", StringComparison.OrdinalIgnoreCase)
                                                     && en.Length > 0)
-                                       .Select(en => en.FullName + "  (" + (en.Length / 1024) + " KB)").ToList();
+                                       .Select(en => en.FullName + "  (" + Math.Max(1, en.Length / 1024) + " KB)").ToList();
+                    summary = Summarize(z);
+                }
             }
             catch (Exception e)
             {
@@ -674,8 +700,8 @@ namespace BionicRunnerPC
             }
             if (entries.Count == 0)
             {
-                Note(displayName + ": APK / ZIP の中にネイティブのファイル (lib/…) がありません。"
-                     + "APK は Android 端末用のアプリなので、PC ではそのまま動きません。");
+                Note(displayName + ": 中にネイティブのファイル (lib/<CPU>/….so) はありません (Java / Kotlin だけのアプリです)。"
+                     + "中身: " + summary + "。このアプリは「Android」(APK を Android にインストール) で動かせます。");
                 return;
             }
             int which = ListDialog.Show(this, displayName,
