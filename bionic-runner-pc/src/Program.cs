@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Bionic Runner PC")]
 [assembly: AssemblyCompany("springcat")]
 [assembly: AssemblyCopyright("springcat")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 [assembly: ComVisible(false)]
 
 namespace BionicRunnerPC
@@ -46,6 +46,44 @@ namespace BionicRunnerPC
             if (args.Length >= 2 && args[0] == "--open")
             {
                 Launcher.OpenFromExplorer(args[1]);
+                return;
+            }
+
+            // ---- Android (APK) ----
+            // エクスプローラーで APK をダブルクリック → Android に入れて開く
+            if (args.Length >= 2 && args[0] == "--install-apk")
+            {
+                string apk = args[1];
+                if (!AndroidVm.IsReady)
+                {
+                    MessageBox.Show("APK を入れるための Android がまだ準備されていません。\n次の画面で「Android を準備」を押してください。",
+                                    Installer.AppName);
+                    var f = new AndroidForm();
+                    Application.Run(f);
+                    return;
+                }
+                TaskWindow.Run("Android にインストール — " + System.IO.Path.GetFileName(apk), set =>
+                {
+                    var app = AndroidVm.InstallPackage(apk, set);
+                    if (app == null) return "Android を起動できませんでした。";
+                    if (app.Activity != null) AndroidVm.Launch(app.Package, set);
+                    return null;
+                });
+                return;
+            }
+            // スタートメニュー / デスクトップの Android アプリのアイコンから
+            if (args.Length >= 2 && args[0] == "--android-launch")
+            {
+                string pkg = args[1];
+                var app = AndroidVm.Find(pkg);
+                TaskWindow.Run(app != null ? app.Label : pkg, set => AndroidVm.Launch(pkg, set) ? null : "開けませんでした。");
+                return;
+            }
+            if (args.Length >= 1 && (args[0] == "--android" || args[0] == "--continue-android"))
+            {
+                var f = new AndroidForm();
+                if (args[0] == "--continue-android") f.ContinueSetup();
+                Application.Run(f);
                 return;
             }
 

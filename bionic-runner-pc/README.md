@@ -4,7 +4,7 @@ Windows の PC で **Linux (glibc)** と **Android (bionic)** の実行ファイ
 Android 版 [Bionic Runner](https://github.com/nsa310754-cyber/springcat/tree/6189b5ca92325ec797d0d8cc05693b6b38211cf5/bionic-runner)
 と同じ作り (状態表示・ボタン列・出力・入力欄、ELF の判定、登録してコマンド名で実行) の PC 版です。
 
-ビルド済み exe: [`dist/BionicRunnerPC-1.3.0.exe`](dist/BionicRunnerPC-1.3.0.exe)
+ビルド済み exe: [`dist/BionicRunnerPC-1.4.0.exe`](dist/BionicRunnerPC-1.3.0.exe)
 (約 240 KB・インストール不要。Windows 10 / 11 に最初から入っている .NET Framework 4.x で動きます)
 
 ## 使い方
@@ -17,6 +17,46 @@ Android 版 [Bionic Runner](https://github.com/nsa310754-cyber/springcat/tree/61
      (再起動後、自動で続きから始まります)。
    - Ubuntu 24.04 の rootfs・Termux・qemu などを合計約 400 MB ダウンロードします。
 3. 完了すると、デスクトップに **「Linux (glibc)」「Termux (bionic)」** のアイコンも追加されます。
+
+## Android アプリ (APK) を Windows に入れる
+
+Microsoft の「Windows Subsystem for Android」は 2025 年に終了したので、その代わりを自前で用意しました。
+本体の「Android」ボタン →「Android を準備」で、Google 公式の部品を Google の配布元から入れます (ISO は使いません)。
+
+| 部品 | 入手先 (公式) | 大きさ |
+| --- | --- | --- |
+| Android Emulator (Windows 用・安定版) | dl.google.com/android/repository | 約 430 MB |
+| Android 本体 (Google Play 付き・x86_64・正式版の最新) | dl.google.com/android/repository/sys-img/google_apis_playstore | 約 2.1 GB |
+| adb (platform-tools) | dl.google.com/android/repository | 約 7 MB |
+
+- どれも配布元の一覧 (repository2-3.xml) から自動で選び、SHA-1 を確かめてから展開します。
+- 仮想の Android 端末「BionicAndroid」を作ります (Android Studio の Device Manager が作るものと同じ形の設定ファイル)。
+  PC のキーボードで文字が打てる・GPU を使う・2 回目からは前回の続きから速く起動、の設定です。
+- CPU の仮想化 (Windows ハイパーバイザー プラットフォーム) が無効なら、管理者の確認のあと有効にして再起動します。
+
+準備ができたら:
+
+- **エクスプローラーで APK をダブルクリック** → Android が起動し、インストールして、そのアプリが開きます
+  (右クリック →「Android にインストール (Bionic Runner)」でも)。`.apks` `.xapk` `.apkm` (分割 APK をまとめたもの・追加データ OBB 付き) も入ります。
+- 入れたアプリは **アプリのアイコン付きで、スタートメニュー (「Android アプリ」) とデスクトップに並びます**。
+  Windows のアプリのように、クリックで開きます。
+- 「Android」の画面で、入れたアプリの一覧・開く・アンインストール・アイコンの作り直しができます。
+
+### APK の構造 (このアプリが自分で読み解いているもの)
+
+APK は ZIP で、主な中身は次のとおりです。`src/ApkInfo.cs` が外部の道具を使わずに読みます。
+
+| 中身 | 内容 |
+| --- | --- |
+| `AndroidManifest.xml` | アプリの設定書。普通の文字の XML ではなく **バイナリ XML (AXML)**: 文字列プール・属性の資源番号の表・要素の並び。パッケージ名・版・対応 Android・権限・起動画面 (MAIN + LAUNCHER の activity) を取り出す |
+| `resources.arsc` | **資源の表**。`@string/app_name` や `@mipmap/ic_launcher` は 0x7f010000 のような番号で、この表で「言語・画面密度ごとの実際の値」に引き当てる (日本語のアプリ名・一番細かいアイコン画像を選ぶ)。難読化で `res/o-.png` のように縮められたパスもここから分かる |
+| `res/…` | 画像や画面の部品。アダプティブアイコン (背景 + 前景の 2 枚重ね) はここの XML (これもバイナリ XML) を読んで合成する |
+| `classes*.dex` | アプリ本体のプログラム (Android の仮想マシン ART 用)。これがあるので APK は Android の上でしか動かない |
+| `lib/<ABI>/*.so` | CPU 別のネイティブ部品 (bionic 用 ELF)。PC の Android は x86_64 なので、ARM 専用の部品しか無いアプリは入らないことがある |
+| `assets/…` | アプリが自由に使うファイル |
+| `META-INF/…` / APK Signing Block | 署名。v1 は META-INF の中、v2 / v3 は ZIP の中央ディレクトリの直前の「APK Sig Block 42」の中。署名の無い APK は Android に入らない |
+
+公式の解析ツール (aapt2) の結果と、パッケージ名・版・対象 Android・アプリ名・起動画面・対応 CPU が一致することを確認済みです。
 
 ## ゲーム・アプリを開く / エクスプローラーから直接実行
 
@@ -179,8 +219,11 @@ sudo apt install mono-devel binutils-mingw-w64-x86-64 cpp
   エクスプローラーへの登録と解除
 - スマホ (ARM64) 向けに SDL2 を直接リンクしたゲームで「libSDL2-2.0.so.0: cannot open shared object file」を再現し、
   セットアップ v4 (ARM64 側への画面のライブラリの追加) のあとは qemu 経由でウィンドウが開いて動くこと
+- APK の読み取り (このリポジトリの APK Builder / Block Destroy / OshiLog、難読化された release 版を含む) が
+  公式の aapt2 と一致すること、アイコンの取り出し、Google の配布元の一覧から Windows 用の安定版を選ぶこと、
+  配布 zip のフォルダー構成、端末の設定ファイル、adb の代役を使ったインストール → 起動 → アイコン作成の流れ (.xapk と OBB を含む)
 - 管理者モード (root・`#`) と一般モード (`user`・`$`) の切り替え、Linux / Termux の端末のプロンプト、
   セットアップ v1 → v2 の更新 (ユーザー名の移行と Termux のファイルの持ち主の修復)
 
 **実際の Windows ではまだ動かしていません。** WSL の有効化 (管理者確認・再起動)、`wsl.exe` との受け渡し、
-デスクトップのアイコン作成 (Windows のシェル API)、「管理者として実行」したときの WSL の動き、WSLg でのウィンドウ表示・GPU・音、エクスプローラーのダブルクリックは Windows 実機での確認が必要です。
+デスクトップのアイコン作成 (Windows のシェル API)、「管理者として実行」したときの WSL の動き、WSLg でのウィンドウ表示・GPU・音、エクスプローラーのダブルクリック、**Android Emulator での実際の起動と APK のインストール** (この開発環境には仮想化が無く起動できない) は Windows 実機での確認が必要です。

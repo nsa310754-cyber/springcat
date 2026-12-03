@@ -110,6 +110,7 @@ namespace BionicRunnerPC
             AddButton("Linux 端末", true, (s, e) => OpenTerminal(false));
             AddButton("Termux 端末", true, (s, e) => OpenTerminal(true));
             AddButton("ファイル", true, (s, e) => OpenExplorer());
+            AddButton("Android", false, (s, e) => OpenAndroid(null));
             var more = AddButton("セットアップ ▾", false, null);
             var menu = new ContextMenuStrip();
             if (!Wsl.IsAdmin)
@@ -628,7 +629,30 @@ namespace BionicRunnerPC
         }
 
         /// <summary>APK の lib/&lt;ABI&gt;/ にあるネイティブの実行ファイル・ライブラリを取り出す</summary>
+        void OpenAndroid(string installPath)
+        {
+            var f = new AndroidForm();
+            f.Show(this);
+            if (installPath != null) f.Shown += (s, e) => f.InstallFile(installPath);
+        }
+
+        /// <summary>APK を選んだとき: 中身を読んで説明し、Android に入れるか、中の実行ファイルを取り出すかを選ぶ</summary>
         void PickFromApk(string path, string displayName)
+        {
+            ApkInfo apk = null;
+            try { apk = ApkInfo.Read(path); } catch (Exception) { apk = null; }
+            if (apk != null)
+            {
+                var r = MessageBox.Show(this, apk.Describe() + "\n\n「はい」: Android にインストールして開く (Windows のアプリのように使えます)\n"
+                                        + "「いいえ」: 中のネイティブの実行ファイル (lib/…) を取り出す",
+                                        displayName, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
+                if (r == DialogResult.Cancel) return;
+                if (r == DialogResult.Yes) { OpenAndroid(path); return; }
+            }
+            PickNativeFromApk(path, displayName);
+        }
+
+        void PickNativeFromApk(string path, string displayName)
         {
             List<string> entries;
             try

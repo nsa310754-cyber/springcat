@@ -176,12 +176,43 @@ namespace BionicRunnerPC
 
         const string RunOnceKey = @"Software\Microsoft\Windows\CurrentVersion\RunOnce";
 
-        public static void ResumeAfterReboot()
+        public static void ResumeAfterReboot(string arg = "--continue-setup")
         {
             using (var k = Registry.CurrentUser.CreateSubKey(RunOnceKey))
             {
-                if (k != null) k.SetValue("BionicRunnerPC", "\"" + InstalledExe + "\" --continue-setup");
+                if (k != null) k.SetValue("BionicRunnerPC", "\"" + InstalledExe + "\" " + arg);
             }
+        }
+
+        // ------------------------------------------------ Android アプリのアイコン
+
+        static string AndroidStartMenuDir
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Android アプリ"); }
+        }
+
+        static string LinkName(string label)
+        {
+            foreach (var c in Path.GetInvalidFileNameChars()) label = label.Replace(c, '_');
+            return label.Trim().Length == 0 ? "Android アプリ" : label.Trim();
+        }
+
+        /// <summary>入れた Android アプリを、Windows のアプリのようにスタートメニューとデスクトップに並べる</summary>
+        public static bool AddAndroidShortcut(AndroidVm.Installed app)
+        {
+            Directory.CreateDirectory(AndroidStartMenuDir);
+            string icon = app.IconFile ?? Icon("app.ico");
+            bool ok = true;
+            foreach (var dir in new[] { Desktop, AndroidStartMenuDir })
+                ok &= MakeShortcut(Path.Combine(dir, LinkName(app.Label) + ".lnk"), InstalledExe,
+                                   "--android-launch " + app.Package, app.Label + " (Android アプリ)", icon, InstallDir);
+            return ok;
+        }
+
+        public static void RemoveAndroidShortcut(string label)
+        {
+            foreach (var dir in new[] { Desktop, AndroidStartMenuDir })
+                try { File.Delete(Path.Combine(dir, LinkName(label) + ".lnk")); } catch (Exception) { }
         }
 
         // -------------------------------------------------------- アンインストール
@@ -189,6 +220,8 @@ namespace BionicRunnerPC
         public static void Uninstall()
         {
             try { Associations.Unregister(); } catch (Exception) { }
+            try { AndroidVm.RemoveAll(); } catch (Exception) { }
+            try { Directory.Delete(AndroidStartMenuDir, true); } catch (Exception) { }
             try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\BionicRunnerPC", false); } catch (Exception) { }
             Wsl.Run("--unregister " + Wsl.Distro, timeoutMs: 300000);
             foreach (var dir in new[] { Desktop, StartMenuDir })

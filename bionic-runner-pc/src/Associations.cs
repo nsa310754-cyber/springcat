@@ -111,6 +111,66 @@ namespace BionicRunnerPC
             Notify();
         }
 
+        // ---------------------------------------------------- APK (Android アプリ)
+
+        const string ApkProgId = "BionicRunnerPC.AndroidPackage";
+        static readonly string[] ApkExtensions = { ".apk", ".apks", ".xapk", ".apkm" };
+
+        /// <summary>APK をダブルクリック → Android に入れて開く。右クリック →「Android にインストール」</summary>
+        public static void RegisterApk()
+        {
+            string exe = Installer.InstalledExe;
+            string install = "\"" + exe + "\" --install-apk \"%1\"";
+            string icon = Path.Combine(Installer.InstallDir, "app.ico");
+            using (var k = Registry.CurrentUser.CreateSubKey(Classes + ApkProgId))
+            {
+                k.SetValue("", "Android アプリ (APK)");
+                using (var i = k.CreateSubKey("DefaultIcon")) i.SetValue("", icon);
+                using (var s = k.CreateSubKey(@"shell")) s.SetValue("", "open");
+                using (var o = k.CreateSubKey(@"shell\open"))
+                {
+                    o.SetValue("", "Android にインストール");
+                    using (var c = o.CreateSubKey("command")) c.SetValue("", install);
+                }
+            }
+            foreach (var ext in ApkExtensions)
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(Classes + ext))
+                {
+                    string cur = k.GetValue("") as string;
+                    if (string.IsNullOrEmpty(cur) || cur == ApkProgId) k.SetValue("", ApkProgId);
+                    using (var w = k.CreateSubKey("OpenWithProgids")) w.SetValue(ApkProgId, "");
+                }
+                // 他のアプリが .apk を使っていても、右クリックには必ず出す
+                using (var k = Registry.CurrentUser.CreateSubKey(Classes + @"SystemFileAssociations\" + ext + @"\shell\BionicRunnerPC.Install"))
+                {
+                    k.SetValue("", "Android にインストール (Bionic Runner)");
+                    k.SetValue("Icon", icon);
+                    using (var c = k.CreateSubKey("command")) c.SetValue("", install);
+                }
+            }
+            Notify();
+        }
+
+        public static void UnregisterApk()
+        {
+            foreach (var ext in ApkExtensions)
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(Classes + ext, true))
+                {
+                    if (k != null)
+                    {
+                        if ((k.GetValue("") as string) == ApkProgId) k.DeleteValue("", false);
+                        using (var w = k.OpenSubKey("OpenWithProgids", true)) if (w != null) w.DeleteValue(ApkProgId, false);
+                    }
+                }
+                try { Registry.CurrentUser.DeleteSubKeyTree(Classes + @"SystemFileAssociations\" + ext + @"\shell\BionicRunnerPC.Install", false); }
+                catch (Exception) { }
+            }
+            try { Registry.CurrentUser.DeleteSubKeyTree(Classes + ApkProgId, false); } catch (Exception) { }
+            Notify();
+        }
+
         [DllImport("shell32.dll")]
         static extern void SHChangeNotify(int eventId, int flags, IntPtr item1, IntPtr item2);
 

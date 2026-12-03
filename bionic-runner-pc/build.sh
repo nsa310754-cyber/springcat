@@ -4,7 +4,7 @@
 # 出力は .NET Framework 4.x 用の exe (Windows 10 / 11 には最初から入っているので追加インストール不要)。
 set -eu
 cd "$(dirname "$0")"
-VERSION=1.3.0
+VERSION=1.4.0
 OUT=dist/BionicRunnerPC-$VERSION.exe
 mkdir -p dist build
 
@@ -16,7 +16,7 @@ mcs -nologo -target:winexe -platform:anycpu -sdk:4.5 -optimize+ -codepage:utf8 \
 	-out:"$OUT" \
 	-win32res:build/app.res \
 	-r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll \
-	-r:System.IO.Compression.dll \
+	-r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Xml.dll -r:System.Xml.Linq.dll \
 	-resource:src/linux/setup.sh,setup.sh \
 	-resource:src/res/app.ico,app.ico \
 	-resource:src/res/linux.ico,linux.ico \
