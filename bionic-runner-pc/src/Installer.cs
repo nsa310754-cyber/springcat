@@ -70,6 +70,7 @@ namespace BionicRunnerPC
                 }
             }
             foreach (var name in new[] { "app.ico", "linux.ico", "termux.ico", "apk.ico" }) ExtractIcon(name);
+            try { RegisterSelfUninstall(); } catch (Exception) { }
 
             string desktopLnk = Path.Combine(Desktop, ShortcutMain + ".lnk");
             bool existed = File.Exists(desktopLnk);
@@ -209,6 +210,50 @@ namespace BionicRunnerPC
             return ok;
         }
 
+        // ---------------------------- Windows の「設定 → アプリ」(アンインストールの一覧) への登録
+
+        const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
+
+        static void WriteUninstall(string id, string name, string version, string publisher, string icon, string args, long sizeBytes)
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey + id))
+            {
+                if (k == null) return;
+                k.SetValue("DisplayName", name);
+                k.SetValue("DisplayVersion", version ?? "");
+                k.SetValue("Publisher", publisher);
+                if (icon != null && File.Exists(icon)) k.SetValue("DisplayIcon", icon);
+                k.SetValue("UninstallString", "\"" + InstalledExe + "\" " + args);
+                k.SetValue("InstallLocation", InstallDir);
+                k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
+                k.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                if (sizeBytes > 0) k.SetValue("EstimatedSize", (int)Math.Min(int.MaxValue, sizeBytes / 1024), RegistryValueKind.DWord);
+            }
+        }
+
+        /// <summary>入れた Android アプリを、Windows の「設定 → アプリ」と「プログラムと機能」に並べる</summary>
+        public static void RegisterAndroidUninstall(AndroidVm.Installed app, long sizeBytes)
+        {
+            WriteUninstall("BionicRunnerPC.Android." + app.Package, app.Label, app.Version, "Android アプリ (" + AppName + ")",
+                           app.IconFile, "--android-uninstall " + app.Package, sizeBytes);
+        }
+
+        public static void RemoveAndroidUninstall(string package)
+        {
+            try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey + "BionicRunnerPC.Android." + package, false); } catch (Exception) { }
+        }
+
+        /// <summary>このアプリ自身も「設定 → アプリ」に並べる (そこからアンインストールできる)</summary>
+        public static void RegisterSelfUninstall()
+        {
+            var v = Assembly.GetExecutingAssembly().GetName().Version;
+            long size = 0;
+            try { size = new FileInfo(InstalledExe).Length; } catch (Exception) { }
+            WriteUninstall("BionicRunnerPC", AppName, v.Major + "." + v.Minor + "." + v.Build, "springcat",
+                           Icon("app.ico"), "--uninstall", size);
+        }
+
         public static void RemoveAndroidShortcut(string label)
         {
             foreach (var dir in new[] { Desktop, AndroidStartMenuDir })
@@ -221,6 +266,8 @@ namespace BionicRunnerPC
         {
             try { Associations.Unregister(); } catch (Exception) { }
             try { AndroidVm.RemoveAll(); } catch (Exception) { }
+            try { Associations.UnregisterApk(); } catch (Exception) { }
+            try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey + "BionicRunnerPC", false); } catch (Exception) { }
             try { Directory.Delete(AndroidStartMenuDir, true); } catch (Exception) { }
             try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\BionicRunnerPC", false); } catch (Exception) { }
             Wsl.Run("--unregister " + Wsl.Distro, timeoutMs: 300000);

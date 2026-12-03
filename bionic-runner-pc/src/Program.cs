@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Bionic Runner PC")]
 [assembly: AssemblyCompany("springcat")]
 [assembly: AssemblyCopyright("springcat")]
-[assembly: AssemblyVersion("1.4.2.0")]
-[assembly: AssemblyFileVersion("1.4.2.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 [assembly: ComVisible(false)]
 
 namespace BionicRunnerPC
@@ -77,6 +77,28 @@ namespace BionicRunnerPC
                 string pkg = args[1];
                 var app = AndroidVm.Find(pkg);
                 TaskWindow.Run(app != null ? app.Label : pkg, set => AndroidVm.Launch(pkg, set) ? null : "開けませんでした。");
+                return;
+            }
+            // Windows の「設定 → アプリ」やスタートメニューの「アンインストール」から
+            if (args.Length >= 2 && args[0] == "--android-uninstall")
+            {
+                string pkg = args[1];
+                var app = AndroidVm.Find(pkg);
+                string label = app != null ? app.Label : pkg;
+                if (MessageBox.Show(label + " をアンインストールしますか?\n(Android の中のアプリと、そのデータが消えます)",
+                                    label, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                TaskWindow.Run(label + " のアンインストール", set => AndroidVm.Uninstall(pkg, set) ? null : "アンインストールできませんでした。");
+                return;
+            }
+            if (args.Length >= 1 && args[0] == "--uninstall")
+            {
+                if (MessageBox.Show(Installer.AppName + " をアンインストールします。\n\n"
+                                    + "・Linux 環境 (BionicRunner) とその中のファイル\n・Android とその中のアプリ・データ\n"
+                                    + "・アイコン、エクスプローラーへの登録\nをすべて削除します。元に戻せません。よろしいですか?\n"
+                                    + "(WSL 本体は Windows に残ります)",
+                                    Installer.AppName, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+                TaskWindow.Run(Installer.AppName + " のアンインストール", set => { set("削除しています…"); Installer.Uninstall(); return null; });
+                MessageBox.Show("アンインストールしました。", Installer.AppName);
                 return;
             }
             if (args.Length >= 1 && (args[0] == "--android" || args[0] == "--continue-android"))

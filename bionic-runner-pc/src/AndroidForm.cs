@@ -16,7 +16,7 @@ namespace BionicRunnerPC
         readonly TextBox log;
         readonly ImageList icons = new ImageList { ImageSize = new Size(48, 48), ColorDepth = ColorDepth.Depth32Bit };
         readonly List<Button> needReady = new List<Button>();
-        Button setupButton;
+        Button setupButton, removeButton;
         volatile bool busy;
 
         public AndroidForm()
@@ -50,6 +50,7 @@ namespace BionicRunnerPC
                 Installer.AddAndroidShortcut(a);
                 Log("デスクトップとスタートメニューに「" + a.Label + "」を置きました");
             }));
+            removeButton = Btn(bar, "Android を削除…", false, (s, e) => RemoveAndroid());
 
             apps = new ListView
             {
@@ -103,6 +104,7 @@ namespace BionicRunnerPC
             state.ForeColor = ready ? Color.DarkGreen : Color.DarkOrange;
             foreach (var b in needReady) b.Enabled = ready && !busy;
             setupButton.Enabled = !busy;
+            removeButton.Enabled = !busy && (ready || Directory.Exists(AndroidVm.Root));
             setupButton.Text = ready ? "Android を入れ直す" : "Android を準備 (約 3 GB)";
 
             apps.Items.Clear();
@@ -171,6 +173,22 @@ namespace BionicRunnerPC
                     if (r == AndroidVm.Outcome.Done) Work(l => AndroidVm.EnsureRunning(l));
                 }));
             });
+        }
+
+        /// <summary>Android を丸ごと削除する (「Android を準備」の逆)</summary>
+        void RemoveAndroid()
+        {
+            long bytes = AndroidVm.DiskUsage();
+            int count = AndroidVm.List().Count;
+            if (MessageBox.Show(this,
+                    "Android を丸ごと削除します。\n\n"
+                    + "・エミュレーター・Android 本体・仮想の端末\n"
+                    + "・入れた Android アプリ " + count + " 個と、そのデータ (ゲームのセーブなども)\n"
+                    + "・それらのアイコンと、Windows の「設定 → アプリ」の項目\n\n"
+                    + "約 " + (bytes >> 30) + " GB の空きが戻ります。元に戻せません。よろしいですか?\n"
+                    + "(また APK を開けば、準備からやり直せます)",
+                    Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+            Work(l => AndroidVm.RemoveAll(l));
         }
 
         void PickApk()

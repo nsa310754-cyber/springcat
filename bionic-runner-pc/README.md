@@ -4,7 +4,7 @@ Windows の PC で **Linux (glibc)** と **Android (bionic)** の実行ファイ
 Android 版 [Bionic Runner](https://github.com/nsa310754-cyber/springcat/tree/6189b5ca92325ec797d0d8cc05693b6b38211cf5/bionic-runner)
 と同じ作り (状態表示・ボタン列・出力・入力欄、ELF の判定、登録してコマンド名で実行) の PC 版です。
 
-ビルド済み exe: [`dist/BionicRunnerPC-1.4.2.exe`](dist/BionicRunnerPC-1.3.0.exe)
+ビルド済み exe: [`dist/BionicRunnerPC-1.5.0.exe`](dist/BionicRunnerPC-1.3.0.exe)
 (約 240 KB・インストール不要。Windows 10 / 11 に最初から入っている .NET Framework 4.x で動きます)
 
 ## 使い方
@@ -47,6 +47,17 @@ Microsoft の「Windows Subsystem for Android」は 2025 年に終了したの�
 - 入れたアプリは **アプリのアイコン付きで、スタートメニュー (「Android アプリ」) とデスクトップに並びます**。
   Windows のアプリのように、クリックで開きます。
 - 「Android」の画面で、入れたアプリの一覧・開く・アンインストール・アイコンの作り直しができます。
+
+### アンインストール (入れるの逆)
+
+| 消すもの | やり方 |
+| --- | --- |
+| 入れた Android アプリ 1 つ | **Windows の「設定 → アプリ → インストールされているアプリ」** (または「プログラムと機能」) に、アプリ名・版・大きさ付きで並ぶので、そこから「アンインストール」。スタートメニューのアイコンを右クリック →「アンインストール」からも同じ一覧に行けます。「Android」の画面の「アンインストール」でも可 |
+| Android 丸ごと | 「Android」の画面 →「Android を削除…」。エミュレーター・Android 本体・端末・入れたアプリとそのデータ・アイコン・「設定 → アプリ」の項目をすべて消し、15〜25 GB の空きが戻ります (APK を開けば準備からやり直せます) |
+| Bionic Runner PC 全体 | 「設定 → アプリ」の「Bionic Runner PC」→「アンインストール」、または本体の「セットアップ ▾」→「アンインストール…」 |
+
+Android アプリを消すと、Android の中のアプリとそのデータ・デスクトップとスタートメニューのアイコン・「設定 → アプリ」の項目が一緒に消えます。
+Android を先に削除していた場合は、Windows 側の項目だけを消します。
 
 ### APK の構造 (このアプリが自分で読み解いているもの)
 

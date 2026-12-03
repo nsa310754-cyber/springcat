@@ -437,6 +437,7 @@ namespace BionicRunnerPC
             public string Label;
             public string Activity;
             public string IconFile;
+            public string Version = "";
         }
 
         /// <summary>
@@ -506,9 +507,12 @@ namespace BionicRunnerPC
                 if (tmp != null) try { Directory.Delete(tmp, true); } catch (Exception) { }
             }
 
-            var app = new Installed { Package = info.Package, Label = info.Label, Activity = info.LauncherActivity };
+            var app = new Installed { Package = info.Package, Label = info.Label, Activity = info.LauncherActivity,
+                                      Version = info.VersionName };
             SaveApp(app, info.IconPng);
             if (app.Activity != null) Installer.AddAndroidShortcut(app);
+            // Windows の「設定 → アプリ」にも並べる (そこからアンインストールできる)
+            Installer.RegisterAndroidUninstall(app, new FileInfo(path).Length);
             log("インストールしました: " + info.Label);
             return app;
         }
@@ -547,7 +551,7 @@ namespace BionicRunnerPC
                 ApkInfo.SaveIco(iconPng, baseName + ".ico");
                 app.IconFile = baseName + ".ico";
             }
-            File.WriteAllLines(baseName + ".txt", new[] { app.Package, app.Label, app.Activity ?? "" }, Encoding.UTF8);
+            File.WriteAllLines(baseName + ".txt", new[] { app.Package, app.Label, app.Activity ?? "", app.Version ?? "" }, Encoding.UTF8);
         }
 
         /// <summary>このアプリで入れた Android アプリの一覧</summary>
@@ -565,6 +569,7 @@ namespace BionicRunnerPC
                     {
                         Package = l[0], Label = l.Length > 1 ? l[1] : l[0], Activity = l.Length > 2 && l[2].Length > 0 ? l[2] : null,
                         IconFile = File.Exists(ico) ? ico : null,
+                        Version = l.Length > 3 ? l[3] : "",
                     });
                 }
                 catch (Exception) { }
@@ -596,25 +601,91 @@ namespace BionicRunnerPC
             return true;
         }
 
+        /// <summary>
+        /// Android アプリを消す (Android から消し、Windows のアイコンと「設定 → アプリ」の項目も消す)。
+        /// Android が無くなっている (削除済み) ときは、Windows 側の項目だけを消す
+        /// </summary>
         public static bool Uninstall(string package, Action<string> log)
         {
-            if (!EnsureRunning(log)) return false;
-            var r = Adb("uninstall " + package, 120000);
             var app = Find(package);
-            Installer.RemoveAndroidShortcut(app != null ? app.Label : package);
+            string label = app != null ? app.Label : package;
+            if (IsReady)
+            {
+                if (!EnsureRunning(log)) return false;
+                log(label + " をアンインストールしています…");
+                var r = Adb("uninstall " + package, 120000);
+                if (!r.Output.Contains("Success") && !r.Output.Contains("Unknown package") && !r.Output.Contains("not installed"))
+                {
+                    log("アンインストールできませんでした: " + r.Output);
+                    return false;
+                }
+            }
+            Installer.RemoveAndroidShortcut(label);
+            Installer.RemoveAndroidUninstall(package);
             foreach (var ext in new[] { ".txt", ".png", ".ico" })
                 try { File.Delete(Path.Combine(AppsDir, package + ext)); } catch (Exception) { }
-            log(r.Output.Contains("Success") ? "アンインストールしました: " + package : "アンインストールの結果: " + r.Output);
+            log("アンインストールしました: " + label);
             return true;
         }
 
         /// <summary>Android ごと消す (アプリとそのデータもすべて)</summary>
-        public static void RemoveAll()
+        /// <summary>Android が使っているディスクの量 (バイト)</summary>
+        public static long DiskUsage()
         {
-            try { Stop(); } catch (Exception) { }
-            foreach (var a in List()) Installer.RemoveAndroidShortcut(a.Label);
-            Associations.UnregisterApk();
-            try { Directory.Delete(Root, true); } catch (Exception) { }
+            long total = 0;
+            try
+            {
+                if (Directory.Exists(Root))
+                    foreach (var f in new DirectoryInfo(Root).EnumerateFiles("*", SearchOption.AllDirectories))
+                        try { total += f.Length; } catch (Exception) { }
+            }
+            catch (Exception) { }
+            return total;
+        }
+
+        /// <summary>
+        /// Android を丸ごと削除する (「Android を準備」の逆)。エミュレーター・Android 本体・端末・
+        /// 入れたアプリとそのデータ、Windows のアイコンと「設定 → アプリ」の項目をすべて消す。
+        /// APK の関連付け (「Android 実行ファイル」の表示) は残すので、また APK を開けば準備からやり直せる
+        /// </summary>
+        public static void RemoveAll(Action<string> log = null)
+        {
+            if (log == null) log = _ => { };
+            if (IsReady)
+            {
+                log("Android を停止しています…");
+                try { Stop(); } catch (Exception) { }
+                try { Run(AdbExe, "kill-server", 30000); } catch (Exception) { }
+            }
+            // エミュレーターが終わるまで待つ (使用中のファイルは消せないため)
+            for (int i = 0; i < 30 && EmulatorProcessAlive; i++) Thread.Sleep(1000);
+            foreach (var name in new[] { "qemu-system-x86_64", "qemu-system-x86_64-headless", "emulator", "adb" })
+            {
+                try
+                {
+                    foreach (var p in Process.GetProcessesByName(name))
+                        if (SafeMainModule(p).StartsWith(Root, StringComparison.OrdinalIgnoreCase)) p.Kill();
+                }
+                catch (Exception) { }
+            }
+            foreach (var a in List())
+            {
+                Installer.RemoveAndroidShortcut(a.Label);
+                Installer.RemoveAndroidUninstall(a.Package);
+            }
+            log("ファイルを削除しています…");
+            for (int i = 0; i < 5; i++)
+            {
+                try { if (Directory.Exists(Root)) Directory.Delete(Root, true); break; }
+                catch (Exception) { Thread.Sleep(2000); }
+            }
+            log(Directory.Exists(Root) ? "一部のファイルを消せませんでした (PC を再起動してから、もう一度削除してください): " + Root
+                                       : "Android を削除しました");
+        }
+
+        static string SafeMainModule(Process p)
+        {
+            try { return p.MainModule.FileName ?? ""; } catch (Exception) { return ""; }
         }
 
         // ======================================================== ダウンロード
