@@ -209,6 +209,7 @@ namespace BionicRunnerPC
     public sealed class TaskWindow : Form
     {
         readonly Label text;
+        volatile string last;
 
         TaskWindow(string title)
         {
@@ -217,22 +218,30 @@ namespace BionicRunnerPC
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             Font = SystemFonts.MessageBoxFont;
-            ClientSize = new Size(440, 110);
+            ClientSize = new Size(480, 130);
             try
             {
                 using (var s = typeof(TaskWindow).Assembly.GetManifestResourceStream("app.ico")) if (s != null) Icon = new Icon(s);
             }
             catch (Exception) { }
-            text = new Label { Left = 16, Top = 16, Width = 408, Height = 44, Text = "準備しています…" };
-            var bar = new ProgressBar { Left = 16, Top = 68, Width = 408, Height = 18, Style = ProgressBarStyle.Marquee };
+            text = new Label { Left = 16, Top = 12, Width = 448, Height = 70, Text = "準備しています…" };
+            var bar = new ProgressBar { Left = 16, Top = 92, Width = 448, Height = 18, Style = ProgressBarStyle.Marquee };
             Controls.Add(text);
             Controls.Add(bar);
         }
 
         void Set(string s)
         {
-            if (InvokeRequired) { BeginInvoke(new Action(() => Set(s))); return; }
-            text.Text = s;
+            last = s;
+            if (InvokeRequired) { BeginInvoke(new Action(() => Set2(s))); return; }
+            Set2(s);
+        }
+
+        void Set2(string s)
+        {
+            // 長い記録は最後の数行だけ窓に出す
+            var lines = s.Split('\n');
+            text.Text = string.Join("\n", lines, Math.Max(0, lines.Length - 3), Math.Min(3, lines.Length));
         }
 
         /// <summary>job を別スレッドで動かし、終わるまで窓を出す。job が null 以外を返したら、それをエラーとして表示する</summary>
@@ -248,6 +257,8 @@ namespace BionicRunnerPC
                     w.BeginInvoke(new Action(w.Close));
                 });
                 Application.Run(w);
+                // 窓に出ていた最後の知らせ (失敗の理由を含むことが多い) も一緒に見せる
+                if (error != null && w.last != null && !error.Contains(w.last)) error += "\n\n" + w.last;
                 if (error != null) MessageBox.Show(error, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }

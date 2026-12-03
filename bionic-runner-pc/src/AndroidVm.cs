@@ -297,6 +297,10 @@ namespace BionicRunnerPC
 
         sealed class Result { public int Code; public string Output = ""; }
 
+        /// <summary>
+        /// 出力を受け取って実行する設定。(文字コードの指定は出力を受け取るときだけ有効で、
+        /// 受け取らないのに指定すると Windows の .NET は例外になる)
+        /// </summary>
         static ProcessStartInfo Psi(string exe, string args)
         {
             var psi = new ProcessStartInfo(exe, args)
@@ -305,10 +309,30 @@ namespace BionicRunnerPC
                 RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             };
+            SetEnv(psi);
+            return psi;
+        }
+
+        static void SetEnv(ProcessStartInfo psi)
+        {
             psi.EnvironmentVariables["ANDROID_SDK_ROOT"] = Sdk;
             psi.EnvironmentVariables["ANDROID_HOME"] = Sdk;
             psi.EnvironmentVariables["ANDROID_AVD_HOME"] = AvdHome;
-            return psi;
+        }
+
+        static string EmulatorLog { get { return Path.Combine(Root, "emulator.log"); } }
+
+        /// <summary>エミュレーターの本体 (qemu) が動いているか (起動の途中で adb からまだ見えないときも含む)</summary>
+        static bool EmulatorProcessAlive
+        {
+            get
+            {
+                foreach (var name in new[] { "qemu-system-x86_64", "qemu-system-x86_64-headless", "emulator" })
+                {
+                    try { if (Process.GetProcessesByName(name).Length > 0) return true; } catch (Exception) { }
+                }
+                return false;
+            }
         }
 
         static Result Run(string exe, string args, int timeoutMs = 120000)
@@ -347,19 +371,29 @@ namespace BionicRunnerPC
         public static bool EnsureRunning(Action<string> log)
         {
             if (!IsReady) { log("Android がまだ準備されていません"); return false; }
-            if (!IsRunning)
+            Process starter = null;
+            if (!IsRunning && !EmulatorProcessAlive)
             {
                 log("Android を起動しています…");
-                var psi = Psi(EmulatorExe, "-avd " + AvdName + " -port 5554 -no-boot-anim -gpu auto");
-                psi.RedirectStandardOutput = false;
-                psi.RedirectStandardError = false;
-                Process.Start(psi);
+                // エミュレーターの出力はファイルに残す (起動に失敗したとき理由を見せるため)。
+                // このアプリが先に終わってもエミュレーターが困らないよう、受け取り口は cmd のファイルへの書き出しにする
+                var psi = new ProcessStartInfo("cmd.exe",
+                    "/c \"\"" + EmulatorExe + "\" -avd " + AvdName + " -port 5554 -no-boot-anim -gpu auto > \""
+                    + EmulatorLog + "\" 2>&1\"")
+                { UseShellExecute = false, CreateNoWindow = true };
+                SetEnv(psi);
+                starter = Process.Start(psi);
             }
             Run(AdbExe, "start-server", 60000);
             var until = DateTime.Now.AddMinutes(10);
             int dots = 0;
             while (DateTime.Now < until)
             {
+                if (starter != null && starter.HasExited)
+                {
+                    log("Android (エミュレーター) が途中で終了しました:\n" + Tail(EmulatorLog, 12));
+                    return false;
+                }
                 var r = Adb("shell getprop sys.boot_completed", 20000);
                 if (r.Code == 0 && r.Output.Trim() == "1")
                 {
@@ -369,8 +403,25 @@ namespace BionicRunnerPC
                 if (++dots % 10 == 0) log("Android の起動を待っています… (初めての起動は数分かかります)");
                 Thread.Sleep(3000);
             }
-            log("Android が起動しませんでした (10 分待ちました)");
+            log("Android が起動しませんでした (10 分待ちました)。エミュレーターの記録:\n" + Tail(EmulatorLog, 12));
             return false;
+        }
+
+        static string Tail(string path, int lines)
+        {
+            try
+            {
+                using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var r = new StreamReader(f, Encoding.UTF8))
+                {
+                    var all = r.ReadToEnd().Replace("\r", "").Split('\n').Where(l => l.Trim().Length > 0).ToArray();
+                    return string.Join("\n", all.Skip(Math.Max(0, all.Length - lines)));
+                }
+            }
+            catch (Exception)
+            {
+                return "(記録がありません)";
+            }
         }
 
         public static void Stop()
