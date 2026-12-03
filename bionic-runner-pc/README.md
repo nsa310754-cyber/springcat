@@ -4,7 +4,7 @@ Windows の PC で **Linux (glibc)** と **Android (bionic)** の実行ファイ
 Android 版 [Bionic Runner](https://github.com/nsa310754-cyber/springcat/tree/6189b5ca92325ec797d0d8cc05693b6b38211cf5/bionic-runner)
 と同じ作り (状態表示・ボタン列・出力・入力欄、ELF の判定、登録してコマンド名で実行) の PC 版です。
 
-ビルド済み exe: [`dist/BionicRunnerPC-1.4.0.exe`](dist/BionicRunnerPC-1.3.0.exe)
+ビルド済み exe: [`dist/BionicRunnerPC-1.4.1.exe`](dist/BionicRunnerPC-1.3.0.exe)
 (約 240 KB・インストール不要。Windows 10 / 11 に最初から入っている .NET Framework 4.x で動きます)
 
 ## 使い方
@@ -33,6 +33,12 @@ Microsoft の「Windows Subsystem for Android」は 2025 年に終了したの�
 - 仮想の Android 端末「BionicAndroid」を作ります (Android Studio の Device Manager が作るものと同じ形の設定ファイル)。
   PC のキーボードで文字が打てる・GPU を使う・2 回目からは前回の続きから速く起動、の設定です。
 - CPU の仮想化 (Windows ハイパーバイザー プラットフォーム) が無効なら、管理者の確認のあと有効にして再起動します。
+
+エクスプローラーでは、`.apk` (と `.apks` `.xapk` `.apkm`) の「種類」が **「Android 実行ファイル」** になり、専用のアイコン
+(スマホの形に実行の三角) が付きます。これは Bionic Runner PC を起動した時点で登録されます (Android の準備の前でも)。
+前に別のアプリが `.apk` を登録していた場合は覚えておき、「エクスプローラーの登録を解除」やアンインストールで元に戻します。
+ただし、利用者が「プログラムから開く → 常にこのアプリを使う」で別のアプリを選んでいると、Windows はそちらを優先します
+(アプリからは変えられない設定です)。そのときは本体の画面に、選び直す手順を表示します。
 
 準備ができたら:
 

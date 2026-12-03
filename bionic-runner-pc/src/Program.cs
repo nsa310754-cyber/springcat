@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Bionic Runner PC")]
 [assembly: AssemblyCompany("springcat")]
 [assembly: AssemblyCopyright("springcat")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
 [assembly: ComVisible(false)]
 
 namespace BionicRunnerPC
@@ -109,6 +109,8 @@ namespace BionicRunnerPC
                 {
                     // 実行したらデスクトップ (ホーム画面) とスタートメニューにアイコンを追加する
                     iconCreated = Installer.EnsureInstalled();
+                    // .apk をエクスプローラーで「Android 実行ファイル」として見せる (Android の準備の前でも)
+                    if (!Associations.OptedOut) Associations.RegisterApk();
                 }
                 catch (Exception e)
                 {

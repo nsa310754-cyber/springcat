@@ -481,6 +481,11 @@ namespace BionicRunnerPC
                         try { Associations.Register(); Note("エクスプローラーに登録しました。Linux の実行ファイルをダブルクリックで実行できます。"); }
                         catch (Exception ex) { Note("エクスプローラーへの登録に失敗しました: " + ex.Message); }
                     }
+                    string choice = Associations.ApkUserChoice();
+                    if (choice != null)
+                        Note("APK は「プログラムから開く」で別のアプリ (" + choice + ") が選ばれています。APK を「"
+                             + Associations.ApkTypeName + "」として開くには、APK を右クリック →「プログラムから開く」→「別のプログラムを選択」→「"
+                             + Installer.AppName + "」を選び、「常に使う」を押してください。");
                     var files = pendingFiles.ToArray();
                     pendingFiles.Clear();
                     foreach (var f in files) OpenLocalFile(f, Path.GetFileName(f));
@@ -898,7 +903,8 @@ namespace BionicRunnerPC
         {
             try
             {
-                if (on) Associations.Register(); else Associations.Unregister();
+                if (on) { Associations.Register(); Associations.RegisterApk(); }
+                else { Associations.Unregister(); Associations.UnregisterApk(); }
                 Associations.OptedOut = !on;
                 Note(on ? "エクスプローラーに登録しました。Linux / Android の実行ファイルをダブルクリックで実行できます。"
                         : "エクスプローラーの登録を解除しました。");

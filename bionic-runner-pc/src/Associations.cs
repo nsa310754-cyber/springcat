@@ -116,15 +116,51 @@ namespace BionicRunnerPC
         const string ApkProgId = "BionicRunnerPC.AndroidPackage";
         static readonly string[] ApkExtensions = { ".apk", ".apks", ".xapk", ".apkm" };
 
-        /// <summary>APK をダブルクリック → Android に入れて開く。右クリック →「Android にインストール」</summary>
+        public const string ApkTypeName = "Android 実行ファイル";
+
+        /// <summary>.apk がこのアプリに登録済みで、内容も最新か</summary>
+        public static bool IsApkRegistered
+        {
+            get
+            {
+                using (var p = Registry.CurrentUser.OpenSubKey(Classes + ApkProgId))
+                using (var c = Registry.CurrentUser.OpenSubKey(Classes + ApkProgId + @"\shell\open\command"))
+                using (var e = Registry.CurrentUser.OpenSubKey(Classes + ".apk"))
+                    return p != null && c != null && e != null
+                        && (p.GetValue("") as string) == ApkTypeName
+                        && ((c.GetValue("") as string) ?? "").Contains(Installer.InstalledExe)
+                        && (e.GetValue("") as string) == ApkProgId;
+            }
+        }
+
+        /// <summary>
+        /// 利用者が「プログラムから開く → 常にこのアプリを使う」で別のアプリを選んでいると、
+        /// Windows はそちらを優先する (この設定はアプリからは書き換えられない)。そのアプリの名前を返す
+        /// </summary>
+        public static string ApkUserChoice()
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.apk\UserChoice"))
+            {
+                string id = k == null ? null : k.GetValue("ProgId") as string;
+                return string.IsNullOrEmpty(id) || id == ApkProgId ? null : id;
+            }
+        }
+
+        /// <summary>
+        /// .apk などを「Android 実行ファイル」として登録する: エクスプローラーの「種類」の表示とアイコン、
+        /// ダブルクリック → Android に入れて開く、右クリック →「Android にインストール」。
+        /// 前に別のアプリが登録していたら覚えておき、解除のときに戻す。
+        /// </summary>
         public static void RegisterApk()
         {
+            if (IsApkRegistered) return;
             string exe = Installer.InstalledExe;
             string install = "\"" + exe + "\" --install-apk \"%1\"";
-            string icon = Path.Combine(Installer.InstallDir, "app.ico");
+            string icon = Path.Combine(Installer.InstallDir, "apk.ico");
             using (var k = Registry.CurrentUser.CreateSubKey(Classes + ApkProgId))
             {
-                k.SetValue("", "Android アプリ (APK)");
+                k.SetValue("", ApkTypeName);
+                k.SetValue("FriendlyTypeName", ApkTypeName);
                 using (var i = k.CreateSubKey("DefaultIcon")) i.SetValue("", icon);
                 using (var s = k.CreateSubKey(@"shell")) s.SetValue("", "open");
                 using (var o = k.CreateSubKey(@"shell\open"))
@@ -138,7 +174,11 @@ namespace BionicRunnerPC
                 using (var k = Registry.CurrentUser.CreateSubKey(Classes + ext))
                 {
                     string cur = k.GetValue("") as string;
-                    if (string.IsNullOrEmpty(cur) || cur == ApkProgId) k.SetValue("", ApkProgId);
+                    if (!string.IsNullOrEmpty(cur) && cur != ApkProgId)
+                        using (var prev = Registry.CurrentUser.CreateSubKey(SettingsKey + @"\PreviousApk"))
+                            prev.SetValue(ext, cur);
+                    k.SetValue("", ApkProgId);
+                    k.SetValue("PerceivedType", "application");
                     using (var w = k.CreateSubKey("OpenWithProgids")) w.SetValue(ApkProgId, "");
                 }
                 // 他のアプリが .apk を使っていても、右クリックには必ず出す
@@ -160,7 +200,15 @@ namespace BionicRunnerPC
                 {
                     if (k != null)
                     {
-                        if ((k.GetValue("") as string) == ApkProgId) k.DeleteValue("", false);
+                        if ((k.GetValue("") as string) == ApkProgId)
+                        {
+                            // 前に登録されていたアプリに戻す
+                            string prevId = null;
+                            using (var prev = Registry.CurrentUser.OpenSubKey(SettingsKey + @"\PreviousApk"))
+                                if (prev != null) prevId = prev.GetValue(ext) as string;
+                            if (prevId != null) k.SetValue("", prevId); else k.DeleteValue("", false);
+                            k.DeleteValue("PerceivedType", false);
+                        }
                         using (var w = k.OpenSubKey("OpenWithProgids", true)) if (w != null) w.DeleteValue(ApkProgId, false);
                     }
                 }

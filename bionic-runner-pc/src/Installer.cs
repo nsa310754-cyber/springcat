@@ -69,7 +69,7 @@ namespace BionicRunnerPC
                     // インストール済みの方が実行中で上書きできない: そのまま使う
                 }
             }
-            foreach (var name in new[] { "app.ico", "linux.ico", "termux.ico" }) ExtractIcon(name);
+            foreach (var name in new[] { "app.ico", "linux.ico", "termux.ico", "apk.ico" }) ExtractIcon(name);
 
             string desktopLnk = Path.Combine(Desktop, ShortcutMain + ".lnk");
             bool existed = File.Exists(desktopLnk);
