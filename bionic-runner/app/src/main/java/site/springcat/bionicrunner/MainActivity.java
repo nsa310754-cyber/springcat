@@ -168,6 +168,15 @@ public class MainActivity extends Activity {
         return r != null && r.shell != null && r.shell.isAlive();
     }
 
+    /**
+     * タスク マネージャーに出すか: 窓を閉じて預けているシェルは出す。いま窓に映っているシェルは、
+     * タスク マネージャーを一時停止しているときは出さない (窓を閉じると終わるので)
+     */
+    static synchronized boolean promptListed() {
+        if (parked != null && parked.shell != null && parked.shell.isAlive()) return true;
+        return !TermTask.pausedNow() && shown != null && shown.shell != null && shown.shell.isAlive();
+    }
+
     /** タスク マネージャーの「タスクの終了」: シェル (と中で動いているもの) を止め、窓も閉じる */
     static void endPrompt(android.content.Context c) {
         Route p, v;
@@ -318,7 +327,9 @@ public class MainActivity extends Activity {
             // 登録していない
         }
         Route r = route;
-        if (shell != null && shell.isAlive() && !endShellOnClose && r != null && r.shell == shell) {
+        // タスク マネージャーの一時停止中は預けない (窓を閉じるとシェルも終わる。画面の回転などで作り直すときは預ける)
+        boolean keep = !TermTask.paused(this) || isChangingConfigurations();
+        if (keep && shell != null && shell.isAlive() && !endShellOnClose && r != null && r.shell == shell) {
             // パソコンと同じく、窓を閉じてもシェルと中のプログラムは止めない。次に開いた窓が引き継ぐ
             r.log = new android.text.SpannableStringBuilder(output.getText());
             r.status = String.valueOf(status.getText());

@@ -25,8 +25,36 @@ final class TermTask {
     private static final List<TermTask> ALL = new ArrayList<>();
     private static int counter;
 
+    /**
+     * タスク マネージャーの一時停止 (設定の写し。Context の無い所からも見られるように持っておく)。
+     * 一時停止中に開いたプログラムはタスク マネージャーに残さず、窓を閉じると終わる (前と同じ動き)
+     */
+    private static volatile Boolean paused;
+
+    static boolean paused(android.content.Context c) {
+        Boolean p = paused;
+        if (p == null) {
+            p = c.getSharedPreferences("tasks", android.content.Context.MODE_PRIVATE).getBoolean("paused", false);
+            paused = p;
+        }
+        return p;
+    }
+
+    /** 読み込み済みの設定 (まだなら一時停止していないとみなす) */
+    static boolean pausedNow() {
+        Boolean p = paused;
+        return p != null && p;
+    }
+
+    static void setPaused(android.content.Context c, boolean on) {
+        paused = on;
+        c.getSharedPreferences("tasks", android.content.Context.MODE_PRIVATE).edit().putBoolean("paused", on).apply();
+    }
+
     /** 窓とタスクを結ぶ番号 (窓の Intent の data に入れる) */
     final String id;
+    /** タスク マネージャーに残すか (偽なら、窓を閉じたら終わる。一時停止中に開いたもの) */
+    final boolean kept;
     final String title;
     final long started = System.currentTimeMillis();
     final VtScreen screen;
@@ -38,8 +66,9 @@ final class TermTask {
     /** いま中身を映している窓の画面 (無ければ null) */
     private volatile View view;
 
-    private TermTask(String id, String title, int cols, int rows) {
+    private TermTask(String id, String title, int cols, int rows, boolean kept) {
         this.id = id;
+        this.kept = kept;
         this.title = title;
         this.screen = new VtScreen(cols, rows, this::send);
     }
@@ -49,8 +78,8 @@ final class TermTask {
         return System.currentTimeMillis() + "-" + (++counter);
     }
 
-    static TermTask create(String id, String title, int cols, int rows) {
-        TermTask t = new TermTask(id, title, cols, rows);
+    static TermTask create(String id, String title, int cols, int rows, boolean kept) {
+        TermTask t = new TermTask(id, title, cols, rows, kept);
         synchronized (ALL) {
             ALL.add(t);
         }
@@ -65,13 +94,22 @@ final class TermTask {
         return null;
     }
 
+    /** タスク マネージャーに出すもの (一時停止中に開いたものは除く) */
     static List<TermTask> list() {
+        List<TermTask> out = new ArrayList<>();
+        synchronized (ALL) {
+            for (TermTask t : ALL) if (t.kept) out.add(t);
+        }
+        return out;
+    }
+
+    private static List<TermTask> all() {
         synchronized (ALL) {
             return new ArrayList<>(ALL);
         }
     }
 
-    /** 動いている (終わっていない) ものの数 */
+    /** タスク マネージャーに残す、動いている (終わっていない) ものの数 */
     static int running() {
         int n = 0;
         for (TermTask t : list()) if (!t.exited) n++;
@@ -233,7 +271,7 @@ final class TermTask {
     /** すべて終了 (「すべて終了」から)。止めた数を返す */
     static int endAll(android.content.Context c) {
         int n = 0;
-        for (TermTask t : list()) {
+        for (TermTask t : all()) {
             if (!t.exited) n++;
             t.end(c);
         }

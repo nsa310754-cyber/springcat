@@ -31,6 +31,8 @@ public class TaskManagerActivity extends Activity {
     private TextView appsNote;
     private Button freezerButton;
     private TextView summary;
+    private Button pauseButton;
+    private TextView pauseNote, note;
     /** 仮想マシンが動いているか (確かめるのに少しかかるので、別スレッドで調べた結果を覚えておく) */
     private volatile boolean vmRunning;
     private volatile String vmName;
@@ -84,6 +86,16 @@ public class TaskManagerActivity extends Activity {
         summary.setPadding(0, dp(4), 0, dp(8));
         col.addView(summary);
 
+        // 一時停止: 止めている間に開いたアプリは、ここに残さない (窓を閉じると終わる。前と同じ動き)
+        pauseButton = button("", 0xFF334155);
+        pauseButton.setOnClickListener(v -> togglePause());
+        col.addView(pauseButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+        pauseNote = new TextView(this);
+        pauseNote.setTextColor(0xFFFBBF24);
+        pauseNote.setTextSize(12);
+        pauseNote.setPadding(0, dp(4), 0, dp(8));
+        col.addView(pauseNote);
+
         ScrollView sv = new ScrollView(this);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -98,7 +110,7 @@ public class TaskManagerActivity extends Activity {
         buildAppsHeader();
         col.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        TextView note = new TextView(this);
+        note = new TextView(this);
         note.setText("ここにあるものは、窓を閉じたり、□ (最近使ったアプリ) で切り替えたり一覧から消したりしても、"
                 + "裏で動き続けます (パソコンと同じ)。止めるときは「タスクの終了」を押してください。");
         note.setTextColor(0xFF94A3B8);
@@ -121,6 +133,32 @@ public class TaskManagerActivity extends Activity {
         row.addView(close, new LinearLayout.LayoutParams(0, dp(48), 1f));
         col.addView(row);
         setContentView(col);
+        showPause();
+    }
+
+    /** タスク マネージャーの一時停止を切り替える */
+    private void togglePause() {
+        boolean on = !TermTask.paused(this);
+        TermTask.setPaused(this, on);
+        showPause();
+        refresh();
+        KeepAliveService.tasksChanged(getApplicationContext());
+        Toast.makeText(this, on ? "タスク マネージャーを一時停止しました" : "タスク マネージャーを再開しました",
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void showPause() {
+        boolean on = TermTask.paused(this);
+        pauseButton.setText(on ? "▶ 再開する (いまは一時停止中)" : "⏸ タスク マネージャーを一時停止");
+        pauseButton.setBackgroundColor(on ? 0xFFB45309 : 0xFF334155);
+        pauseNote.setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE);
+        pauseNote.setText("一時停止中: これから開くアプリ (コマンドプロンプト・窓で動くプログラム) は、"
+                + "タスク マネージャーに残りません。窓を閉じたり、□ で一覧から消したりすると終わります。"
+                + "一時停止の前から動いているものは、そのまま下に出ます。");
+        note.setText(on
+                ? "一時停止中です。下にあるのは、一時停止の前から動いているものです。止めるときは「タスクの終了」を押してください。"
+                : "ここにあるものは、窓を閉じたり、□ (最近使ったアプリ) で切り替えたり一覧から消したりしても、"
+                + "裏で動き続けます (パソコンと同じ)。止めるときは「タスクの終了」を押してください。");
     }
 
     @Override
@@ -143,7 +181,7 @@ public class TaskManagerActivity extends Activity {
     private void refresh() {
         list.removeAllViews();
         int count = 0;
-        if (MainActivity.promptAlive()) {
+        if (MainActivity.promptListed()) {
             count++;
             addRow("C:\\ コマンドプロンプト", "シェル (中で動いているプログラムも含む)", null,
                     () -> startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)),

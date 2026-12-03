@@ -201,6 +201,12 @@ public class TermGameActivity extends Activity {
             finishAndRemoveTask();
             return;
         }
+        if (!t.kept) {
+            // タスク マネージャーの一時停止中に開いたもの: 窓を閉じるとプログラムも終わる
+            t.end(this);
+            finishAndRemoveTask();
+            return;
+        }
         new android.app.AlertDialog.Builder(this)
                 .setTitle("「" + t.title + "」")
                 .setMessage("プログラムはまだ動いています。\n\n"
@@ -306,7 +312,8 @@ public class TermGameActivity extends Activity {
         pb.directory(dir != null && dir.canRead() ? dir : new File(getFilesDir(), "home"));
         if (closed) return; // 起動の前に窓を閉じた
         // プログラムは窓ではなくタスクが持つ (窓を閉じても止まらない)
-        final TermTask t = TermTask.create(taskId, String.valueOf(getTitle()), cols, rows);
+        // タスク マネージャーを一時停止しているときは一覧に残さず、窓を閉じたら終わらせる
+        final TermTask t = TermTask.create(taskId, String.valueOf(getTitle()), cols, rows, !TermTask.paused(this));
         try {
             t.start(pb, this);
         } catch (IOException e) {
@@ -392,7 +399,8 @@ public class TermGameActivity extends Activity {
         TermTask t = task;
         if (t != null) {
             if (term != null) t.clearView(term);
-            if (t.exited() && isFinishing()) t.remove(this);
+            if (!t.kept && !isChangingConfigurations()) t.end(this); // 一時停止中に開いたもの: 窓と一緒に終わる
+            else if (t.exited() && isFinishing()) t.remove(this);
         }
         super.onDestroy();
     }

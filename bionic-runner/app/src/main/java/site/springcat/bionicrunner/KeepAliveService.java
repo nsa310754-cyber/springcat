@@ -63,7 +63,7 @@ public class KeepAliveService extends Service {
 
     /** 動いているタスクの数 (コマンドプロンプト・窓で動くプログラム・X11) */
     static int taskCount() {
-        return TermTask.running() + (MainActivity.promptAlive() ? 1 : 0) + (X11Activity.running() ? 1 : 0);
+        return TermTask.running() + (MainActivity.promptListed() ? 1 : 0) + (X11Activity.running() ? 1 : 0);
     }
 
     private static void start(Context c) {
