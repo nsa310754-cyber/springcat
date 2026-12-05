@@ -1053,10 +1053,24 @@ public class DesktopActivity extends Activity {
 
     private boolean onIconLongClick(final Item it) {
         if (it.kind != KIND_EXE) return false;
+        // 「スクリプト stop」で止める形のスクリプト (画面翻訳など) には「停止」も出す
+        final boolean canStop = ScriptStop.supportsStop(it.file);
+        String[] items = {"実行", "引数を付けて実行", "管理者として実行", "アンインストール", "アイコンを変更", "アイコンを元に戻す"};
+        if (canStop) {
+            String[] more = new String[items.length + 1];
+            more[0] = "⏹ 停止 (stop)";
+            System.arraycopy(items, 0, more, 1, items.length);
+            items = more;
+        }
         new AlertDialog.Builder(this)
                 .setTitle(it.label)
-                .setItems(new String[]{"実行", "引数を付けて実行", "管理者として実行", "アンインストール", "アイコンを変更",
-                        "アイコンを元に戻す"}, (d, which) -> {
+                .setItems(items, (d, w) -> {
+                    if (canStop && w == 0) {
+                        closeStartMenu();
+                        ScriptStop.stop(this, it.file.getName());
+                        return;
+                    }
+                    int which = canStop ? w - 1 : w;
                     if (which == 0) {
                         openTerminal(MainActivity.ACTION_RUN, it.file.getName(), "");
                     } else if (which == 1) {
@@ -1412,6 +1426,10 @@ public class DesktopActivity extends Activity {
     /** ターミナル画面を前面に出す。action があれば、開いたあとにその操作をさせる */
     private void openTerminal(String action, String name, String args) {
         closeStartMenu();
+        // stop で止める形のスクリプトを起動したら、タスク マネージャーから止められるよう覚えておく
+        if (MainActivity.ACTION_RUN.equals(action) || MainActivity.ACTION_RUN_ADMIN.equals(action)) {
+            ScriptStop.noteRun(this, name, args, MainActivity.ACTION_RUN_ADMIN.equals(action));
+        }
         // 登録したプログラムは、パソコンと同じく 1 つずつ別の窓 (タスク) で動かす。いくつも同時に動かせて、
         // 窓を閉じても止まらない (止めるのは「タスクの終了」)
         if (MainActivity.ACTION_RUN.equals(action) && runInWindow(name, args == null ? "" : args)) return;

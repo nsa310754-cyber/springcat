@@ -205,6 +205,15 @@ public class TaskManagerActivity extends Activity {
                     () -> confirmEnd("X11", "X サーバーと、その上で動いているアプリ (Wine の Windows のプログラムなど) を止めます。",
                             () -> X11Activity.stopSession(this)));
         }
+        // stop で止める形のスクリプトで始めたもの (画面翻訳など)。スクリプト自身は終わっていても、始めたものは動いている
+        for (java.util.Map.Entry<String, Boolean> e : ScriptStop.started(this).entrySet()) {
+            final String name = e.getKey();
+            count++;
+            addRow("📜 " + name, "スクリプトで開始しました · 「タスクの終了」で " + name + " stop を動かします"
+                            + (e.getValue() ? " (管理者として)" : ""), null,
+                    () -> Toast.makeText(this, name + " は画面のないスクリプトです", Toast.LENGTH_SHORT).show(),
+                    () -> confirmEnd(name, name + " stop を動かして止めます。", () -> ScriptStop.stop(this, name)));
+        }
         if (vmRunning) {
             count++;
             addRow("💻 仮想マシン" + (vmName == null ? "" : " 「" + vmName + "」"), "動いています", null,
