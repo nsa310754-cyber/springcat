@@ -30,8 +30,15 @@ final class ScriptStop {
     private static final int HEAD = 64 * 1024;
 
     /** case の「stop)」や、使い方の「… stop」 */
-    private static final Pattern STOP = Pattern.compile(
-            "(?m)(^[ \\t]*(\"?[A-Za-z_-]+\"?[ \\t]*\\|[ \\t]*)*\"?stop\"?[ \\t]*(\\|[^)\\n]*)?\\)|(\\$0|\\$SELF|\\.sh|\\$\\{0##\\*/\\})[\"']?[ \\t]+stop\\b)");
+    private static final Pattern STOP = command("stop");
+    /** case の「uninstall)」や、使い方の「… uninstall」 */
+    private static final Pattern UNINSTALL = command("uninstall");
+
+    /** スクリプトがその引数 (stop・uninstall など) を受け付けるかを見る式 */
+    private static Pattern command(String word) {
+        return Pattern.compile("(?m)(^[ \\t]*(\"?[A-Za-z_-]+\"?[ \\t]*\\|[ \\t]*)*\"?" + word
+                + "\"?[ \\t]*(\\|[^)\\n]*)?\\)|(\\$0|\\$SELF|\\.sh|\\$\\{0##\\*/\\})[\"']?[ \\t]+" + word + "\\b)");
+    }
     /** 自分が root かを確かめているか (id -u を 0 と比べる) */
     private static final Pattern ROOT = Pattern.compile(
             "id[ \\t]+-u[^\\n]{0,8}?(=|-eq|!=|-ne)[ \\t]*[\"']?0[\"']?|EUID[^\\n]{0,4}?(-ne|-eq|!=|=)[ \\t]*[\"']?0");
@@ -56,6 +63,39 @@ final class ScriptStop {
     static boolean supportsStop(File f) {
         String h = head(f);
         return h != null && STOP.matcher(h).find();
+    }
+
+    /** 「スクリプト uninstall」で、スクリプトが入れたもの (アプリ・ユーザー補助など) を片付けられるか */
+    static boolean supportsUninstall(File f) {
+        String h = head(f);
+        return h != null && UNINSTALL.matcher(h).find();
+    }
+
+    /**
+     * 「スクリプト uninstall」を動かして終わるのを待つ (root が要るものは root で)。UI スレッド以外で呼ぶ。
+     * 戻り値は {終了コード, 出力}
+     */
+    static String[] runUninstall(Context c, File f) {
+        String h = head(f);
+        if (h == null) return new String[]{"1", "スクリプトを読めません"};
+        int nl = h.indexOf('\n');
+        String shebang = (nl < 0 ? h : h.substring(0, nl)).substring(2).trim();
+        String[] how = Scripts.interpreter(c, shebang);
+        String interp = how == null ? "/system/bin/sh" : how[0];
+        StringBuilder cmd = new StringBuilder(KvmCheck.q(interp));
+        if (how != null && !how[1].isEmpty()) {
+            for (String a : how[1].split("\\s+")) cmd.append(' ').append(KvmCheck.q(a));
+        }
+        cmd.append(' ').append(KvmCheck.q(f.getAbsolutePath())).append(" uninstall");
+        int[] code = {0};
+        String out;
+        if (needsRoot(f)) {
+            out = KvmCheck.run(java.util.Arrays.asList(RootCheck.su(), "-c", cmd.toString()), null, 180, code);
+        } else {
+            out = KvmCheck.run(java.util.Arrays.asList("/system/bin/sh", "-c", cmd.toString()), null, 180, code);
+        }
+        prefs(c).edit().remove(f.getName()).apply();
+        return new String[]{String.valueOf(code[0]), out == null ? "" : out.trim()};
     }
 
     /** root で動かす必要があるスクリプトか */

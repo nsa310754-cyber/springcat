@@ -1148,15 +1148,67 @@ public class DesktopActivity extends Activity {
     }
 
     private void confirmDelete(final Item it) {
+        // 「スクリプト uninstall」で片付けられるスクリプト (画面翻訳など) は、先にそれを動かす
+        final boolean cleanup = ScriptStop.supportsUninstall(it.file);
+        String msg = it.label + " を削除します。デスクトップのアイコンも消えます。";
+        if (cleanup) {
+            msg += "\n\n先に「" + it.file.getName() + " uninstall」を"
+                    + (ScriptStop.needsRoot(it.file) ? "管理者 (root) として" : "") + "動かして、"
+                    + "このスクリプトが入れたもの (アプリやユーザー補助のサービスなど) を片付けます。";
+        }
         new AlertDialog.Builder(this)
                 .setTitle("アンインストール")
-                .setMessage(it.label + " を削除します。デスクトップのアイコンも消えます。")
+                .setMessage(msg)
                 .setPositiveButton("アンインストール", (d, w) -> {
+                    if (cleanup) {
+                        uninstallScriptThenDelete(it);
+                        return;
+                    }
                     deleteExe(it);
                     reloadIcons();
                 })
                 .setNegativeButton("キャンセル", null)
                 .show();
+    }
+
+    /** 「スクリプト uninstall」を動かし、うまくいったら登録を消す。失敗したら、それでも消すかを聞く */
+    private void uninstallScriptThenDelete(final Item it) {
+        final AlertDialog wait = new AlertDialog.Builder(this)
+                .setTitle("アンインストール")
+                .setMessage(it.file.getName() + " uninstall を動かしています…\n(root の許可を求められたら「許可」してください)")
+                .setCancelable(false)
+                .show();
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            final String[] r = ScriptStop.runUninstall(app, it.file);
+            ui.post(() -> {
+                wait.dismiss();
+                if (isFinishing()) return;
+                String output = r[1].length() > 2000 ? r[1].substring(r[1].length() - 2000) : r[1];
+                if ("0".equals(r[0])) {
+                    deleteExe(it);
+                    reloadIcons();
+                    new AlertDialog.Builder(this)
+                            .setTitle("アンインストールしました")
+                            .setMessage(it.label + " を片付けて、削除しました。"
+                                    + (output.isEmpty() ? "" : "\n\n" + output))
+                            .setPositiveButton("OK", null)
+                            .show();
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle("片付けに失敗しました")
+                        .setMessage(it.file.getName() + " uninstall が失敗しました (終了コード " + r[0] + ")。\n\n"
+                                + (output.isEmpty() ? "(出力なし)" : output)
+                                + "\n\n登録だけ削除しますか? (スクリプトが入れたものは残ります)")
+                        .setPositiveButton("それでも削除", (d, w) -> {
+                            deleteExe(it);
+                            reloadIcons();
+                        })
+                        .setNegativeButton("キャンセル", null)
+                        .show();
+            });
+        }, "script-uninstall").start();
     }
 
     /** 登録したプログラムを消す (本体・展開した一式・アイコン) */
@@ -1347,7 +1399,22 @@ public class DesktopActivity extends Activity {
                 .setTitle("まとめてアンインストール")
                 .setView(sv)
                 .setPositiveButton("アンインストール", (d, w) -> {
-                    for (Item it : exes) deleteExe(it);
+                    // 「スクリプト uninstall」で片付けられるものは、先にそれを動かす (裏で。終わったら登録を消す)
+                    final List<Item> scripts = new ArrayList<>();
+                    for (Item it : exes) {
+                        if (ScriptStop.supportsUninstall(it.file)) scripts.add(it);
+                        else deleteExe(it);
+                    }
+                    if (!scripts.isEmpty()) {
+                        final android.content.Context app = getApplicationContext();
+                        new Thread(() -> {
+                            for (Item it : scripts) ScriptStop.runUninstall(app, it.file);
+                            ui.post(() -> {
+                                for (Item it : scripts) deleteExe(it);
+                                reloadIcons();
+                            });
+                        }, "script-uninstall").start();
+                    }
                     unpinAll(pins);
                     for (Item it : apps) {
                         try {
