@@ -1396,15 +1396,24 @@ public class DesktopActivity extends Activity {
      * もともと管理者として動く)
      */
     private void confirmRunAsAdmin(final Item it) {
+        confirmRunAsAdmin(it.label, it.file.getName(), "", null);
+    }
+
+    /**
+     * 管理者として実行するかを聞く。args は引数の欄に最初から入れておく文字。
+     * why があれば、聞く理由 (このプログラムは root が要る、など) を先頭に出す
+     */
+    private void confirmRunAsAdmin(final String label, final String name, String preset, String why) {
         final EditText args = new EditText(this);
         args.setHint("引数 (省略可)");
+        if (preset != null) args.setText(preset);
         args.setSingleLine(true);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int p = Math.round(getResources().getDisplayMetrics().density * 20);
         box.setPadding(p, p / 2, p, 0);
         TextView msg = new TextView(this);
-        msg.setText("「" + it.label + "」を管理者 (root) の権限で実行します。\n\n"
+        msg.setText((why != null ? why + "\n\n" : "") + "「" + label + "」を管理者 (root) の権限で実行します。\n\n"
                 + "root で動くプログラムは、端末のすべてのファイルやシステムの設定を読み書きできます。"
                 + "信頼できるプログラムだけを管理者として実行してください。\n"
                 + "root の許可を求める画面 (Magisk など) が出たら「許可」してください。\n\n"
@@ -1418,7 +1427,7 @@ public class DesktopActivity extends Activity {
                 .setTitle("🛡 管理者として実行しますか?")
                 .setView(box)
                 .setPositiveButton("はい (管理者として実行)", (d, w) ->
-                        openTerminal(MainActivity.ACTION_RUN_ADMIN, it.file.getName(), args.getText().toString()))
+                        openTerminal(MainActivity.ACTION_RUN_ADMIN, name, args.getText().toString()))
                 .setNegativeButton("いいえ", null)
                 .show();
     }
@@ -1426,6 +1435,13 @@ public class DesktopActivity extends Activity {
     /** ターミナル画面を前面に出す。action があれば、開いたあとにその操作をさせる */
     private void openTerminal(String action, String name, String args) {
         closeStartMenu();
+        // root で動かす必要があるスクリプト (自分が root かを確かめて、違えば終わるもの) は、ふつうに実行すると
+        // 「root で実行してください」で止まるだけなので、いつも「管理者として実行」を聞く
+        if (MainActivity.ACTION_RUN.equals(action) && name != null && !name.contains("/")
+                && ScriptStop.needsRoot(new File(new File(getFilesDir(), "bin"), name))) {
+            confirmRunAsAdmin(name, name, args, "このスクリプトは管理者 (root) の権限が必要です。");
+            return;
+        }
         // stop で止める形のスクリプトを起動したら、タスク マネージャーから止められるよう覚えておく
         if (MainActivity.ACTION_RUN.equals(action) || MainActivity.ACTION_RUN_ADMIN.equals(action)) {
             ScriptStop.noteRun(this, name, args, MainActivity.ACTION_RUN_ADMIN.equals(action));

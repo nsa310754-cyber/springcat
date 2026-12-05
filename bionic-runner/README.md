@@ -3,7 +3,7 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.61.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.61.0.README.txt`](dist/BionicRunner-1.61.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.61.1.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.61.1.README.txt`](dist/BionicRunner-1.61.1.README.txt))
 
 ## 最近の主な追加 (1.35〜1.61)
 
@@ -418,6 +418,8 @@ APK もインストールできるアプリ。
   - デスクトップのアイコンの長押しに「⏹ 停止 (stop)」を出す。root が要るスクリプト (`id -u` を 0 と比べているもの) は
     管理者として動かす。
   - デスクトップから起動したら覚えておき、タスク マネージャーに「📜 名前」として出す。「タスクの終了」で `名前 stop` を動かす。
+  - 1.61.1: root が要るスクリプトは、アイコンを押して「実行」しても、いつも「管理者として実行」の確認を出す
+    (ふつうに実行すると「root で実行してください」で終わるだけだったため)。引数を付けて実行したときも、その引数を入れておく。
 - **amd64 (x86_64) の Linux 環境 (1.60.0〜)** (`Amd64`)
   - Linux の追加機能 (x11 addons) の「amd64 (x86_64) の Linux 環境」から入れる。PC 用 (x86_64) の Alpine Linux の
     minirootfs (約 4MB) を公式の配布元から取り、`latest-releases.yaml` の SHA-256 で照合してから `files/linux-amd64/rootfs` に展開する。
