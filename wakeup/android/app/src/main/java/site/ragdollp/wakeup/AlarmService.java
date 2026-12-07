@@ -47,6 +47,8 @@ public class AlarmService extends Service {
     private static final int CHECK_ID = 2;
     private static final int MORNING_ID = 3;
     private static final long TICK_MS = 1000;
+    /** 予定時刻よりこれ以上早い発動は誤発動として無視する。 */
+    private static final long EARLY_TOLERANCE_MS = 60_000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private MediaPlayer player;
@@ -105,6 +107,12 @@ public class AlarmService extends Service {
             startForegroundWith(CHECK_ID, checkNotification());
             if (at > 0 && Store.prefs(this).getLong("lastFiredAt", 0) == at) {
                 // root ガードからの重複起動 (既に鳴らして止めた) は無視
+                stopIfIdle();
+                return START_NOT_STICKY;
+            }
+            if (at - System.currentTimeMillis() > EARLY_TOLERANCE_MS) {
+                // 予定より明らかに早い発動 (原因を問わず) は鳴らさず、予約し直す
+                Scheduler.scheduleNext(this);
                 stopIfIdle();
                 return START_NOT_STICKY;
             }

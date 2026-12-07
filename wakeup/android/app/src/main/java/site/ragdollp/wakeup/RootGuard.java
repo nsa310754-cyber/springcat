@@ -18,10 +18,11 @@ final class RootGuard {
     private RootGuard() {}
 
     private static final String SCRIPT =
-            "D=\"$1\"; PKG=\"$2\"; MODE=\"$3\"; T=\"$4\"; ID=\"$5\"; TOKEN=\"$6\"; MAXV=\"$7\"\n"
+            // Android の sh (mksh) は整数演算が 32bit なので、ミリ秒 (13 桁) の計算は壊れる。
+            // 秒 (S) は Java 側で計算して渡し、T (ミリ秒) は文字列としてだけ扱う。
+            "D=\"$1\"; PKG=\"$2\"; MODE=\"$3\"; T=\"$4\"; ID=\"$5\"; TOKEN=\"$6\"; MAXV=\"$7\"; S=\"$8\"\n"
             + "mine() { [ \"$(cat \"$D/token\" 2>/dev/null)\" = \"$TOKEN\" ]; }\n"
             + "if [ \"$MODE\" = wait ]; then\n"
-            + "  S=$((T / 1000))\n"
             + "  while [ \"$(date +%s)\" -lt \"$S\" ]; do mine || exit 0; sleep 10; done\n"
             + "  sleep 15\n"
             + "  mine || exit 0\n"
@@ -74,7 +75,7 @@ final class RootGuard {
             write(script, SCRIPT);
             int maxV = Store.alarmVolume(app);
             String args = q(dir.getAbsolutePath()) + " " + app.getPackageName() + " " + mode + " " + at + " "
-                    + id + " " + token + " " + maxV;
+                    + id + " " + token + " " + maxV + " " + (at / 1000);
             RootShell.run("command -v setsid >/dev/null 2>&1 && S=setsid || S=\n"
                     + "nohup $S sh " + q(script.getAbsolutePath()) + " " + args
                     + " >/dev/null 2>&1 </dev/null &");

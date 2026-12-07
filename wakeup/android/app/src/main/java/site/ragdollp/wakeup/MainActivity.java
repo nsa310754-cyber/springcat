@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private TextView nextText;
     private TextView rootText;
+    private LinearLayout permView;
     private LinearLayout listView;
     private Button problemsButton;
     private Button soundButton;
@@ -59,6 +60,11 @@ public class MainActivity extends Activity {
         nextText.setTextSize(16);
         nextText.setPadding(0, dp(8), 0, dp(8));
         root.addView(nextText);
+
+        // 権限チェック: 足りないものだけ赤字 + 設定ボタンで表示
+        permView = new LinearLayout(this);
+        permView.setOrientation(LinearLayout.VERTICAL);
+        root.addView(permView);
 
         listView = new LinearLayout(this);
         listView.setOrientation(LinearLayout.VERTICAL);
@@ -140,6 +146,7 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- 一覧
 
     private void refresh() {
+        refreshPermissions();
         long[] n = Scheduler.next(this);
         if (n == null) {
             nextText.setText("次のアラーム: なし");
@@ -165,6 +172,23 @@ public class MainActivity extends Activity {
                 ? "端末のアラーム音" : "内蔵ビープ (大きめ)"));
         volumeButton.setText("鳴動時の音量: " + Store.volumeText(this));
         rootText.setText(Store.rootEnabled(this) ? "root: ✅ 有効" : "root: 無効 (root なしでも設定音量で鳴ります)");
+    }
+
+    private void refreshPermissions() {
+        permView.removeAllViews();
+        List<Permissions.Item> items = Permissions.check(this);
+        boolean allOk = true;
+        for (Permissions.Item it : items) allOk &= it.ok;
+        TextView head = new TextView(this);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setPadding(0, dp(4), 0, dp(4));
+        head.setText(allOk ? "権限チェック: ✅ すべて OK" : "権限チェック: ⚠️ 足りない権限があります (時間どおりに鳴らない原因になります)");
+        head.setTextColor(allOk ? 0xFF2E7D32 : 0xFFD32F2F);
+        permView.addView(head);
+        for (Permissions.Item it : items) {
+            if (it.ok) continue;
+            permView.addView(button("❌ " + it.name + " → 設定する", v -> it.fix.run()));
+        }
     }
 
     private View row(Store.Alarm a) {

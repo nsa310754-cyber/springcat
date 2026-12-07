@@ -40,13 +40,20 @@ final class Scheduler {
         PendingIntent show = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE);
         // setAlarmClock は Doze 中でも正確に鳴り、ステータスバーに時計アイコンが出る
-        am.setAlarmClock(new AlarmManager.AlarmClockInfo(n[0], show), fire);
+        try {
+            am.setAlarmClock(new AlarmManager.AlarmClockInfo(n[0], show), fire);
+        } catch (SecurityException e) {
+            // 「アラームとリマインダー」が許可されていない。権限チェック欄で案内する
+        }
         RootGuard.arm(c, n[0], (int) n[1]);
     }
 
     static void scheduleTest(Context c, long at) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
-        am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, null), fireIntent(c, 1, at, TEST_ID));
+        try {
+            am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, null), fireIntent(c, 1, at, TEST_ID));
+        } catch (SecurityException ignored) {
+        }
     }
 
     private static PendingIntent fireIntent(Context c, int req, long at, int id) {
