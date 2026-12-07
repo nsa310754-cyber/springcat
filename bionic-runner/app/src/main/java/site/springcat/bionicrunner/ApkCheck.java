@@ -44,6 +44,12 @@ final class ApkCheck {
         final List<String> permissions = new ArrayList<>();
         /** そのうち注意が必要なもの (説明付き) */
         final List<String> risky = new ArrayList<>();
+        /** 求める権限 (完全な名前。スコアの計算に使う) */
+        final Set<String> fullPermissions = new HashSet<>();
+        /** 署名が無い (読めない) */
+        boolean unsigned;
+        /** 開発用の署名 (Android Debug) */
+        boolean debugSigned;
         /** 同じパッケージが同じ署名で入っている (同じ発行元の更新) */
         boolean sameSignerInstalled;
         /** 同じパッケージが入っているが署名が違う (別の発行元。インストールは失敗する) */
@@ -74,6 +80,119 @@ final class ApkCheck {
     };
 
     private ApkCheck() {
+    }
+
+    // ------------------------------------------------------------------ リスクのスコア
+
+    /**
+     * 権限などから見た「注意の度合い」。危険と決まるわけではなく (カメラのアプリはカメラを、電話のアプリは電話の
+     * 権限を使う)、どれだけ多くのことができるアプリかの目安。0〜100 で、高いほど注意が要る
+     */
+    static final class Score {
+        int points;
+        /** 理由 (「・ユーザー補助 +25」など) */
+        final List<String> reasons = new ArrayList<>();
+        /** ウイルスの定義に一致した (決まって危険) */
+        boolean virus;
+
+        String level() {
+            if (virus) return "🔴 危険 (ウイルスの定義に一致)";
+            if (points >= 70) return "🔴 とても高い";
+            if (points >= 40) return "🟠 高い";
+            if (points >= 15) return "🟡 中くらい";
+            return "🟢 低い";
+        }
+
+        /** 確認の画面に出す文 */
+        String text() {
+            StringBuilder sb = new StringBuilder("リスクのスコア: ").append(points).append(" / 100  ").append(level());
+            if (reasons.isEmpty()) {
+                sb.append("\n(注意が必要な権限はありません)");
+            } else {
+                sb.append("\n理由:");
+                for (String r : reasons) sb.append("\n・").append(r);
+            }
+            sb.append("\n※ スコアは権限などから見た目安で、高くても危険とは限りません。そのアプリに本当に必要な権限か"
+                    + "を考えて決めてください");
+            return sb.toString();
+        }
+    }
+
+    /** {権限, 点, 説明} */
+    private static final Object[][] WEIGHTS = {
+            {"android.permission.BIND_ACCESSIBILITY_SERVICE", 25, "ユーザー補助 (画面を読み、ほかのアプリを操作できる)"},
+            {"android.permission.BIND_DEVICE_ADMIN", 25, "端末の管理 (ロック・データの消去)"},
+            {"android.permission.WRITE_SECURE_SETTINGS", 15, "安全に関わるシステムの設定を変える"},
+            {"android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", 15, "すべての通知を読む"},
+            {"android.permission.SEND_SMS", 20, "SMS を送る"},
+            {"android.permission.READ_SMS", 15, "SMS を読む"},
+            {"android.permission.RECEIVE_SMS", 10, "届いた SMS を受け取る"},
+            {"android.permission.REQUEST_INSTALL_PACKAGES", 12, "ほかのアプリをインストールする"},
+            {"android.permission.READ_CALL_LOG", 10, "通話の記録を読む"},
+            {"android.permission.CALL_PHONE", 10, "電話をかける"},
+            {"android.permission.SYSTEM_ALERT_WINDOW", 10, "ほかのアプリの上に重ねて表示する"},
+            {"android.permission.ACCESS_BACKGROUND_LOCATION", 10, "使っていないときも位置情報を取る"},
+            {"android.permission.MANAGE_EXTERNAL_STORAGE", 10, "すべてのファイルの読み書き"},
+            {"android.permission.BIND_VPN_SERVICE", 10, "VPN (通信をすべて通す)"},
+            {"android.permission.READ_CONTACTS", 8, "連絡先を読む"},
+            {"android.permission.RECORD_AUDIO", 8, "マイクで録音する"},
+            {"android.permission.PACKAGE_USAGE_STATS", 8, "アプリの使い方の記録を読む"},
+            {"android.permission.CAMERA", 5, "カメラ"},
+            {"android.permission.ACCESS_FINE_LOCATION", 5, "正確な位置情報"},
+            {"android.permission.READ_PHONE_STATE", 5, "電話番号・端末の識別番号"},
+            {"android.permission.QUERY_ALL_PACKAGES", 5, "入っているアプリの一覧を読む"},
+            {"android.permission.WRITE_SETTINGS", 5, "システムの設定を変える"},
+            {"android.permission.READ_EXTERNAL_STORAGE", 2, "ファイルを読む"},
+            {"android.permission.RECEIVE_BOOT_COMPLETED", 2, "端末の起動と同時に動く"},
+            {"android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", 2, "電池の最適化から外れるよう求める"},
+    };
+
+    /**
+     * スコアを出す。report は中身の検査の結果 (無ければ null)、selfUpdate はこのアプリ自身の同じ署名の更新
+     * (検査の見本を持っているので、記述の検査の結果は数えない)
+     */
+    static Score score(Info info, ExeScanner.Report report, boolean selfUpdate) {
+        Score s = new Score();
+        Set<String> p = info.fullPermissions;
+        for (Object[] w : WEIGHTS) {
+            if (p.contains((String) w[0])) add(s, (Integer) w[1], (String) w[2]);
+        }
+        // 悪いアプリによくある組み合わせ
+        if (p.contains("android.permission.BIND_ACCESSIBILITY_SERVICE") && p.contains("android.permission.SYSTEM_ALERT_WINDOW")) {
+            add(s, 15, "組み合わせ: ユーザー補助 + 上に重ねて表示 (偽の画面でパスワードを盗む手口に使われる)");
+        }
+        if ((p.contains("android.permission.READ_SMS") || p.contains("android.permission.RECEIVE_SMS"))
+                && p.contains("android.permission.INTERNET")) {
+            add(s, 10, "組み合わせ: SMS を読む + インターネット (認証コードを外へ送れる)");
+        }
+        if (p.contains("android.permission.REQUEST_INSTALL_PACKAGES") && p.contains("android.permission.BIND_ACCESSIBILITY_SERVICE")) {
+            add(s, 10, "組み合わせ: ほかのアプリを入れる + ユーザー補助 (自分で別のアプリを入れて操作できる)");
+        }
+        if (info.otherSignerInstalled) add(s, 30, "同じパッケージのアプリが別の署名で入っている (偽物の可能性)");
+        if (info.unsigned) add(s, 10, "署名を読めない");
+        else if (info.debugSigned) add(s, 5, "開発用の署名 (Android Debug)");
+        if (report != null) {
+            for (ExeScanner.Finding f : report.findings) {
+                if (f.title.startsWith("ウイルスの定義")) {
+                    s.virus = true;
+                    add(s, 100, f.title);
+                } else if (!selfUpdate) {
+                    add(s, 25, "中身の検査: " + f.title);
+                }
+            }
+        }
+        if (info.sameSignerInstalled && !s.virus && s.points > 0) {
+            int minus = Math.min(20, s.points);
+            s.points -= minus;
+            s.reasons.add("同じ発行元の更新 (入っている版と同じ署名) −" + minus);
+        }
+        if (s.points > 100) s.points = 100;
+        return s;
+    }
+
+    private static void add(Score s, int points, String why) {
+        s.points += points;
+        s.reasons.add(why + " +" + points);
     }
 
     @SuppressWarnings("deprecation")
@@ -112,11 +231,15 @@ final class ApkCheck {
         for (String p : perms) info.permissions.add(p.startsWith("android.permission.") ? p.substring(19) : p);
         java.util.Collections.sort(info.permissions);
         for (String[] r : RISKY) if (perms.contains(r[0])) info.risky.add(r[1]);
+        info.fullPermissions.addAll(perms);
 
         byte[] cert = pi.signatures != null && pi.signatures.length > 0 ? pi.signatures[0].toByteArray() : null;
         if (cert != null) {
             info.signerSha256 = sha256(cert);
             info.signer = subject(cert);
+            info.debugSigned = info.signer.contains("Android Debug");
+        } else {
+            info.unsigned = true;
         }
         // 同じアプリが入っているか、署名が同じか
         try {

@@ -1567,8 +1567,11 @@ public class MainActivity extends Activity {
         }
         final java.util.List<String> obbs = AndroidFormats.bundleObbs(tmp);
         final ExeScanner.Report fr = report;
+        final ApkCheck.Score score = ApkCheck.score(info, report,
+                info.sameSignerInstalled && getPackageName().equals(info.packageName));
         ui.post(() -> {
-            Runnable install = () -> confirmBundleInstall(tmp, name, files, work, info, obbs);
+            appendOutput("[APK の検査] " + name + ": リスクのスコア " + score.points + " / 100 " + score.level() + "\n");
+            Runnable install = () -> confirmBundleInstall(tmp, name, files, work, info, obbs, score);
             if (fr != null && fr.dangerous()) {
                 showDangerScreen(tmp, name, fr, null, install, "このアプリ (分割 APK)", "インストール");
             } else {
@@ -1578,7 +1581,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmBundleInstall(File tmp, String name, java.util.List<File> files, File work,
-                                      ApkCheck.Info info, java.util.List<String> obbs) {
+                                      ApkCheck.Info info, java.util.List<String> obbs, ApkCheck.Score score) {
         final boolean root = shell != null && shell.isAlive() && shell.isRoot();
         long total = 0;
         StringBuilder list = new StringBuilder();
@@ -1590,7 +1593,7 @@ public class MainActivity extends Activity {
         String about = (info.label.isEmpty() ? "" : info.label + "  ") + info.packageName + "  版 " + info.versionName
                 + (info.signer.isEmpty() ? "" : "\n発行元 (署名): " + info.signer)
                 + (info.otherSignerInstalled ? "\n⚠ 同じパッケージのアプリが別の署名で入っています (発行元が違います)" : "")
-                + (info.risky.isEmpty() ? "" : "\n⚠ 注意が必要な権限: " + String.join("、", info.risky)) + "\n\n";
+                + "\n\n" + score.text() + "\n\n";
         final long size = total;
         new AlertDialog.Builder(this)
                 .setTitle("分割 APK をまとめてインストール")
@@ -3566,11 +3569,14 @@ public class MainActivity extends Activity {
         }
         final String sha = fileSha256(tmp);
         ui.post(() -> {
-            final Runnable install = () -> confirmApkInstall(uri, tmp, name, info);
             String display = info.label.isEmpty() ? name : info.label + " (" + name + ")";
             // このアプリ自身の、同じ署名の更新: 中に検査のための記述 (危険な操作の見本) を持っているので、
             // 記述の検査では止めない (ウイルスの定義に一致したときだけ止める)
             boolean selfUpdate = info.sameSignerInstalled && getPackageName().equals(info.packageName);
+            // 権限などから見たリスクのスコア (インストールの確認でいつも見せる)
+            final ApkCheck.Score score = ApkCheck.score(info, report, selfUpdate);
+            appendOutput("[APK の検査] " + display + ": リスクのスコア " + score.points + " / 100 " + score.level() + "\n");
+            final Runnable install = () -> confirmApkInstall(uri, tmp, name, info, score);
             boolean danger = false;
             if (report != null) {
                 for (ExeScanner.Finding f : report.findings) {
@@ -3590,6 +3596,7 @@ public class MainActivity extends Activity {
                     d.append("⚠ 同じパッケージのアプリが別の署名で入っています (発行元が違います)。"
                             + "インストールは失敗するか、偽物の可能性があります\n");
                 }
+                d.append(score.text()).append("\n\n");
                 d.append(report == null ? "検査: 設定で切っています\n"
                         : "検査 (中の dex・.so・スクリプト): 危険な記述は見つかりませんでした"
                         + (report.truncated ? " (大きすぎる部分は省きました)" : "") + "\n");
@@ -3836,7 +3843,8 @@ public class MainActivity extends Activity {
         sendLine(command);
     }
 
-    private void confirmApkInstall(final Uri source, final File tmp, final String name, ApkCheck.Info info) {
+    private void confirmApkInstall(final Uri source, final File tmp, final String name, ApkCheck.Info info,
+                                   ApkCheck.Score score) {
         final boolean root = shell != null && shell.isAlive() && shell.isRoot();
         String how = root
                 ? "root 権限の pm install で、確認画面なしにインストールします (同じアプリがあれば上書き更新)。"
@@ -3849,7 +3857,8 @@ public class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("APK をインストール")
-                .setMessage(about + name + "\n" + (tmp.length() / 1024) + " KB\n\n" + how
+                .setMessage(about + name + "\n" + (tmp.length() / 1024) + " KB\n\n"
+                        + (score != null ? score.text() + "\n\n" : "") + how
                         + "\n\n信頼できる入手元の APK だけをインストールしてください。")
                 .setPositiveButton("インストール", (d, w) -> {
                     if (root) {
