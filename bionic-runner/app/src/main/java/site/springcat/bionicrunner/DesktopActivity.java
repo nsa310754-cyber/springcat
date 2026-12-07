@@ -221,6 +221,7 @@ public class DesktopActivity extends Activity {
         // 窓を閉じても動いているタスクがあれば、裏に回っても止められないよう常駐を続ける
         KeepAliveService.ensureForTasks(getApplicationContext());
         // 端末のアプリを「止めない」にしていれば、root の見張りを動かす (アプリが動き出してから 1 回)
+        PowerSave.on(this); // バッテリー最適化モードの設定を読んでおく
         if (!keeperChecked) {
             keeperChecked = true;
             final android.content.Context app = getApplicationContext();

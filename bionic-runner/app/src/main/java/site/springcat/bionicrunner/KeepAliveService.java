@@ -43,7 +43,7 @@ public class KeepAliveService extends Service {
 
     /** タスクがあれば始める (無ければ何もしない)。裏からは始められないので、画面が前にあるときに呼ぶ */
     static void ensureForTasks(Context c) {
-        if (taskCount() == 0) return;
+        if (!keepForTasks(c)) return;
         if (running) {
             update(c);
             return;
@@ -54,11 +54,16 @@ public class KeepAliveService extends Service {
     /** タスクが増えた・減った: 通知の文を直し、タスクもほかの用事も無くなったら止める */
     static void tasksChanged(Context c) {
         if (!running) return;
-        if (taskCount() == 0 && !wantedByOther) {
+        if (!keepForTasks(c) && !wantedByOther) {
             c.stopService(new Intent(c, KeepAliveService.class));
         } else {
             update(c);
         }
+    }
+
+    /** タスクのために常駐を続けるか (バッテリー最適化モードでは続けない) */
+    static boolean keepForTasks(Context c) {
+        return !PowerSave.on(c) && taskCount() > 0;
     }
 
     /** 動いているタスクの数 (コマンドプロンプト・窓で動くプログラム・X11) */
@@ -79,7 +84,7 @@ public class KeepAliveService extends Service {
     /** 表示や自動操作のための常駐をやめる。タスクが残っていれば、常駐はタスクのために続ける */
     static void stop(Context c) {
         wantedByOther = false;
-        if (taskCount() > 0) {
+        if (keepForTasks(c)) {
             if (running) update(c);
             return;
         }

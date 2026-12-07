@@ -143,6 +143,11 @@ final class AppKeeper {
      * 見張りは root のプロセスなので、このアプリが裏で一時停止されても動き続け、このアプリが終わったら終わる
      */
     static synchronized void ensureLoop(Context c) {
+        if (PowerSave.on(c)) {
+            // バッテリー最適化モード: 見張りは動かさない
+            stopLoop(c);
+            return;
+        }
         if (kept(c).isEmpty()) {
             if (loop != null) loop.destroy();
             loop = null;
@@ -182,6 +187,16 @@ final class AppKeeper {
         } catch (IOException ignored) {
             // root が無い
         }
+    }
+
+    /** 見張りを止める (このアプリが前に始めたものも、pid のファイルから見つけて止める)。UI スレッド以外で呼ぶ */
+    static synchronized void stopLoop(Context c) {
+        if (loop != null) loop.destroy();
+        loop = null;
+        File pid = new File(c.getFilesDir(), "keep-apps.pid");
+        if (!pid.isFile()) return;
+        String p = KvmCheck.q(pid.getAbsolutePath());
+        su("if [ -f " + p + " ]; then kill \"$(cat " + p + ")\" 2>/dev/null; rm -f " + p + "; fi; echo ok", 20);
     }
 
     static synchronized boolean loopRunning() {

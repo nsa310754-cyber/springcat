@@ -99,6 +99,7 @@ final class VncView extends View {
 
     VncView(Context c) {
         super(c);
+        PowerSave.on(c); // バッテリー最適化モードの設定を読んでおく (画面の更新の速さに使う)
         setFocusable(true);
         setFocusableInTouchMode(true);
         setBackgroundColor(0xFF000000);
@@ -277,6 +278,14 @@ final class VncView extends View {
                         }
                     }
                     postInvalidate();
+                    // バッテリー最適化モード: 画面の更新を 1 秒に約 15 回までにする
+                    if (PowerSave.onNow() && !full) {
+                        try {
+                            Thread.sleep(66);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
                     requestUpdate(!full);
                     break;
                 }

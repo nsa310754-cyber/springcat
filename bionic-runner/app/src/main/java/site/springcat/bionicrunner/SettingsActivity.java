@@ -152,6 +152,7 @@ public class SettingsActivity extends Activity {
         refreshPrograms();
         refreshYara();
         refreshControlStatus();
+        showPower();
         tick.run();
     }
 
@@ -265,8 +266,23 @@ public class SettingsActivity extends Activity {
 
     // ------------------------------------------------------- システムのページ
 
+    private Button powerButton;
+    private TextView powerText;
+
     private View buildSystemPage() {
         LinearLayout col = column();
+        col.addView(heading("バッテリー最適化モード"));
+        powerText = body("");
+        col.addView(powerText);
+        powerButton = boxButton("", v -> {
+            PowerSave.set(this, !PowerSave.on(this));
+            showPower();
+            toast(PowerSave.on(this) ? "バッテリー最適化モードにしました" : "バッテリー最適化モードを切りました");
+        });
+        col.addView(powerButton);
+        col.addView(boxButton("Android の電池の設定を開く", v -> PowerSave.openSystemSettings(this)));
+        showPower();
+
         col.addView(heading("この端末"));
         infoText = body("");
         infoText.setTextIsSelectable(true);
@@ -291,6 +307,25 @@ public class SettingsActivity extends Activity {
         col.addView(boxButton("エクスプローラーで開く", v -> startActivity(
                 new Intent(this, FilesActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))));
         return scrolling(col);
+    }
+
+    /** バッテリー最適化モードの表示 */
+    private void showPower() {
+        boolean on = PowerSave.on(this);
+        int pct = PowerSave.batteryPercent(this);
+        powerButton.setText(on ? "🔋 入 (押すと切る)" : "切 (押すとバッテリー最適化モードにする)");
+        powerButton.setTextColor(on ? 0xFF86EFAC : Color.WHITE);
+        powerText.setText((pct >= 0 ? "電池の残り: " + pct + "%\n" : "")
+                + (on ? "いまはバッテリー最適化モードです。" : "いまはふつうのモードです。")
+                + "\nバッテリー最適化モードでは、電池を長持ちさせるために:\n"
+                + "・常駐の通知を出さない (裏に回したタスクは、Android に止められることがあります。前に出ている間は動きます)\n"
+                + "・root の「止めない」の見張りを止める (「止めない」にしたアプリも、ふつうに止められます)\n"
+                + "・タスク マネージャーなどの自動の更新をゆっくりにし、X11・仮想マシンの画面の更新を 1 秒に約 15 回までにする\n"
+                + "Wine や追加機能を入れている途中の作業は、このモードでも止めません。\n\n"
+                + "Android のバッテリーの最適化: "
+                + (PowerSave.ignoringSystemOptimization(this)
+                        ? "このアプリは対象外 (制限なし) です。電池を優先するなら、下のボタンから「最適化」に戻せます"
+                        : "このアプリも最適化の対象です (裏では Android が電池を節約します)"));
     }
 
     private void updateStaticInfo() {
@@ -355,7 +390,7 @@ public class SettingsActivity extends Activity {
             if (!resumed) return;
             updateStaticInfo();
             if (sessionReady) worker.execute(SettingsActivity.this::measure);
-            ui.postDelayed(this, REFRESH_MS);
+            ui.postDelayed(this, PowerSave.interval(REFRESH_MS));
         }
     };
 

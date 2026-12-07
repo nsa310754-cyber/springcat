@@ -43,7 +43,7 @@ public class TaskManagerActivity extends Activity {
         public void run() {
             if (!visible) return;
             refresh();
-            ui.postDelayed(this, 2000);
+            ui.postDelayed(this, PowerSave.interval(2000));
         }
     };
 
@@ -60,7 +60,7 @@ public class TaskManagerActivity extends Activity {
                     vmName = null;
                 }
             }, "task-vm").start();
-            ui.postDelayed(this, 3000);
+            ui.postDelayed(this, PowerSave.interval(3000));
         }
     };
 
