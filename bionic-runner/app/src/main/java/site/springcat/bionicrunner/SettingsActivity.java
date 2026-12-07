@@ -275,9 +275,25 @@ public class SettingsActivity extends Activity {
         powerText = body("");
         col.addView(powerText);
         powerButton = boxButton("", v -> {
-            PowerSave.set(this, !PowerSave.on(this));
-            showPower();
-            toast(PowerSave.on(this) ? "バッテリー最適化モードにしました" : "バッテリー最適化モードを切りました");
+            if (PowerSave.on(this)) {
+                PowerSave.set(this, false);
+                showPower();
+                toast("バッテリー最適化モードを切りました");
+                return;
+            }
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("バッテリー最適化モードにしますか?")
+                    .setMessage("・タスク マネージャーに残しているもの (窓を閉じても動くタスク・「止めない」のアプリ・"
+                            + "スクリプトで始めたもの) をすべて解除します。窓の無いタスクは終了します\n"
+                            + "・ダウンロードはできなくなります (追加機能・Wine・ウイルスの定義の更新など)\n"
+                            + "・X11・仮想マシンはネットワーク無しで、ウイルス対策はリアルタイム保護とクイックスキャンだけになります")
+                    .setPositiveButton("バッテリー最適化モードにする", (d, w) -> {
+                        PowerSave.set(this, true);
+                        showPower();
+                        toast("バッテリー最適化モードにしました");
+                    })
+                    .setNegativeButton("キャンセル", null)
+                    .show();
         });
         col.addView(powerButton);
         col.addView(boxButton("Android の電池の設定を開く", v -> PowerSave.openSystemSettings(this)));
@@ -318,10 +334,13 @@ public class SettingsActivity extends Activity {
         powerText.setText((pct >= 0 ? "電池の残り: " + pct + "%\n" : "")
                 + (on ? "いまはバッテリー最適化モードです。" : "いまはふつうのモードです。")
                 + "\nバッテリー最適化モードでは、電池を長持ちさせるために:\n"
-                + "・常駐の通知を出さない (裏に回したタスクは、Android に止められることがあります。前に出ている間は動きます)\n"
-                + "・root の「止めない」の見張りを止める (「止めない」にしたアプリも、ふつうに止められます)\n"
-                + "・タスク マネージャーなどの自動の更新をゆっくりにし、X11・仮想マシンの画面の更新を 1 秒に約 15 回までにする\n"
-                + "Wine や追加機能を入れている途中の作業は、このモードでも止めません。\n\n"
+                + "・タスク マネージャーに残すもの (窓を閉じても動くタスク・「止めない」・スクリプトで始めたもの) をすべて解除し、"
+                + "新しく登録もできません。常駐の通知も出しません\n"
+                + "・ダウンロードはできません。追加機能・Wine・Linux 環境・仮想マシンの ISO・ウイルスの定義の更新など、"
+                + "Wi-Fi で使うのがおすすめのものは入れられません (入っているものは使えます・削除もできます)\n"
+                + "・X11・仮想マシンは、入っているものをネットワーク無しで使えます\n"
+                + "・ウイルス対策は、リアルタイム保護とクイックスキャンだけ (今ある定義で、端末の中だけで調べます)\n"
+                + "・タスク マネージャーなどの自動の更新をゆっくりにし、X11・仮想マシンの画面の更新を 1 秒に約 15 回までにします\n\n"
                 + "Android のバッテリーの最適化: "
                 + (PowerSave.ignoringSystemOptimization(this)
                         ? "このアプリは対象外 (制限なし) です。電池を優先するなら、下のボタンから「最適化」に戻せます"

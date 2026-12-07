@@ -177,6 +177,17 @@ public class MainActivity extends Activity {
         return !TermTask.pausedNow() && shown != null && shown.shell != null && shown.shell.isAlive();
     }
 
+    /** バッテリー最適化モードにしたとき: 窓を閉じて預けているシェルを終了する (窓に映っているものはそのまま) */
+    static void releaseParked(android.content.Context c) {
+        Route p;
+        synchronized (MainActivity.class) {
+            p = parked;
+            parked = null;
+        }
+        if (p != null && p.shell != null) p.shell.close();
+        KeepAliveService.tasksChanged(c.getApplicationContext());
+    }
+
     /** タスク マネージャーの「タスクの終了」: シェル (と中で動いているもの) を止め、窓も閉じる */
     static void endPrompt(android.content.Context c) {
         Route p, v;

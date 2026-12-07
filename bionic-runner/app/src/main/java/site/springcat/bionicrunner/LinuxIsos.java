@@ -197,6 +197,7 @@ final class LinuxIsos {
     private static void fetch(String url, File part, long size, Vm.Progress progress) throws IOException {
         long have = part.isFile() ? part.length() : 0;
         if (have == size) return;
+        PowerSave.checkDownload();
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(20_000);
         con.setReadTimeout(60_000);

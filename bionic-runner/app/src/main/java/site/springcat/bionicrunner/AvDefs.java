@@ -153,6 +153,7 @@ final class AvDefs {
     }
 
     private static HttpURLConnection open(String url, boolean head) throws IOException {
+        PowerSave.checkDownload();
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(20_000);
         con.setReadTimeout(60_000);

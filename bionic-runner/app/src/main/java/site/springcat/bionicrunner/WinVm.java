@@ -839,7 +839,7 @@ final class WinVm {
         a.addAll(Arrays.asList(
                 "-drive", "if=none,id=share,driver=vvfat,label=BR-SHARE,readonly=on,dir=" + shareDir(c).getAbsolutePath(),
                 "-device", "usb-storage,bus=xhci.0,drive=share,id=sharedev,removable=on"));
-        if (cfg.network) {
+        if (cfg.network && !PowerSave.on(c)) { // バッテリー最適化モードではネットワーク無し
             // NAT。Windows には virtio-win の NetKVM のドライバを入れる。端末から中へ入る口は作らない
             a.addAll(Arrays.asList("-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0,romfile="));
         } else {

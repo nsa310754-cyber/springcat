@@ -114,6 +114,7 @@ final class ScriptStop {
      */
     static void noteRun(Context c, String name, String args, boolean admin) {
         if (name == null || name.contains("/")) return;
+        if (PowerSave.on(c)) return; // バッテリー最適化モードでは、タスク マネージャーに登録しない
         File f = new File(new File(c.getFilesDir(), "bin"), name);
         if (!f.isFile() || !supportsStop(f)) return;
         String a = args == null ? "" : args.trim();
@@ -123,6 +124,11 @@ final class ScriptStop {
         } else if (first.isEmpty() || first.equals("start") || first.equals("on")) {
             prefs(c).edit().putBoolean(name, admin || needsRoot(f)).apply();
         }
+    }
+
+    /** すべて忘れる (バッテリー最適化モードにしたとき) */
+    static void clear(Context c) {
+        prefs(c).edit().clear().apply();
     }
 
     /** タスク マネージャーに出すもの: 登録名 → root で止めるか */

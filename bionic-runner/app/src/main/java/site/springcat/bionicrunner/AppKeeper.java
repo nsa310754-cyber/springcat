@@ -119,6 +119,7 @@ final class AppKeeper {
     /** 「止めない」の切り替え。結果の説明を返す */
     static String setKept(Context c, String pkg, boolean keep) throws IOException {
         if (!validPackage(pkg)) throw new IOException("パッケージ名が正しくありません");
+        if (keep && PowerSave.on(c)) throw new IOException("バッテリー最適化モードでは「止めない」にできません");
         String cmd = keep
                 ? "cmd deviceidle whitelist +" + pkg + " >/dev/null 2>&1; "
                 + "cmd appops set " + pkg + " RUN_IN_BACKGROUND allow 2>/dev/null; "

@@ -363,6 +363,10 @@ public class SecurityActivity extends Activity {
     }
 
     private void startScan(AvScan.Type t, File custom) {
+        if (t != AvScan.Type.QUICK && PowerSave.on(this)) {
+            Toast.makeText(this, "バッテリー最適化モードでは、クイックスキャンだけができます", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (!AvDefs.ready(this) && !updating) {
             Toast.makeText(this, "ウイルスの定義がまだありません。定義なしで調べます (先に「定義の更新」が"
                     + "おすすめです)", Toast.LENGTH_LONG).show();

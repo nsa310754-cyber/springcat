@@ -553,6 +553,9 @@ public class X11Activity extends Activity {
                 }
                 Linux.configure(app);
                 if (!Linux.hasX(app)) {
+                    if (PowerSave.on(app)) {
+                        throw new IOException("X サーバーがまだ入っていません。" + PowerSave.NO_DOWNLOAD);
+                    }
                     post(() -> status.setText("X サーバーなどを入れています (初回だけ。100MB ほどダウンロードします)…"));
                     int code = runSetup(app);
                     if (code != 0 || !Linux.hasX(app)) {

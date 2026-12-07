@@ -138,6 +138,11 @@ public class TaskManagerActivity extends Activity {
 
     /** タスク マネージャーの一時停止を切り替える */
     private void togglePause() {
+        if (PowerSave.on(this)) {
+            Toast.makeText(this, "バッテリー最適化モードの間は、一時停止を解けません (設定 → システムで切れます)",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         boolean on = !TermTask.paused(this);
         TermTask.setPaused(this, on);
         showPause();
@@ -149,7 +154,8 @@ public class TaskManagerActivity extends Activity {
 
     private void showPause() {
         boolean on = TermTask.paused(this);
-        pauseButton.setText(on ? "▶ 再開する (いまは一時停止中)" : "⏸ タスク マネージャーを一時停止");
+        pauseButton.setText(PowerSave.on(this) ? "🔋 一時停止中 (バッテリー最適化モード)"
+                : on ? "▶ 再開する (いまは一時停止中)" : "⏸ タスク マネージャーを一時停止");
         pauseButton.setBackgroundColor(on ? 0xFFB45309 : 0xFF334155);
         pauseNote.setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE);
         pauseNote.setText("一時停止中: これから開くアプリ (コマンドプロンプト・窓で動くプログラム) は、"

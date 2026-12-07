@@ -32,6 +32,7 @@ final class TermTask {
     private static volatile Boolean paused;
 
     static boolean paused(android.content.Context c) {
+        if (PowerSave.on(c)) return true; // バッテリー最適化モードでは、いつも一時停止
         Boolean p = paused;
         if (p == null) {
             p = c.getSharedPreferences("tasks", android.content.Context.MODE_PRIVATE).getBoolean("paused", false);
@@ -42,6 +43,7 @@ final class TermTask {
 
     /** 読み込み済みの設定 (まだなら一時停止していないとみなす) */
     static boolean pausedNow() {
+        if (PowerSave.onNow()) return true;
         Boolean p = paused;
         return p != null && p;
     }
@@ -54,7 +56,7 @@ final class TermTask {
     /** 窓とタスクを結ぶ番号 (窓の Intent の data に入れる) */
     final String id;
     /** タスク マネージャーに残すか (偽なら、窓を閉じたら終わる。一時停止中に開いたもの) */
-    final boolean kept;
+    volatile boolean kept;
     final String title;
     final long started = System.currentTimeMillis();
     final VtScreen screen;
@@ -265,6 +267,19 @@ final class TermTask {
             ALL.remove(this);
         }
         sender.shutdownNow();
+        KeepAliveService.tasksChanged(c.getApplicationContext());
+    }
+
+    /**
+     * バッテリー最適化モードにしたとき: タスク マネージャーに残しているタスクを解除する。
+     * 窓が開いているものは、窓を閉じたら終わるようにし、窓の無いもの (もう見えないもの) は終了する
+     */
+    static void releaseAll(android.content.Context c) {
+        for (TermTask t : all()) {
+            if (!t.kept) continue;
+            t.kept = false;
+            if (t.view == null || t.exited) t.end(c);
+        }
         KeepAliveService.tasksChanged(c.getApplicationContext());
     }
 

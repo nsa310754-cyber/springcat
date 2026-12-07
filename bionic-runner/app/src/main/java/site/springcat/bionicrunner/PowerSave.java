@@ -8,12 +8,15 @@ import android.os.PowerManager;
 import android.provider.Settings;
 
 /**
- * バッテリー最適化モード (設定 → システム)。電池の減りを抑えるため、このアプリが裏で続けていることを減らす:
- *   - 常駐 (通知の「◯ 個のタスクが動いています」) を、タスクのためには出さない。裏に回ったタスクは
- *     Android に一時停止・終了されることがある (前に出ている間は動く)
- *   - root の「止めない」の見張り (10 秒ごと) を止める。「止めない」にしたアプリも、ふつうに止められるようになる
+ * バッテリー最適化モード (設定 → システム)。電池の減りを抑えるため、このアプリがすることを減らす:
+ *   - タスク マネージャーに残すもの (窓を閉じても動き続けるタスク・「止めない」のアプリ・スクリプトで始めたもの) を
+ *     すべて解除し、新しく登録もできない (タスク マネージャーはいつも一時停止の状態)。窓の無いタスクは終了する
+ *   - 常駐 (通知) をタスクのためには出さない。root の「止めない」の見張りも止める
+ *   - ダウンロードはすべてできない (追加機能・Wine・Linux 環境・仮想マシンの ISO・ウイルスの定義の更新など。
+ *     Wi-Fi で使うのがおすすめのもの)。入っているものを削除することはできる
+ *   - X11・仮想マシンは、入っているものだけを、ネットワーク無しで使える。ウイルス対策はリアルタイム保護と
+ *     クイックスキャンだけ (今ある定義で、端末の中だけで調べる)
  *   - 画面の自動の更新をゆっくりにする (タスク マネージャー・設定の CPU 表示は 3 倍の間隔、X11・仮想マシンの画面は 1 秒に約 15 回まで)
- * 入れる作業 (Wine・追加機能など) の常駐は、途中で止まると壊れるので、このモードでも出す。
  */
 final class PowerSave {
 
@@ -47,15 +50,35 @@ final class PowerSave {
         on = value;
         prefs(app).edit().putBoolean("save", value).apply();
         if (value) {
+            // タスク マネージャーに残しているものを、すべて解除する
+            TermTask.releaseAll(app);
+            MainActivity.releaseParked(app);
+            ScriptStop.clear(app);
             KeepAliveService.tasksChanged(app);
         } else {
             KeepAliveService.ensureForTasks(app);
         }
-        // 「止めない」の見張りは root で動くので、裏で止める・始める
+        // 「止めない」は root で外す (見張りも止める)
         new Thread(() -> {
-            if (value) AppKeeper.stopLoop(app);
-            else if (!AppKeeper.kept(app).isEmpty()) AppKeeper.ensureLoop(app);
+            if (value) {
+                for (String pkg : AppKeeper.keptList(app)) {
+                    try {
+                        AppKeeper.setKept(app, pkg, false);
+                    } catch (java.io.IOException ignored) {
+                        // root が無いなど。一覧からは外れなくても、見張りは止める
+                    }
+                }
+                AppKeeper.stopLoop(app);
+            }
         }, "power-save").start();
+    }
+
+    static final String NO_DOWNLOAD = "バッテリー最適化モードでは、ダウンロードはできません"
+            + " (設定 → システムで切ってから、Wi-Fi で行ってください)";
+
+    /** ダウンロードの前に呼ぶ。バッテリー最適化モードなら IOException */
+    static void checkDownload() throws java.io.IOException {
+        if (onNow()) throw new java.io.IOException(NO_DOWNLOAD);
     }
 
     /** 画面の自動の更新の間隔 (このモードでは 3 倍) */

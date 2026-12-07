@@ -238,9 +238,11 @@ public class LinuxAddonsActivity extends Activity {
             final long amd64Size = amd64 ? Amd64.size(app) : 0;
             ui.post(() -> {
                 if (destroyed) return;
-                summary.setText(ready ? "Linux 環境: Alpine Linux " + Linux.version(app) + " (使用中 "
+                summary.setText((PowerSave.on(app) ? "🔋 バッテリー最適化モードなので、追加機能を入れることはできません "
+                        + "(入っているものの削除と、使うことはできます)。設定 → システムで切ってから、Wi-Fi で入れてください\n" : "")
+                        + (ready ? "Linux 環境: Alpine Linux " + Linux.version(app) + " (使用中 "
                         + (size / 1024 / 1024) + "MB)"
-                        : "Linux 環境はまだありません (最初のダウンロードのときに、先に約 4MB を取ってきます)");
+                        : "Linux 環境はまだありません (最初のダウンロードのときに、先に約 4MB を取ってきます)"));
                 list.removeAllViews();
                 list.addView(wineRow(wine, wineUpdate, wineSize));
                 if (wine) list.addView(wow64Row(wow64, wow64Size));
@@ -691,7 +693,8 @@ public class LinuxAddonsActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button b = GameKeys.button(this, installed ? "削除" : "ダウンロード");
-        boolean can = enabled && !jobRunning;
+        // バッテリー最適化モードでは、入れる (ダウンロードする) ことはできない。削除はできる
+        boolean can = enabled && !jobRunning && (installed || !PowerSave.on(this));
         b.setEnabled(can);
         GradientDrawable bb = new GradientDrawable();
         bb.setColor(!can ? 0xFF4B5563 : installed ? 0xFF7F1D1D : 0xFF2563EB);

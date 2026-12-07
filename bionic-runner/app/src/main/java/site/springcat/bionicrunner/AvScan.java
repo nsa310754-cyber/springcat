@@ -71,6 +71,7 @@ final class AvScan {
     /** スキャンを始める。もう動いていれば false */
     static synchronized boolean start(Context c, Type t, List<File> customRoots) {
         if (running) return false;
+        if (t != Type.QUICK && PowerSave.on(c)) return false; // バッテリー最適化モードはクイックだけ
         final Context app = c.getApplicationContext();
         running = true;
         cancel = false;

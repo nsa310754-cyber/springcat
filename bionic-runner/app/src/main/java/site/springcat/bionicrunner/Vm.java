@@ -219,6 +219,7 @@ final class Vm {
     }
 
     private static HttpURLConnection open(String url) throws IOException {
+        PowerSave.checkDownload();
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(20_000);
         con.setReadTimeout(60_000);
@@ -335,7 +336,7 @@ final class Vm {
                 "-drive", "if=virtio,file=fat:ro:" + shareDir(c).getAbsolutePath() + ",format=raw",
                 // ディスクへの書き込みは捨てる (電源を切ると元どおり)
                 "-snapshot"));
-        if (network) {
+        if (network && !PowerSave.on(c)) { // バッテリー最適化モードではネットワーク無し
             // NAT のネットワーク。端末から仮想マシンの中へ入る口 (hostfwd) は作らない
             a.addAll(Arrays.asList("-netdev", "user,id=n0",
                     "-device", "virtio-net-pci,netdev=n0,romfile="));
