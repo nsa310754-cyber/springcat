@@ -2,15 +2,10 @@ package site.ragdollp.devlens
 
 import android.content.Context
 import android.util.Log
+import org.json.JSONObject
 import java.io.File
 import java.io.OutputStream
 
-/**
- * Manages a frida-inject process attached to a target PID.
- * Communication protocol:
- *   stdin  → {"id":N,"code":"..."}      (one JSON per line)
- *   stdout ← \u0001DL{"type":"..."}     (one message per line, prefixed with \u0001DL)
- */
 class FridaSession(
     private val context: Context,
     private val pid: Int,
@@ -29,25 +24,48 @@ class FridaSession(
     fun start() {
         prepare()
 
-        val cmd = arrayOf("su", "-c", "exec $DIR/frida-inject -p $pid -s $DIR/agent.js --interactive")
+        val cmd = arrayOf("su", "-c", "exec $DIR/frida-inject -p $pid -s $DIR/agent.js -e")
         Log.i(TAG, "Starting frida-inject for PID $pid")
         val proc = Runtime.getRuntime().exec(cmd)
         process = proc
         stdin = proc.outputStream
         running = true
 
-        // Reader thread
         Thread {
             try {
                 proc.inputStream.bufferedReader().forEachLine { line ->
                     if (!running) return@forEachLine
-                    val marker = "\u0001DL"
-                    if (line.startsWith(marker)) {
-                        onMessage(line.removePrefix(marker))
-                    } else if (line.isNotBlank()) {
-                        // Plain frida output
-                        val escaped = line.replace("\"", "\\\"")
-                        onMessage("{\"type\":\"log\",\"level\":\"info\",\"payload\":\"$escaped\"}")
+                    if (line.isBlank()) return@forEachLine
+                    try {
+                        val outer = JSONObject(line)
+                        when (outer.optString("type", "")) {
+                            "send" -> {
+                                val payload = outer.opt("payload")
+                                if (payload != null) {
+                                    onMessage(payload.toString())
+                                }
+                            }
+                            "log" -> {
+                                val level = outer.optString("level", "info")
+                                val p = outer.optString("payload", "")
+                                val escaped = p.replace("\"", "\\\"")
+                                onMessage("{\"type\":\"log\",\"level\":\"$level\",\"payload\":\"$escaped\"}")
+                            }
+                            "error" -> {
+                                val desc = outer.optString("description", outer.optString("message", line))
+                                val escaped = desc.replace("\"", "\\\"")
+                                onMessage("{\"type\":\"log\",\"level\":\"error\",\"payload\":\"$escaped\"}")
+                            }
+                            else -> {
+                                val escaped = line.replace("\"", "\\\"")
+                                onMessage("{\"type\":\"log\",\"level\":\"info\",\"payload\":\"$escaped\"}")
+                            }
+                        }
+                    } catch (_: Exception) {
+                        if (line.isNotBlank()) {
+                            val escaped = line.replace("\"", "\\\"").replace("\n", "\\n")
+                            onMessage("{\"type\":\"log\",\"level\":\"info\",\"payload\":\"$escaped\"}")
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -59,13 +77,12 @@ class FridaSession(
             }
         }.apply { isDaemon = true }.start()
 
-        // Stderr reader
         Thread {
             try {
                 proc.errorStream.bufferedReader().forEachLine { line ->
                     if (!running) return@forEachLine
                     if (line.isNotBlank()) {
-                        val escaped = line.replace("\"", "\\\"")
+                        val escaped = line.replace("\"", "\\\"").replace("\n", "\\n")
                         onMessage("{\"type\":\"log\",\"level\":\"warn\",\"payload\":\"$escaped\"}")
                     }
                 }
@@ -76,9 +93,20 @@ class FridaSession(
     fun send(code: String) {
         if (!running) return
         val id = ++evalId
-        val json = "{\"id\":$id,\"code\":${quote(code)}}\n"
+        val payload = JSONObject().apply {
+            put("id", id)
+            put("code", code)
+        }
+        val msg = org.json.JSONArray().apply {
+            put("frida:rpc")
+            put(id)
+            put("post")
+            put("input")
+            put(JSONObject().apply { put("payload", payload) })
+        }
+        val line = msg.toString() + "\n"
         try {
-            stdin?.write(json.toByteArray())
+            stdin?.write(line.toByteArray())
             stdin?.flush()
         } catch (e: Exception) {
             Log.e(TAG, "stdin write error", e)
@@ -89,7 +117,6 @@ class FridaSession(
         running = false
         try { stdin?.close() } catch (_: Exception) {}
         try { process?.destroy() } catch (_: Exception) {}
-        // Also kill the su-spawned process
         try {
             Runtime.getRuntime().exec(arrayOf("su", "-c", "pkill -f 'frida-inject -p $pid '"))
         } catch (_: Exception) {}
@@ -97,12 +124,9 @@ class FridaSession(
         stdin = null
     }
 
-    /* ---- Setup frida-inject and agent.js ---- */
-
     private fun prepare() {
         shell("mkdir -p $DIR")
 
-        // Copy frida-inject
         val libDir = context.applicationInfo.nativeLibraryDir
         val src = "$libDir/libfridainject.so"
         val dst = "$DIR/frida-inject"
@@ -111,7 +135,6 @@ class FridaSession(
             shell("cp $src $dst && chmod 755 $dst")
         }
 
-        // Copy agent.js from assets
         val agentDst = "$DIR/agent.js"
         val agentBytes = context.assets.open("agent.js").readBytes()
         val tmpFile = File(context.cacheDir, "agent.js")
@@ -127,21 +150,5 @@ class FridaSession(
             p.waitFor()
             out
         } catch (e: Exception) { "Error: ${e.message}" }
-    }
-
-    private fun quote(s: String): String {
-        val sb = StringBuilder("\"")
-        for (c in s) {
-            when (c) {
-                '"' -> sb.append("\\\"")
-                '\\' -> sb.append("\\\\")
-                '\n' -> sb.append("\\n")
-                '\r' -> sb.append("\\r")
-                '\t' -> sb.append("\\t")
-                else -> sb.append(c)
-            }
-        }
-        sb.append('"')
-        return sb.toString()
     }
 }

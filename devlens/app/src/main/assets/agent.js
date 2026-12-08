@@ -1,33 +1,27 @@
 "use strict";
-var MARKER = "\x01DL";
 var $_ = undefined;
 
-function send(obj) {
-    var s = MARKER + JSON.stringify(obj);
-    console.log(s);
+// Use Frida's native send() for all output to host
+function emit(obj) {
+    send(obj);
 }
 
-// Replace console.log to route through our protocol
-var _origLog = console.log;
+// Route console.log/warn/error through Frida's send()
 console.log = function() {
     var args = Array.prototype.slice.call(arguments);
     var msg = args.map(function(a) {
         if (typeof a === "object") try { return JSON.stringify(a, null, 2); } catch(e) { return String(a); }
         return String(a);
     }).join(" ");
-    if (msg.indexOf(MARKER) === 0) {
-        _origLog(msg);
-    } else {
-        send({ type: "log", level: "info", payload: msg });
-    }
+    emit({ type: "log", level: "info", payload: msg });
 };
 console.warn = function() {
     var args = Array.prototype.slice.call(arguments);
-    send({ type: "log", level: "warn", payload: args.join(" ") });
+    emit({ type: "log", level: "warn", payload: args.join(" ") });
 };
 console.error = function() {
     var args = Array.prototype.slice.call(arguments);
-    send({ type: "log", level: "error", payload: args.join(" ") });
+    emit({ type: "log", level: "error", payload: args.join(" ") });
 };
 
 // Built-in functions
@@ -211,9 +205,9 @@ function hook(className, methodName) {
         overloads.forEach(function(ol) {
             ol.implementation = function() {
                 var args = Array.prototype.slice.call(arguments);
-                send({ type: "log", level: "info", payload: "→ " + className + "." + methodName + "(" + args.map(String).join(", ") + ")" });
+                emit({ type: "log", level: "info", payload: "→ " + className + "." + methodName + "(" + args.map(String).join(", ") + ")" });
                 var ret = ol.apply(this, arguments);
-                send({ type: "log", level: "info", payload: "← " + className + "." + methodName + " => " + String(ret) });
+                emit({ type: "log", level: "info", payload: "← " + className + "." + methodName + " => " + String(ret) });
                 return ret;
             };
             _hooks.push({ cls: cls, method: methodName, overload: ol });
@@ -233,10 +227,10 @@ function hookNative(addrOrName) {
     }
     Interceptor.attach(addr, {
         onEnter: function(args) {
-            send({ type: "log", level: "info", payload: "→ native " + addr + " args[0]=" + args[0] + " args[1]=" + args[1] });
+            emit({ type: "log", level: "info", payload: "→ native " + addr + " args[0]=" + args[0] + " args[1]=" + args[1] });
         },
         onLeave: function(retval) {
-            send({ type: "log", level: "info", payload: "← native " + addr + " ret=" + retval });
+            emit({ type: "log", level: "info", payload: "← native " + addr + " ret=" + retval });
         }
     });
     return "Hooked native " + addr;
@@ -329,7 +323,7 @@ function webEval(js) {
     return found ? "Evaluated in WebView" : "No WebView found";
 }
 
-// REPL - read eval from stdin
+// Eval handler
 function handleEval(id, code) {
     try {
         var result = (0, eval)(code);
@@ -341,41 +335,29 @@ function handleEval(id, code) {
             try { val = JSON.stringify(result, null, 2); } catch(e) { val = String(result); }
         }
         else val = String(result);
-        send({ type: "res", id: id, value: val });
+        emit({ type: "res", id: id, value: val });
     } catch(e) {
-        send({ type: "log", level: "error", payload: String(e) });
+        emit({ type: "log", level: "error", payload: String(e) });
     }
 }
 
 // Signal ready
-send({ type: "ready", pid: Process.id });
+emit({ type: "ready", pid: Process.id });
 
-// Read stdin for eval requests
-var stdin = new UnixInputStream(0, { autoClose: false });
-var buf = "";
-
-function readLoop() {
-    stdin.read(4096).then(function(data) {
-        if (data.byteLength === 0) {
-            send({ type: "exit" });
-            return;
-        }
-        buf += String.fromCharCode.apply(null, new Uint8Array(data));
-        var lines = buf.split("\n");
-        buf = lines.pop();
-        lines.forEach(function(line) {
-            if (!line.trim()) return;
-            try {
-                var msg = JSON.parse(line);
-                handleEval(msg.id, msg.code);
-            } catch(e) {
-                send({ type: "log", level: "error", payload: "Parse error: " + e });
+// Receive eval requests from host via Frida's recv() API
+function waitForMessage() {
+    recv("input", function(message) {
+        try {
+            var payload = message.payload;
+            if (typeof payload === "string") {
+                payload = JSON.parse(payload);
             }
-        });
-        readLoop();
-    }).catch(function(e) {
-        send({ type: "exit" });
+            handleEval(payload.id, payload.code);
+        } catch(e) {
+            emit({ type: "log", level: "error", payload: "Parse error: " + e });
+        }
+        waitForMessage();
     });
 }
 
-readLoop();
+waitForMessage();
