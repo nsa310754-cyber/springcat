@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DevLens</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#1e1e1e;--bg2:#252526;--bg3:#2d2d2d;--fg:#ccc;--fg2:#888;--accent:#4fc3f7;--red:#f44336;--orange:#ff9800;--green:#4caf50;--yellow:#ffeb3b;--border:#3c3c3c}
+html,body{height:100%;overflow:hidden;font:12px/1.4 'Roboto Mono',monospace;background:var(--bg);color:var(--fg)}
+/* Tabs bar */
+.tabs{display:flex;background:var(--bg2);border-bottom:1px solid var(--border);align-items:center}
+.tab{padding:6px 12px;cursor:pointer;color:var(--fg2);font-size:11px;border-bottom:2px solid transparent;white-space:nowrap}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab:hover{color:var(--fg)}
+.tab-spacer{flex:1}
+.tab-btn{padding:6px 10px;cursor:pointer;color:var(--fg2);font-size:13px}
+.tab-btn:hover{color:var(--fg)}
+/* Panels */
+.panel{display:none;flex:1;overflow:hidden;flex-direction:column}
+.panel.active{display:flex}
+/* Shared */
+input[type=text],input[type=search],textarea{background:var(--bg3);color:var(--fg);border:1px solid var(--border);padding:4px 8px;font:12px/1.4 'Roboto Mono',monospace;border-radius:3px;outline:none;width:100%}
+input:focus,textarea:focus{border-color:var(--accent)}
+button{background:var(--bg3);color:var(--fg);border:1px solid var(--border);padding:3px 10px;font-size:11px;cursor:pointer;border-radius:3px}
+button:hover{background:var(--border)}
+button.primary{background:var(--accent);color:#000;border-color:var(--accent)}
+.toolbar{display:flex;gap:4px;padding:4px 8px;background:var(--bg2);align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+.toolbar input[type=search]{max-width:200px}
+.scroll{flex:1;overflow:auto;padding:4px 8px}
+.badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;margin-left:4px}
+.badge-green{background:#1b5e20;color:#a5d6a7}
+.badge-red{background:#b71c1c;color:#ef9a9a}
+.badge-orange{background:#e65100;color:#ffcc80}
+
+/* ---- Elements ---- */
+.tree-node{padding-left:16px}
+.tree-toggle{cursor:pointer;user-select:none;display:inline-block;width:14px;color:var(--fg2)}
+.tree-tag{color:var(--accent)}
+.tree-attr{color:#ce9178}
+.tree-text{color:#6a9955}
+.tree-flags{color:var(--fg2);font-size:10px}
+.tree-line{padding:1px 0;cursor:pointer;white-space:nowrap}
+.tree-line:hover{background:var(--bg3)}
+.tree-line.selected{background:#264f78}
+.node-detail{padding:8px;background:var(--bg2);border-top:1px solid var(--border);max-height:120px;overflow:auto;font-size:11px}
+.node-actions{display:flex;gap:4px;flex-wrap:wrap;padding:4px 8px;background:var(--bg2);border-top:1px solid var(--border)}
+
+/* ---- Console ---- */
+.console-output{flex:1;overflow:auto;padding:4px 8px;font-size:12px}
+.console-line{padding:1px 0;border-bottom:1px solid #2a2a2a;white-space:pre-wrap;word-break:break-all}
+.console-input-wrap{display:flex;padding:4px 8px;background:var(--bg2);border-top:1px solid var(--border);gap:4px}
+.console-input-wrap textarea{flex:1;resize:none;min-height:28px;max-height:100px}
+.cl-input{color:var(--accent)}
+.cl-result{color:var(--green)}
+.cl-error{color:var(--red)}
+.cl-warn{color:var(--orange)}
+.cl-info{color:var(--fg)}
+.chips{display:flex;gap:4px;padding:4px 8px;flex-wrap:wrap;background:var(--bg2);border-top:1px solid var(--border)}
+.chip{padding:2px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:12px;font-size:10px;cursor:pointer;white-space:nowrap}
+.chip:hover{border-color:var(--accent)}
+
+/* ---- Logcat ---- */
+.log-V{color:#888}.log-D{color:var(--accent)}.log-I{color:var(--green)}.log-W{color:var(--orange)}.log-E{color:var(--red)}
+
+/* ---- App ---- */
+.app-section{margin:8px 0}
+.app-section h3{font-size:12px;color:var(--accent);margin-bottom:4px}
+.app-row{padding:2px 0;font-size:11px;word-break:break-all}
+.app-label{color:var(--fg2);display:inline-block;min-width:120px}
+pre.app-block{background:var(--bg3);padding:6px;border-radius:3px;overflow:auto;max-height:200px;font-size:11px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+
+<div class="tabs" id="tabs">
+  <div class="tab active" data-tab="elements">Elements</div>
+  <div class="tab" data-tab="console">Console</div>
+  <div class="tab" data-tab="logcat">Logcat</div>
+  <div class="tab" data-tab="app">App</div>
+  <div class="tab-spacer"></div>
+  <div class="tab-btn" id="btnCyclePos" title="Position">↕</div>
+  <div class="tab-btn" id="btnClose" title="Close">✕</div>
+</div>
+
+<!-- ============ ELEMENTS ============ -->
+<div class="panel active" id="p-elements">
+  <div class="toolbar">
+    <input type="search" id="elemSearch" placeholder="Search text / id / class…">
+    <button id="btnRefreshTree">↻</button>
+    <button id="btnPick">🎯</button>
+  </div>
+  <div class="scroll" id="elemTree"></div>
+  <div class="node-detail" id="nodeDetail">Select a node…</div>
+  <div class="node-actions" id="nodeActions">
+    <button onclick="doAction('click')">Click</button>
+    <button onclick="doAction('longClick')">Long</button>
+    <button onclick="doAction('focus')">Focus</button>
+    <button onclick="doAction('scrollUp')">Scroll↑</button>
+    <button onclick="doAction('scrollDown')">Scroll↓</button>
+    <button onclick="doSetText()">SetText</button>
+    <button onclick="doCopyJson()">JSON</button>
+    <button onclick="doSendToConsole()">→Console</button>
+  </div>
+</div>
+
+<!-- ============ CONSOLE ============ -->
+<div class="panel" id="p-console">
+  <div class="toolbar">
+    <span id="fridaStatus" style="color:var(--red)">● Disconnected</span>
+    <button id="btnFridaConnect" class="primary">Connect</button>
+    <button id="btnFridaDisconnect">Disconnect</button>
+  </div>
+  <div class="console-output" id="consoleOutput"></div>
+  <div class="chips" id="consoleChips">
+    <span class="chip" data-code="help()">help()</span>
+    <span class="chip" data-code="info()">info()</span>
+    <span class="chip" data-code="app()">app()</span>
+    <span class="chip" data-code="activity()">activity()</span>
+    <span class="chip" data-code="prefs()">prefs()</span>
+    <span class="chip" data-code="webDebug()">webDebug()</span>
+    <span class="chip" data-code="modules()">modules()</span>
+    <span class="chip" data-code="classes('Activity')">classes</span>
+    <span class="chip" data-code="unhookAll()">unhook</span>
+  </div>
+  <div class="console-input-wrap">
+    <span style="color:var(--accent);line-height:28px">❯</span>
+    <textarea id="consoleInput" rows="1" placeholder="JavaScript…"></textarea>
+    <button class="primary" id="btnEval">Run</button>
+  </div>
+</div>
+
+<!-- ============ LOGCAT ============ -->
+<div class="panel" id="p-logcat">
+  <div class="toolbar">
+    <button id="btnRefreshLog">↻</button>
+    <select id="logLevel" style="background:var(--bg3);color:var(--fg);border:1px solid var(--border);font-size:11px">
+      <option value="V">V+</option><option value="D" selected>D+</option><option value="I">I+</option><option value="W">W+</option><option value="E">E</option>
+    </select>
+    <input type="search" id="logSearch" placeholder="Filter…" style="max-width:150px">
+  </div>
+  <div class="scroll" id="logOutput" style="font-size:11px"></div>
+</div>
+
+<!-- ============ APP ============ -->
+<div class="panel" id="p-app">
+  <div class="toolbar">
+    <button id="btnRefreshApp">↻</button>
+    <button onclick="NativeBridge.fridaExecInConsole('webDebug()')">WebView Debug</button>
+    <button onclick="NativeBridge.fridaExecInConsole('prefs()')">SharedPrefs</button>
+  </div>
+  <div class="scroll" id="appContent"></div>
+</div>
+
+<script>
+/* ---- Tab switching ---- */
+const tabs=document.querySelectorAll('.tab[data-tab]');
+const panels=document.querySelectorAll('.panel');
+tabs.forEach(t=>t.addEventListener('click',()=>{
+  tabs.forEach(x=>x.classList.remove('active'));
+  panels.forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById('p-'+t.dataset.tab).classList.add('active');
+  if(t.dataset.tab==='elements')refreshTree();
+  if(t.dataset.tab==='logcat')refreshLogcat();
+  if(t.dataset.tab==='app')refreshApp();
+}));
+
+document.getElementById('btnCyclePos').addEventListener('click',()=>NativeBridge.cyclePos());
+document.getElementById('btnClose').addEventListener('click',()=>NativeBridge.closePanel());
+
+/* ============ ELEMENTS ============ */
+let treeData=null, selectedNode=null;
+
+function refreshTree(){
+  try{
+    treeData=JSON.parse(NativeBridge.getTree());
+    renderTree();
+  }catch(e){document.getElementById('elemTree').textContent='Error: '+e}
+}
+document.getElementById('btnRefreshTree').addEventListener('click',refreshTree);
+document.getElementById('btnPick').addEventListener('click',()=>NativeBridge.startPick());
+
+function renderTree(){
+  const container=document.getElementById('elemTree');
+  container.innerHTML='';
+  if(!treeData||!treeData.cls){container.textContent='No tree data';return}
+  container.appendChild(buildNodeEl(treeData));
+}
+
+function buildNodeEl(node){
+  const div=document.createElement('div');
+  div.className='tree-node';
+  const line=document.createElement('div');
+  line.className='tree-line';
+
+  const hasChildren=node.children&&node.children.length>0;
+  const toggle=document.createElement('span');
+  toggle.className='tree-toggle';
+  toggle.textContent=hasChildren?'▸':' ';
+  line.appendChild(toggle);
+
+  const cls=(node.cls||'').split('.').pop();
+  let html='<span class="tree-tag">&lt;'+esc(cls)+'</span>';
+  if(node.id){
+    const short=node.id.replace(/^[^:]*:id\//,'');
+    html+=' <span class="tree-attr">id="'+esc(short)+'"</span>';
+  }
+  if(node.text)html+=' <span class="tree-text">text="'+esc(trunc(node.text,40))+'"</span>';
+  if(node.desc)html+=' <span class="tree-attr">desc="'+esc(trunc(node.desc,30))+'"</span>';
+  html+='<span class="tree-tag">&gt;</span>';
+
+  // flags
+  const f=node.flags||0;
+  let badges='';
+  if(f&1)badges+='<span class="badge badge-green">click</span>';
+  if(f&2)badges+='<span class="badge badge-green">scroll</span>';
+  if(f&4)badges+='<span class="badge badge-orange">edit</span>';
+  if(f&64)badges+='<span class="badge badge-red">disabled</span>';
+  if(f&128)badges+='<span class="badge badge-red">invisible</span>';
+  html+=badges;
+
+  const content=document.createElement('span');
+  content.innerHTML=html;
+  line.appendChild(content);
+  div.appendChild(line);
+
+  line.addEventListener('click',(e)=>{
+    e.stopPropagation();
+    selectNode(node,line);
+  });
+
+  const childContainer=document.createElement('div');
+  childContainer.style.display='none';
+  if(hasChildren){
+    for(const c of node.children)childContainer.appendChild(buildNodeEl(c));
+    toggle.addEventListener('click',(e)=>{
+      e.stopPropagation();
+      const open=childContainer.style.display!=='none';
+      childContainer.style.display=open?'none':'block';
+      toggle.textContent=open?'▸':'▾';
+    });
+  }
+  div.appendChild(childContainer);
+  return div;
+}
+
+function selectNode(node,lineEl){
+  document.querySelectorAll('.tree-line.selected').forEach(x=>x.classList.remove('selected'));
+  if(lineEl)lineEl.classList.add('selected');
+  selectedNode=node;
+  // Show detail
+  const d=document.getElementById('nodeDetail');
+  const f=node.flags||0;
+  let flagStr=[];
+  if(f&1)flagStr.push('clickable');if(f&2)flagStr.push('scrollable');if(f&4)flagStr.push('editable');
+  if(f&8)flagStr.push('checked');if(f&16)flagStr.push('focused');if(f&32)flagStr.push('password');
+  if(f&64)flagStr.push('disabled');if(f&128)flagStr.push('invisible');if(f&256)flagStr.push('longClickable');
+  if(f&512)flagStr.push('focusable');
+  d.innerHTML=`<b>${esc(node.cls)}</b><br>
+id: ${esc(node.id)}<br>
+text: ${esc(node.text)} | desc: ${esc(node.desc)} | hint: ${esc(node.hint||'')}<br>
+stateDesc: ${esc(node.stateDesc||'')}<br>
+bounds: ${node.bounds}<br>
+flags: ${flagStr.join(', ')}`;
+
+  // Highlight on screen
+  NativeBridge.highlightNode(node.boundsL,node.boundsT,node.boundsR,node.boundsB,
+    (node.cls||'').split('.').pop());
+}
+
+// Search
+document.getElementById('elemSearch').addEventListener('input',(e)=>{
+  const q=e.target.value.toLowerCase();
+  document.querySelectorAll('.tree-line').forEach(el=>{
+    const show=!q||el.textContent.toLowerCase().includes(q);
+    el.style.background=(!q)?'':(show?'#3a3a1a':'');
+  });
+});
+
+// Actions
+function doAction(action){
+  if(!selectedNode)return;
+  NativeBridge.performAction(selectedNode.bounds,action,'');
+}
+function doSetText(){
+  if(!selectedNode)return;
+  // Create inline input
+  const d=document.getElementById('nodeDetail');
+  const inp=document.createElement('input');inp.type='text';inp.placeholder='Enter text…';
+  inp.style.marginTop='4px';
+  inp.addEventListener('keydown',(e)=>{
+    if(e.key==='Enter'){
+      NativeBridge.performAction(selectedNode.bounds,'setText',inp.value);
+      inp.remove();
+    }
+  });
+  d.appendChild(inp);inp.focus();
+}
+function doCopyJson(){
+  if(!selectedNode)return;
+  const json=JSON.stringify(selectedNode,null,2);
+  // Copy to clipboard via textarea trick
+  const ta=document.createElement('textarea');ta.value=json;document.body.appendChild(ta);
+  ta.select();document.execCommand('copy');ta.remove();
+}
+function doSendToConsole(){
+  if(!selectedNode||!selectedNode.id)return;
+  const short=selectedNode.id.replace(/^[^:]*:id\//,'');
+  NativeBridge.fridaExecInConsole('var $0 = view("'+selectedNode.id+'")');
+}
+
+// Pick result callback
+window._onPickResult=function(node){
+  treeData=treeData; // keep tree
+  selectNode(node,null);
+};
+
+// Initial load
+setTimeout(refreshTree,300);
+
+/* ============ CONSOLE ============ */
+const consoleOut=document.getElementById('consoleOutput');
+const consoleIn=document.getElementById('consoleInput');
+let consoleHistory=[],historyIdx=-1;
+
+document.getElementById('btnFridaConnect').addEventListener('click',()=>{
+  appendConsole('Connecting…','cl-info');
+  NativeBridge.fridaConnect();
+});
+document.getElementById('btnFridaDisconnect').addEventListener('click',()=>{
+  NativeBridge.fridaDisconnect();
+  document.getElementById('fridaStatus').innerHTML='<span style="color:var(--red)">● Disconnected</span>';
+});
+document.getElementById('btnEval').addEventListener('click',evalConsole);
+
+consoleIn.addEventListener('keydown',(e)=>{
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();evalConsole();}
+  if(e.key==='ArrowUp'&&consoleHistory.length){
+    historyIdx=Math.min(historyIdx+1,consoleHistory.length-1);
+    consoleIn.value=consoleHistory[historyIdx];
+  }
+  if(e.key==='ArrowDown'){
+    historyIdx=Math.max(historyIdx-1,-1);
+    consoleIn.value=historyIdx>=0?consoleHistory[historyIdx]:'';
+  }
+});
+
+function evalConsole(){
+  const code=consoleIn.value.trim();
+  if(!code)return;
+  consoleHistory.unshift(code);historyIdx=-1;
+  appendConsole('❯ '+code,'cl-input');
+  consoleIn.value='';
+  NativeBridge.fridaEval(code);
+}
+
+function appendConsole(text,cls){
+  const div=document.createElement('div');
+  div.className='console-line '+(cls||'');
+  div.textContent=text;
+  consoleOut.appendChild(div);
+  consoleOut.scrollTop=consoleOut.scrollHeight;
+}
+
+// Chips
+document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{
+  consoleIn.value=c.dataset.code;
+  evalConsole();
+}));
+
+// Called from Kotlin
+window._onFridaMessage=function(jsonStr){
+  try{
+    const msg=JSON.parse(jsonStr);
+    if(msg.type==='ready'){
+      document.getElementById('fridaStatus').innerHTML='<span style="color:var(--green)">● Connected</span>';
+      appendConsole('Frida attached (PID '+msg.pid+')','cl-info');
+    }else if(msg.type==='res'){
+      appendConsole(msg.value||'undefined','cl-result');
+    }else if(msg.type==='log'){
+      const cls=msg.level==='error'?'cl-error':msg.level==='warn'?'cl-warn':'cl-info';
+      appendConsole(msg.payload||'',cls);
+    }else if(msg.type==='exit'){
+      document.getElementById('fridaStatus').innerHTML='<span style="color:var(--red)">● Disconnected</span>';
+      appendConsole('Frida session ended','cl-warn');
+    }
+  }catch(e){appendConsole(jsonStr,'cl-info')}
+};
+
+window._insertConsoleInput=function(code){
+  // Switch to console tab
+  tabs.forEach(x=>x.classList.remove('active'));
+  panels.forEach(x=>x.classList.remove('active'));
+  document.querySelector('[data-tab="console"]').classList.add('active');
+  document.getElementById('p-console').classList.add('active');
+  consoleIn.value=code;
+  consoleIn.focus();
+};
+
+/* ============ LOGCAT ============ */
+const logLevels={'V':0,'D':1,'I':2,'W':3,'E':4};
+
+function refreshLogcat(){
+  try{
+    const lines=JSON.parse(NativeBridge.getLogcat());
+    renderLogcat(lines);
+  }catch(e){document.getElementById('logOutput').textContent='Error: '+e}
+}
+document.getElementById('btnRefreshLog').addEventListener('click',refreshLogcat);
+document.getElementById('logLevel').addEventListener('change',()=>filterLogcat());
+document.getElementById('logSearch').addEventListener('input',()=>filterLogcat());
+
+let allLogLines=[];
+function renderLogcat(lines){
+  allLogLines=lines;
+  filterLogcat();
+}
+function filterLogcat(){
+  const minLvl=logLevels[document.getElementById('logLevel').value]||0;
+  const search=document.getElementById('logSearch').value.toLowerCase();
+  const container=document.getElementById('logOutput');
+  container.innerHTML='';
+  const frag=document.createDocumentFragment();
+  for(const line of allLogLines){
+    const lvl=detectLevel(line);
+    if(logLevels[lvl]<minLvl)continue;
+    if(search&&!line.toLowerCase().includes(search))continue;
+    const div=document.createElement('div');
+    div.className='log-'+lvl;
+    div.textContent=line;
+    div.style.padding='1px 0';
+    div.style.borderBottom='1px solid #2a2a2a';
+    frag.appendChild(div);
+  }
+  container.appendChild(frag);
+  container.scrollTop=container.scrollHeight;
+}
+function detectLevel(line){
+  if(/ E[\/ ]/.test(line)||/ E:/.test(line))return 'E';
+  if(/ W[\/ ]/.test(line)||/ W:/.test(line))return 'W';
+  if(/ I[\/ ]/.test(line)||/ I:/.test(line))return 'I';
+  if(/ D[\/ ]/.test(line)||/ D:/.test(line))return 'D';
+  return 'V';
+}
+
+/* ============ APP ============ */
+function refreshApp(){
+  try{
+    const info=JSON.parse(NativeBridge.getAppInfo());
+    renderApp(info);
+  }catch(e){document.getElementById('appContent').textContent='Error: '+e}
+}
+document.getElementById('btnRefreshApp').addEventListener('click',refreshApp);
+
+function renderApp(info){
+  const c=document.getElementById('appContent');
+  let h='';
+  h+=appSection('Package',`
+    ${appRow('Package',info.pkg)}
+    ${appRow('Version',info.versionName+' ('+info.versionCode+')')}
+    ${appRow('Code Path',info.codePath)}
+    ${appRow('Data Dir',info.dataDir)}
+    ${appRow('Flags',info.flags)}
+    ${appRow('Installed',info.firstInstallTime)}
+    ${appRow('Updated',info.lastUpdateTime)}
+    ${appRow('Installer',info.installerPackageName)}
+  `);
+  h+=appSection('Activity',`<pre class="app-block">${esc(info.currentActivity||'')}</pre>`);
+  h+=appSection('Process (PID '+info.pid+')',`<pre class="app-block">${esc(info.processes||'')}</pre>`);
+  h+=appSection('Memory',`<pre class="app-block">${esc(info.meminfo||'')}</pre>`);
+  h+=appSection('Native Libs',`<pre class="app-block">${esc(info.nativeLibs||'')}</pre>`);
+
+  const perms=info.permissions||[];
+  let permHtml='';
+  for(const p of perms)permHtml+=`<div class="app-row">${esc(p)}</div>`;
+  h+=appSection('Permissions ('+perms.length+')',permHtml||'<div class="app-row">None</div>');
+
+  c.innerHTML=h;
+}
+function appSection(title,content){return `<div class="app-section"><h3>${title}</h3>${content}</div>`}
+function appRow(label,val){return `<div class="app-row"><span class="app-label">${label}</span>${esc(val||'')}</div>`}
+
+/* ---- Utils ---- */
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function trunc(s,n){return s&&s.length>n?s.substring(0,n)+'…':s}
+</script>
+</body>
+</html>
