@@ -1,0 +1,12 @@
+BionicRunner-1.68.0.apk は 112MB あり、GitHub の 1 ファイルの上限 (100MiB) を超えるので 2 つに分けてあります。
+順番どおりにつなげると元の APK になります (中身をそのまま後ろにつなげるだけ)。
+
+  BionicRunner-1.68.0.apk.part0  (先頭)
+  BionicRunner-1.68.0.apk.part1  (続き)
+
+つなげ方:
+  Linux / Mac / Termux:  cat BionicRunner-1.68.0.apk.part0 BionicRunner-1.68.0.apk.part1 > BionicRunner-1.68.0.apk
+  Windows (cmd):         copy /b BionicRunner-1.68.0.apk.part0+BionicRunner-1.68.0.apk.part1 BionicRunner-1.68.0.apk
+
+つなげた APK の SHA-256:
+  0469b6667a0d5a7fe30c58ff68088e5fe75f25b863075893f3d8ff76014c05fc
