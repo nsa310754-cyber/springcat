@@ -414,6 +414,8 @@ public class RealtimeService extends Service {
             if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
                     || Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
                 sync(c);
+                // 通信量の制限: 起動しなおすとファイアウォールの決まりが消えるので、すぐ確かめ直す
+                DataLimit.schedule(c, 30 * 1000L);
             }
         }
     }

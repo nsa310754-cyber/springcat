@@ -26,6 +26,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- リアルタイム保護を、端末の起動時に自動で始めるため (オンにしているときだけ) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 通信量の制限: 使った通信量を Android の記録から読むため (利用者が「使用状況へのアクセス」で許可したときだけ) -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
     <!-- Wi-Fi の接続速度を返すため (br net) -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- root が無いときのアプリの終了 (裏で動いている分だけ) -->
@@ -223,6 +227,16 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- 通信量の制限 (設定 → 通信量) と、その定期の確認 -->
+        <activity
+            android:name=".DataLimitActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:label="通信量の設定" />
+        <receiver
+            android:name=".DataLimit$Alarm"
+            android:exported="false" />
 
         <!-- セキュリティ (保護の状態・スキャン・定義の更新・隔離) -->
         <activity

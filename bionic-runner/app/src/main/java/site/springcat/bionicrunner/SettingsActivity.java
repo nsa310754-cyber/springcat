@@ -153,6 +153,7 @@ public class SettingsActivity extends Activity {
         refreshYara();
         refreshControlStatus();
         showPower();
+        showData();
         tick.run();
     }
 
@@ -268,6 +269,24 @@ public class SettingsActivity extends Activity {
 
     private Button powerButton;
     private TextView powerText;
+    private TextView dataText;
+
+    /** 通信量の制限の短い説明 */
+    private void showData() {
+        if (dataText == null) return;
+        if (!DataLimit.enabled(this)) {
+            dataText.setText("制限は切っています。SIM のデータ通信・Wi-Fi に、1 か月・1 日の上限を決められます");
+            return;
+        }
+        StringBuilder sb = new StringBuilder("制限: 入");
+        for (DataLimit.Net n : DataLimit.Net.values()) {
+            long m = DataLimit.monthLimit(this, n), d = DataLimit.dayLimit(this, n);
+            sb.append("\n").append(n.label).append(": 1 か月 ").append(m > 0 ? DataLimit.gb(m) : "なし")
+                    .append("・1 日 ").append(d > 0 ? DataLimit.gb(d) : "なし");
+            if (!DataLimit.prefs(this).getString(n.key + ".stoppedBy", "").isEmpty()) sb.append(" (⛔ 止めています)");
+        }
+        dataText.setText(sb.toString());
+    }
 
     private View buildSystemPage() {
         LinearLayout col = column();
@@ -298,6 +317,11 @@ public class SettingsActivity extends Activity {
         col.addView(powerButton);
         col.addView(boxButton("Android の電池の設定を開く", v -> PowerSave.openSystemSettings(this)));
         showPower();
+
+        col.addView(heading("通信量"));
+        dataText = body("");
+        col.addView(dataText);
+        col.addView(boxButton("通信量の設定を開く", v -> startActivity(new Intent(this, DataLimitActivity.class))));
 
         col.addView(heading("この端末"));
         infoText = body("");
