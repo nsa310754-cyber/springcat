@@ -111,6 +111,7 @@ namespace BionicRunnerPC
             AddButton("Termux 端末", true, (s, e) => OpenTerminal(true));
             AddButton("ファイル", true, (s, e) => OpenExplorer());
             AddButton("Android", false, (s, e) => OpenAndroid(null));
+            AddButton("他の CPU", true, (s, e) => new CpuForm().Show(this));
             var more = AddButton("セットアップ ▾", false, null);
             var menu = new ContextMenuStrip();
             if (!Wsl.IsAdmin)
@@ -319,6 +320,7 @@ namespace BionicRunnerPC
                                 + "・ゲームなど画面のあるアプリを開けるようにします\n"
                                 + "・スマホ (ARM64) 用のゲーム・アプリも画面・音を使えるようにします\n"
                                 + "・エクスプローラーから Linux の実行ファイルを直接実行できるようにします\n"
+                                + "・「他の CPU」で ARM32 / RISC-V / PowerPC / IBM Z なども入れられるようにします\n"
                                 + "(最大で約 200 MB をダウンロードします)\n\n"
                                 + "今すぐ更新しますか?"))
                             RunSetup(false);
@@ -467,7 +469,7 @@ namespace BionicRunnerPC
                     if (gen != shellGeneration) return;
                     SetReady(true);
                     SetStatus("準備完了  ·  " + (Wsl.IsAdmin ? "管理者 → root (#)" : "一般ユーザー user ($)")
-                              + "  ·  CPU " + hostArch + "  ·  他の CPU (" + Foreign + ") は qemu で実行", Green);
+                              + "  ·  CPU " + hostArch + "  ·  他の CPU は「他の CPU」ボタンで追加", Green);
                     if (Wsl.IsAdmin)
                         Note("管理者として起動したので root (#) で動いています。Linux 端末・Termux 端末も root で開きます。");
                     else

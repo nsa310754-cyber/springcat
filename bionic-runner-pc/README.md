@@ -4,7 +4,7 @@ Windows の PC で **Linux (glibc)** と **Android (bionic)** の実行ファイ
 Android 版 [Bionic Runner](https://github.com/nsa310754-cyber/springcat/tree/6189b5ca92325ec797d0d8cc05693b6b38211cf5/bionic-runner)
 と同じ作り (状態表示・ボタン列・出力・入力欄、ELF の判定、登録してコマンド名で実行) の PC 版です。
 
-ビルド済み exe: [`dist/BionicRunnerPC-1.5.1.exe`](dist/BionicRunnerPC-1.3.0.exe)
+ビルド済み exe: [`dist/BionicRunnerPC-1.6.0.exe`](dist/BionicRunnerPC-1.6.0.exe)
 (約 240 KB・インストール不要。Windows 10 / 11 に最初から入っている .NET Framework 4.x で動きます)
 
 ## 使い方
@@ -114,6 +114,26 @@ apt-aarch64 install libsdl2-2.0-0  # ARM64 側に入れる (PC 側の Linux に�
 画面を出すには **WSLg** (Windows 11、または Windows 10 で Microsoft Store 版の WSL) が必要です。
 無い場合は「画面 (WSLg) が使えません」と表示されます (`wsl --update` で入ります)。
 
+## 他の CPU を入れる (ARM32・RISC-V・PowerPC・IBM Z など)
+
+ツールバーの **「他の CPU」** ボタンで、この PC とは違う CPU 用の Linux を入れておけます。
+入れておくと、その CPU 用の実行ファイル (ELF) をダブルクリック・ドラッグ・コマンド入力したとき、
+自動的に対応する qemu でそのまま動きます。
+
+| CPU | 内容 |
+| --- | --- |
+| `aarch64` | ARM64 (スマホ・ラズベリーパイ・Apple Silicon 等)。セットアップ時に既定で入る |
+| `arm` | ARM32 (古いスマホ・ラズベリーパイ 等) |
+| `riscv64` | RISC-V 64bit |
+| `ppc64le` | PowerPC 64bit (リトルエンディアン) |
+| `s390x` | IBM Z メインフレーム |
+| `x86_64` | 普通の PC の CPU (x86 の PC では「本体」=何もしなくても動く) |
+
+- どれも Ubuntu 24.04 の公式 rootfs (glibc) を SHA256 を確かめてから入れます (ISO は使いません)。1 つ約 30 MB。
+- 「入れる + 画面・音のライブラリ」を選ぶと、その CPU 用に SDL2・OpenGL・音・日本語フォントも入れます (ゲーム用、数分)。
+- 足りないライブラリは `apt-<CPU> install …` で後から足せます (例 `apt-s390x install libpng16-16t64`)。
+- 静的リンクの実行ファイルなら、その CPU を入れていなくても qemu があれば動きます。
+
 ## 管理者で実行すると root (`#`)
 
 Windows の権限と Linux のユーザーを対応させています。
@@ -140,7 +160,7 @@ Windows の権限と Linux のユーザーを対応させています。
 | **glibc** | 土台は Ubuntu 24.04 (glibc 2.39)。普通の Linux 用プログラムがそのまま動き、`apt install` でソフトを足せる。musl 用 (Alpine など) も動く |
 | **bionic** | `/system` に Android 9 の bionic (`linker64` / `libc.so` など) を置いてあるので、**Android 用にビルドされた ELF がそのまま起動する** |
 | **Termux** | Termux の環境一式 (bionic で動く bash・apt・pkg)。`termux` コマンドか「Termux 端末」で入る。`termux pkg install python` のように使える |
-| **他の CPU** | x86_64 の PC でも **ARM64 / ARM の Android・Linux 用 ELF** を qemu で動かす (ARM 版 Windows では逆に x86_64 を動かす) |
+| **他の CPU** | ツールバーの「他の CPU」で、**ARM32 / ARM64 / RISC-V / PowerPC / IBM Z** などの Linux を入れておける。その CPU 用の ELF はダブルクリックすれば自動で qemu で動く (ARM 版 Windows では x86_64 も) |
 | **実行ファイル** | 「実行ファイル」で選ぶかウィンドウ/アイコンにドラッグすると、ヘッダを読んで bionic / glibc / musl / 静的 / スクリプト / Windows 用 / CPU を判定して表示。登録すると以後はコマンド名だけで呼び出せる (CPU が違うものは自動で qemu 経由) |
 | **ゲーム・アプリ** | ELF のゲームや画面のあるアプリを Windows のウィンドウで開く (WSLg)。エクスプローラーのダブルクリックでも開ける |
 | **APK** | APK の `lib/<ABI>/` にあるネイティブの実行ファイルを取り出して登録できる (APK 自体は Android 端末用なのでそのままは動かない) |
@@ -153,7 +173,8 @@ Linux 側で使えるコマンド:
 - `termux [--root] [コマンド…]` — Termux (bionic) の環境に入る / その中でコマンドを実行する (`--root` は root のまま・`pkg` 不可)
 - `brun ファイル [引数…]` — CPU を見て、違えば qemu で実行する
 - `bropen [--pause] [--gui] ファイル [引数…]` — ファイルの場所に移って実行する (エクスプローラーから使う)
-- `apt-aarch64 install パッケージ…` — 他の CPU (ARM64) 用の Linux にライブラリを入れる (root で)
+- `br-cpu list` / `br-cpu add <CPU>` / `br-cpu remove <CPU>` — 他の CPU 用の Linux を入れる・消す (root で。画面の「他の CPU」ボタンと同じ)
+- `apt-<CPU> install パッケージ…` — その CPU 用の Linux にライブラリを入れる (例 `apt-riscv64 install libsdl2-2.0-0`。root で)
 
 ## ISO イメージは使いません
 
@@ -177,7 +198,7 @@ Bionic Runner PC (Windows / .NET Framework 4.x の WinForms)
         ├─ Ubuntu 24.04 (glibc)                        /bin, /usr …
         ├─ Android 9 bionic                            /system → /data/data/com.termux/files/usr/opt/aosp
         ├─ Termux                                      /data/data/com.termux/files/usr  (termux コマンド)
-        ├─ qemu-user-static + 他の CPU の sysroot     /opt/bionic-runner/sysroot/<cpu>  (brun コマンド)
+        ├─ qemu-user-static + 他の CPU の sysroot     /opt/bionic-runner/sysroot/<cpu>  (brun / br-cpu)
         └─ 登録した実行ファイル                        /opt/bionic-runner/bin  (PATH に入っている)
 ```
 
@@ -239,6 +260,8 @@ sudo apt install mono-devel binutils-mingw-w64-x86-64 cpp
 - APK の読み取り (このリポジトリの APK Builder / Block Destroy / OshiLog、難読化された release 版を含む) が
   公式の aapt2 と一致すること、アイコンの取り出し、Google の配布元の一覧から Windows 用の安定版を選ぶこと、
   配布 zip のフォルダー構成、端末の設定ファイル、adb の代役を使ったインストール → 起動 → アイコン作成の流れ (.xapk と OBB を含む)
+- 「他の CPU」で ARM32 (armhf) / RISC-V / PowerPC (ppc64le) / IBM Z (s390x) の Linux を入れ、
+  それぞれの CPU の実行ファイルが brun 経由で正しい qemu に振り分けられて動くこと、ライブラリを apt-<CPU> で足せること
 - 管理者モード (root・`#`) と一般モード (`user`・`$`) の切り替え、Linux / Termux の端末のプロンプト、
   セットアップ v1 → v2 の更新 (ユーザー名の移行と Termux のファイルの持ち主の修復)
 

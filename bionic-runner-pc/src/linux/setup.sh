@@ -17,7 +17,7 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
 
-SETUP_VERSION=4
+SETUP_VERSION=5
 BR=/opt/bionic-runner
 TERMUX_APP=/data/data/com.termux
 ROOTFS=$TERMUX_APP/files
@@ -209,19 +209,135 @@ find -L /system -type f -perm /111 -exec chmod 755 {} + 2>/dev/null || true
 
 # ------------------------------------------- 5. 他の CPU 用 (qemu-user + sysroot)
 step "6/8 他の CPU ($FOREIGN) 用の環境を入れています"
+# どの CPU でも入れられる共通処理を書き出して読み込む (ARM32/RISC-V/PowerPC/IBM Z など)
+mkdir -p "$BR/lib"
+cat > "$BR/lib/cpu-lib.sh" <<'CPULIB'
+# Bionic Runner PC — 他の CPU (qemu-user) の共通処理。setup.sh と br-cpu が読み込む。
+: "${BR:=/opt/bionic-runner}"
+: "${CPU_UBUNTU_BASE:=https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release}"
+CPU_WORK="$BR/work"
+mkdir -p "$CPU_WORK" "$BR/sysroot" "$BR/lib" 2>/dev/null || true
+
+# 画面・音のライブラリ (ゲーム・アプリ用)。setup.sh の GUI_LIBS と同じ
+CPU_GUI_LIBS="libgl1 libegl1 libgles2 libglx-mesa0 libgl1-mesa-dri libglu1-mesa mesa-vulkan-drivers
+  libvulkan1 libgbm1 libx11-6 libx11-xcb1 libxext6 libxrandr2 libxcursor1 libxi6 libxinerama1
+  libxxf86vm1 libxss1 libxkbcommon0 libxkbcommon-x11-0 libxcomposite1 libxdamage1 libxfixes3
+  libxshmfence1 libwayland-client0 libwayland-cursor0 libwayland-egl1 libdecor-0-0
+  libsdl2-2.0-0 libopenal1 libasound2t64 libpulse0 libfreetype6 fontconfig fonts-dejavu-core
+  fonts-ipafont-gothic libgtk-3-0t64 libnss3 libatk-bridge2.0-0t64 libcups2t64 libgomp1"
+
+# 対応する CPU の表: 名前  e_machine  ビット  エンディアン  qemu名  Ubuntu名  説明
+cpu_table() {
+  cat <<'TSV'
+aarch64 183 64 le aarch64 arm64   ARM64 (スマホ・ラズベリーパイ・Apple Silicon 等)
+arm     40  32 le arm     armhf   ARM32 (古いスマホ・ラズベリーパイ 等)
+x86_64  62  64 le x86_64  amd64   x86-64 / AMD64 (普通の PC)
+riscv64 243 64 le riscv64 riscv64 RISC-V 64bit
+ppc64le 21  64 le ppc64le ppc64el PowerPC 64bit (リトルエンディアン)
+s390x   22  64 be s390x   s390x   IBM Z メインフレーム (s390x)
+TSV
+}
+cpu_names()   { cpu_table | awk 'NF{print $1}'; }
+cpu_field()   { cpu_table | awk -v n="$1" -v c="$2" '$1==n{print $c}'; }  # c は 2..6
+cpu_display() { cpu_table | awk -v n="$1" '$1==n{for(i=7;i<=NF;i++)printf "%s%s",$i,(i<NF?" ":"\n")}'; }
+cpu_known()   { cpu_table | awk -v n="$1" '$1==n{found=1} END{exit found?0:1}'; }
+
+cpu_fetch() { # url dest
+  curl -fL --retry 3 --retry-delay 3 --connect-timeout 30 -sS -o "$2.part" "$1" && mv "$2.part" "$2"
+}
+
+# Ubuntu の /lib /bin /sbin は usr/ へのリンク。普通のフォルダーになっていたら中身を usr/ へ移して戻す
+cpu_fix_links() {
+  sr=$1
+  for d in bin sbin lib; do
+    if [ -d "$sr/$d" ] && [ ! -L "$sr/$d" ] && [ -d "$sr/usr/$d" ]; then
+      cp -a "$sr/$d/." "$sr/usr/$d/" && rm -rf "$sr/$d" && ln -s "usr/$d" "$sr/$d"
+    fi
+  done
+}
+
+# apt-<名前> コマンドを書く: その CPU 用の sysroot に .deb のライブラリを入れる
+cpu_write_apt() { # name
+  name=$1; ub=$(cpu_field "$name" 6); sr="$BR/sysroot/$name"
+  cat > "/usr/local/bin/apt-$name" <<APTEOF
+#!/bin/sh
+# apt-$name — $name 用の Linux (sysroot) にライブラリを入れる (PC の apt で .deb を取り、sysroot に展開)
+#   apt-$name install パッケージ…   /   search 言葉   /   show パッケージ   /   update
+set -e
+SR="$sr"; ARCH="$ub"
+[ "\$(id -u)" = 0 ] || { echo "apt-$name: root で実行してください (Bionic Runner PC を管理者として実行)" >&2; exit 1; }
+mkdir -p "\$SR/var/lib/apt/lists/partial" "\$SR/var/cache/apt/archives/partial"
+apt_sr() {
+  "\$@" -o Dir="\$SR/" -o Dir::State::status="\$SR/var/lib/dpkg/status" \\
+    -o Dir::Bin::Methods=/usr/lib/apt/methods -o Dir::Bin::dpkg=/usr/bin/dpkg \\
+    -o APT::Architecture="\$ARCH" -o APT::Architectures::="\$ARCH" \\
+    -o Debug::NoLocking=1 -o APT::Sandbox::User=root -o Dir::Log=/tmp
+}
+update() { apt_sr apt-get -qq update; }
+fix_links() {
+  for d in bin sbin lib; do
+    if [ -d "\$SR/\$d" ] && [ ! -L "\$SR/\$d" ] && [ -d "\$SR/usr/\$d" ]; then
+      cp -a "\$SR/\$d/." "\$SR/usr/\$d/" && rm -rf "\$SR/\$d" && ln -s "usr/\$d" "\$SR/\$d"
+    fi
+  done
+}
+lists_old() { [ -z "\$(find "\$SR/var/lib/apt/lists" -name '*Packages*' -mmin -1440 2>/dev/null | head -n1)" ]; }
+cmd=\${1-}; [ \$# -gt 0 ] && shift
+case "\$cmd" in
+  update) update ;;
+  search|show|policy) lists_old && update; apt_sr apt-cache "\$cmd" "\$@" ;;
+  install)
+    lists_old && update
+    fix_links
+    rm -f "\$SR"/var/cache/apt/archives/*.deb
+    apt_sr apt-get install -y -qq -d --no-install-recommends "\$@"
+    for deb in "\$SR"/var/cache/apt/archives/*.deb; do
+      [ -e "\$deb" ] || continue
+      name=\$(dpkg-deb -f "\$deb" Package)
+      dpkg-deb --fsys-tarfile "\$deb" | tar -x --keep-directory-symlink -C "\$SR"
+      awk -v p="\$name" 'BEGIN{RS="";ORS="\\n\\n"} \$0 !~ ("(^|\\n)Package: " p "(\\n|\$)")' \\
+        "\$SR/var/lib/dpkg/status" > "\$SR/var/lib/dpkg/status.new"
+      { dpkg-deb -f "\$deb"; echo "Status: install ok installed"; echo; } >> "\$SR/var/lib/dpkg/status.new"
+      mv "\$SR/var/lib/dpkg/status.new" "\$SR/var/lib/dpkg/status"
+      echo "  $name: \$name"
+      rm -f "\$deb"
+    done
+    fix_links ;;
+  *) echo "使い方: apt-$name install パッケージ… | search 言葉 | show パッケージ | update" >&2; exit 2 ;;
+esac
+APTEOF
+  chmod 755 "/usr/local/bin/apt-$name"
+}
+
+# その CPU の Ubuntu rootfs (glibc) を sysroot に展開する。済んでいれば何もしない
+cpu_build_sysroot() { # name
+  name=$1; ub=$(cpu_field "$name" 6)
+  [ -n "$ub" ] || { echo "不明な CPU: $name" >&2; return 2; }
+  sr="$BR/sysroot/$name"
+  [ -e "$sr/.ready" ] && { cpu_write_apt "$name"; return 0; }
+  rm -rf "$sr"; mkdir -p "$sr"
+  tgz=$(curl -fsSL "$CPU_UBUNTU_BASE/" | grep -oE "ubuntu-base-24\.04(\.[0-9]+)?-base-$ub\.tar\.gz" | sort -uV | tail -n1)
+  [ -n "$tgz" ] || { echo "Ubuntu base ($ub) が見つかりません" >&2; return 1; }
+  cpu_fetch "$CPU_UBUNTU_BASE/$tgz" "$CPU_WORK/$tgz" || { echo "ダウンロードに失敗しました" >&2; return 1; }
+  want=$(curl -fsSL "$CPU_UBUNTU_BASE/SHA256SUMS" | awk -v f="$tgz" '{g=$2;sub(/^\*/,"",g)} g==f{print $1}')
+  got=$(sha256sum "$CPU_WORK/$tgz" | awk '{print $1}')
+  [ -n "$want" ] && [ "$want" = "$got" ] || { echo "$tgz のチェックサムが一致しません" >&2; rm -f "$CPU_WORK/$tgz"; return 1; }
+  tar -xzf "$CPU_WORK/$tgz" -C "$sr" --exclude='./dev/*'
+  rm -f "$CPU_WORK/$tgz"
+  cpu_fix_links "$sr"
+  cpu_write_apt "$name"
+  touch "$sr/.ready"
+}
+CPULIB
+CPU_UBUNTU_BASE="$UBUNTU_BASE"
+. "$BR/lib/cpu-lib.sh"
+
+# 既定の他の CPU ($FOREIGN) の Linux (glibc) を入れる (apt-$FOREIGN もここで作られる)
+cpu_build_sysroot "$FOREIGN" || die "他の CPU ($FOREIGN) の準備に失敗しました"
 SR="$BR/sysroot/$FOREIGN"
-if [ ! -e "$SR/.ready" ]; then
-	rm -rf "$SR"; mkdir -p "$SR"
-	# glibc: 同じ Ubuntu の rootfs (tar.gz) を、その CPU 用にもう 1 つ置くだけ
-	tgz=$(curl -fsSL "$UBUNTU_BASE/" | grep -oE "ubuntu-base-24\.04(\.[0-9]+)?-base-$UB_FOREIGN\.tar\.gz" | sort -uV | tail -n1)
-	[ -n "$tgz" ] || die "Ubuntu base ($UB_FOREIGN) が見つかりません"
-	fetch "$UBUNTU_BASE/$tgz" "$WORK/$tgz"
-	want=$(curl -fsSL "$UBUNTU_BASE/SHA256SUMS" | awk -v f="$tgz" '{ g=$2; sub(/^\*/, "", g) } g == f { print $1 }')
-	got=$(sha256sum "$WORK/$tgz" | awk '{print $1}')
-	[ -n "$want" ] && [ "$want" = "$got" ] || die "$tgz のチェックサムが一致しません"
-	tar -xzf "$WORK/$tgz" -C "$SR" --exclude='./dev/*'
-	rm -f "$WORK/$tgz"
-	# bionic: Termux の aosp-libs / aosp-utils (その CPU 用) を sysroot の /system に置く
+
+# bionic: Termux の aosp-libs / aosp-utils (その CPU 用) を sysroot の /system に置く (Android 用 ELF のため)
+if [ ! -e "$SR/.bionic" ]; then
 	read_index "$FOREIGN"
 	for p in aosp-libs aosp-utils; do
 		x=$(mktemp -d)
@@ -230,68 +346,10 @@ if [ ! -e "$SR/.ready" ]; then
 		cp -a "$x$PREFIX/opt/aosp/." "$SR/system/"
 		rm -rf "$x"
 	done
-	touch "$SR/.ready"
 	read_index "$HOST"
+	touch "$SR/.bionic"
 fi
 rm -f "$WORK"/*.deb
-
-# apt-<CPU> コマンド: 他の CPU 用の sysroot に、その CPU 用のライブラリ (.deb) を入れる。
-# スマホ (ARM64) の Linux で動くプログラムが PC で「lib…so が無い」と止まるのは、
-# PC の ARM64 用 sysroot にそのライブラリが無いため。apt-aarch64 install … で足せる。
-cat > /usr/local/bin/apt-$FOREIGN <<APTEOF
-#!/bin/sh
-# apt-$FOREIGN — 他の CPU ($FOREIGN) 用の Linux (sysroot) にライブラリを入れる
-#   apt-$FOREIGN install パッケージ…   例: apt-$FOREIGN install libsdl2-2.0-0
-#   apt-$FOREIGN search 言葉 / show パッケージ / update
-# PC の apt でその CPU 用の .deb を選んで取ってきて、sysroot に展開する (中のスクリプトは動かさない)。
-set -e
-SR=$SR
-ARCH=$UB_FOREIGN
-[ "\$(id -u)" = 0 ] || { echo "apt-$FOREIGN: root で実行してください (Bionic Runner PC を管理者として実行)" >&2; exit 1; }
-mkdir -p "\$SR/var/lib/apt/lists/partial" "\$SR/var/cache/apt/archives/partial"
-apt_sr() {
-	"\$@" -o Dir="\$SR/" -o Dir::State::status="\$SR/var/lib/dpkg/status" \\
-		-o Dir::Bin::Methods=/usr/lib/apt/methods -o Dir::Bin::dpkg=/usr/bin/dpkg \\
-		-o APT::Architecture="\$ARCH" -o APT::Architectures::="\$ARCH" \\
-		-o Debug::NoLocking=1 -o APT::Sandbox::User=root -o Dir::Log=/tmp
-}
-update() { apt_sr apt-get -qq update; }
-# Ubuntu の /lib /bin /sbin は usr/ へのリンク。普通のフォルダーになっていたら中身を usr/ へ移して戻す
-fix_links() {
-	for d in bin sbin lib; do
-		if [ -d "\$SR/\$d" ] && [ ! -L "\$SR/\$d" ] && [ -d "\$SR/usr/\$d" ]; then
-			cp -a "\$SR/\$d/." "\$SR/usr/\$d/" && rm -rf "\$SR/\$d" && ln -s "usr/\$d" "\$SR/\$d"
-		fi
-	done
-}
-lists_old() { [ -z "\$(find "\$SR/var/lib/apt/lists" -name '*Packages*' -mmin -1440 2>/dev/null | head -n1)" ]; }
-cmd=\${1-}; [ \$# -gt 0 ] && shift
-case "\$cmd" in
-	update) update ;;
-	search|show|policy) lists_old && update; apt_sr apt-cache "\$cmd" "\$@" ;;
-	install)
-		lists_old && update
-		fix_links
-		rm -f "\$SR"/var/cache/apt/archives/*.deb
-		apt_sr apt-get install -y -qq -d --no-install-recommends "\$@"
-		for deb in "\$SR"/var/cache/apt/archives/*.deb; do
-			[ -e "\$deb" ] || continue
-			name=\$(dpkg-deb -f "\$deb" Package)
-			# --keep-directory-symlink: /lib などのリンクをフォルダーで上書きしない
-			dpkg-deb --fsys-tarfile "\$deb" | tar -x --keep-directory-symlink -C "\$SR"
-			# sysroot の dpkg に「入っている」と記録する (次の依存関係の計算のため)
-			awk -v p="\$name" 'BEGIN{RS="";ORS="\\n\\n"} \$0 !~ ("(^|\\n)Package: " p "(\\n|\$)")' \\
-				"\$SR/var/lib/dpkg/status" > "\$SR/var/lib/dpkg/status.new"
-			{ dpkg-deb -f "\$deb"; echo "Status: install ok installed"; echo; } >> "\$SR/var/lib/dpkg/status.new"
-			mv "\$SR/var/lib/dpkg/status.new" "\$SR/var/lib/dpkg/status"
-			echo "  $FOREIGN: \$name"
-			rm -f "\$deb"
-		done
-		fix_links ;;
-	*) echo "使い方: apt-$FOREIGN install パッケージ… | search 言葉 | show パッケージ | update" >&2; exit 2 ;;
-esac
-APTEOF
-chmod 755 /usr/local/bin/apt-$FOREIGN
 
 # 他の CPU 用のプログラム (スマホで作ったゲーム等) も画面・音を使えるよう、同じライブラリを入れる
 if [ ! -e "$SR/.gui-ready" ]; then
@@ -350,27 +408,92 @@ if [ -x "$SECOND" ] && [ ! -e "$SECOND.lock" ] && [ ! -L "$SECOND.lock" ]; then
 fi
 chown -R $TUID:$TUID "$ROOTFS"
 
-cat > /usr/local/bin/brun <<EOF
+# brun: ELF の CPU を見て、この PC と違う CPU なら qemu で自動的に動かす (sysroot があれば glibc も)
+cat > /usr/local/bin/brun <<'BRUNEOF'
 #!/bin/sh
-# brun ファイル [引数…] — ELF の CPU を見て、この PC の CPU と違えば qemu で動かす
-[ \$# -ge 1 ] || { echo "使い方: brun 実行ファイル [引数…]" >&2; exit 2; }
-f=\$1
-[ -e "\$f" ] || f=\$(command -v "\$1") || { echo "brun: \$1 が見つかりません" >&2; exit 127; }
+# brun ファイル [引数…] — ELF の CPU を見て、この PC と違う CPU なら qemu で動かす
+BR=@BR@
+HOST=@HOST@
+[ $# -ge 1 ] || { echo "使い方: brun 実行ファイル [引数…]" >&2; exit 2; }
+f=$1; [ -e "$f" ] || f=$(command -v "$1") || { echo "brun: $1 が見つかりません" >&2; exit 127; }
 shift
-m=\$(od -An -tu2 -j18 -N2 "\$f" 2>/dev/null | tr -d ' ')
-case "\$m" in
-	62)  a=x86_64 ;;  3) a=i386 ;;  183) a=aarch64 ;;  40) a=arm ;;  *) a="" ;;
+# ELF ヘッダ: EI_CLASS(4: 1=32bit 2=64bit)、EI_DATA(5: 1=LE 2=BE)、e_machine(18,2byte)
+cls=$(od -An -tu1 -j4 -N1 "$f" 2>/dev/null | tr -d ' ')
+end=$(od -An -tu1 -j5 -N1 "$f" 2>/dev/null | tr -d ' ')
+b0=$(od -An -tu1 -j18 -N1 "$f" 2>/dev/null | tr -d ' ')
+b1=$(od -An -tu1 -j19 -N1 "$f" 2>/dev/null | tr -d ' ')
+# e_machine はファイルのエンディアンで入っているので、それに合わせて 2 バイトを組み立てる
+if [ "$end" = 2 ]; then m=$(( ${b0:-0} * 256 + ${b1:-0} )); else m=$(( ${b0:-0} + ${b1:-0} * 256 )); fi
+a=''
+case "$m" in
+  62)  a=x86_64 ;;
+  3)   a=i386 ;;
+  183) a=aarch64 ;;
+  40)  a=arm ;;
+  243) [ "$cls" = 2 ] && a=riscv64 || a=riscv32 ;;
+  21)  [ "$end" = 1 ] && a=ppc64le || a=ppc64 ;;
+  22)  a=s390x ;;
 esac
-case "$HOST:\$a" in
-	x86_64:x86_64|x86_64:i386|aarch64:aarch64|:*|*:) exec "\$f" "\$@" ;;
-	x86_64:arm)       exec qemu-arm-static     -L $BR/sysroot/aarch64 "\$f" "\$@" ;;
-	x86_64:aarch64)   exec qemu-aarch64-static -L $BR/sysroot/aarch64 "\$f" "\$@" ;;
-	aarch64:x86_64)   exec qemu-x86_64-static  -L $BR/sysroot/x86_64  "\$f" "\$@" ;;
-	aarch64:i386)     exec qemu-i386-static    -L $BR/sysroot/x86_64  "\$f" "\$@" ;;
-	aarch64:arm)      exec qemu-arm-static     -L $BR/sysroot/x86_64  "\$f" "\$@" ;;
-esac
-EOF
+# この PC が元から動かせる CPU (本体)
+if [ "$HOST" = aarch64 ]; then native=" aarch64 arm "; else native=" x86_64 i386 "; fi
+if [ -n "$a" ]; then
+  case "$native" in *" $a "*) exec "$f" "$@" ;; esac
+fi
+SR="$BR/sysroot/$a"
+if [ -n "$a" ] && command -v "qemu-$a-static" >/dev/null 2>&1; then
+  if [ -d "$SR" ]; then exec "qemu-$a-static" -L "$SR" "$f" "$@"; fi
+  exec "qemu-$a-static" "$f" "$@"   # 静的リンクなら sysroot 無しでも動く
+fi
+echo "brun: この実行ファイルは ${a:-不明な} CPU 用です。「他の CPU」で $a を入れてください (br-cpu add $a)。" >&2
+exit 1
+BRUNEOF
+sed -i "s#@BR@#$BR#g; s#@HOST@#$HOST#g" /usr/local/bin/brun
 chmod 755 /usr/local/bin/brun
+
+# br-cpu: 他の CPU 用の Linux を入れる / 消す (br-cpu list / add <CPU> / remove <CPU>)
+cat > /usr/local/bin/br-cpu <<'BRCPUEOF'
+#!/bin/sh
+# br-cpu — 他の CPU 用の Linux を入れる / 消す
+#   br-cpu list              入れられる CPU と、入っているかの一覧
+#   br-cpu add <CPU> [--gui] その CPU 用の Linux を入れる (--gui で画面・音のライブラリも)
+#   br-cpu remove <CPU>      消す
+. @BR@/lib/cpu-lib.sh
+HOST=@HOST@
+native_list() { if [ "$HOST" = aarch64 ]; then echo "aarch64 arm"; else echo "x86_64 i386"; fi; }
+is_native() { case " $(native_list) " in *" $1 "*) return 0;; esac; return 1; }
+installed() { [ -e "$BR/sysroot/$1/.ready" ]; }
+
+case "${1-list}" in
+  list|ls|"")
+    printf '%-8s %-5s %s\n' CPU 状態 説明
+    for n in $(cpu_names); do
+      if is_native "$n"; then st=本体; elif installed "$n"; then st=済; else st=未; fi
+      printf '%-8s %-5s %s\n' "$n" "$st" "$(cpu_display "$n")"
+    done ;;
+  add|install)
+    n=$2; [ -n "$n" ] || { echo "使い方: br-cpu add <CPU名>  (一覧は br-cpu list)" >&2; exit 2; }
+    cpu_known "$n" || { echo "不明な CPU: $n  (一覧は br-cpu list)" >&2; exit 2; }
+    is_native "$n" && { echo "$n はこの PC 本体の CPU です。qemu は要りません。"; exit 0; }
+    echo "== $n ($(cpu_field "$n" 6)) 用の Linux を入れています…"
+    cpu_build_sysroot "$n" || { echo "失敗しました。" >&2; exit 1; }
+    if [ "${3-}" = --gui ] || [ "${GUI-}" = 1 ]; then
+      echo "== $n 用の画面・音のライブラリを入れています (少し時間がかかります)…"
+      # shellcheck disable=SC2086
+      "/usr/local/bin/apt-$n" install $CPU_GUI_LIBS >/dev/null 2>&1 || echo "  (ライブラリの一部は入りませんでした)"
+    fi
+    echo "@@CPU-ADDED $n"
+    echo "✔ $n を入れました。$n 用の実行ファイルをダブルクリックすれば qemu で動きます。" ;;
+  remove|rm|uninstall)
+    n=$2; [ -n "$n" ] || { echo "使い方: br-cpu remove <CPU名>" >&2; exit 2; }
+    is_native "$n" && { echo "$n は本体の CPU なので消せません。"; exit 1; }
+    rm -rf "$BR/sysroot/$n"; rm -f "/usr/local/bin/apt-$n"
+    echo "@@CPU-REMOVED $n"
+    echo "$n を消しました。" ;;
+  *) echo "使い方: br-cpu list | add <CPU> [--gui] | remove <CPU>" >&2; exit 2 ;;
+esac
+BRCPUEOF
+sed -i "s#@BR@#$BR#g; s#@HOST@#$HOST#g" /usr/local/bin/br-cpu
+chmod 755 /usr/local/bin/br-cpu
 
 cat > /usr/local/bin/bropen <<'BROPEN'
 #!/bin/sh
@@ -429,6 +552,7 @@ check "画面のライブラリ"        /bin/sh -c 'ldconfig -p | grep -q libSDL
 check "他の CPU: bionic ($FOREIGN)" qemu-$FOREIGN-static -L "$SR" "$SR/system/bin/toybox" uname -m
 check "他の CPU: 画面のライブラリ" /bin/sh -c "ls $SR/usr/lib/*-linux-gnu/libSDL2-2.0.so.0 >/dev/null && echo 'SDL2 ($FOREIGN) OK'"
 check "他の CPU: glibc ($FOREIGN)"  qemu-$FOREIGN-static -L "$SR" "$SR/usr/bin/uname" -m
+check "他の CPU を入れる道具 (br-cpu)" /usr/local/bin/br-cpu list
 
 echo "$SETUP_VERSION" > "$BR/.setup-version"
 [ "$ok" = 1 ] || echo "@@WARN 一部の確認に失敗しました (上の ✖ を見てください)"
