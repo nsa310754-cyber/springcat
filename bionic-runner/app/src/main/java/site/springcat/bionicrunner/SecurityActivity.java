@@ -154,6 +154,7 @@ public class SecurityActivity extends Activity {
         statusHeader();
         if (!storageGranted()) storageCard();
         scanCard();
+        fileCheckCard();
         realtimeCard();
         defsCard();
         quarantineCard();
@@ -312,6 +313,18 @@ public class SecurityActivity extends Activity {
         resultsBox = new LinearLayout(this);
         resultsBox.setOrientation(LinearLayout.VERTICAL);
         c.addView(resultsBox);
+    }
+
+    /** 個別検査 (1 つのファイルをすべてのエンジンで調べる) への入り口 */
+    private void fileCheckCard() {
+        LinearLayout c = card("個別検査");
+        c.addView(text("ファイルを 1 つ選んで、ウイルスの定義・ClamAV エンジン・危険な操作の記述・YARA・構造・権限など"
+                + "すべての検知の仕組みで調べ、「検知あり (レベル 1〜5)」「安全」「検知不可」で判定します。"
+                + "端末の中だけで調べます。", 12, 0xFF94A3B8));
+        if (FileCheck.running) c.addView(text("調べています: " + FileCheck.fileName, 13, 0xFFFDE68A));
+        LinearLayout r = row();
+        r.addView(button("個別検査を開く", 0xFF2563EB, v -> startActivity(new Intent(this, FileCheckActivity.class))));
+        c.addView(r);
     }
 
     private void confirmFull() {

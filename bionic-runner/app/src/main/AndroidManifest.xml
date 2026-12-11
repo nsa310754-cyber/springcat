@@ -231,6 +231,21 @@
             android:exported="false"
             android:taskAffinity="site.springcat.bionicrunner.security" />
 
+        <!-- 個別検査 (1 つのファイルをすべてのエンジンで調べる)。ほかのアプリの「共有」からも受け取る -->
+        <activity
+            android:name=".FileCheckActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="true"
+            android:label="個別検査"
+            android:launchMode="singleTop"
+            android:taskAffinity="site.springcat.bionicrunner.security">
+            <intent-filter android:label="個別検査 (Bionic Runner)">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <!-- 自動操作 (br ui / tap) 用のユーザー補助。利用者が Android の設定で有効にしたときだけ動く -->
         <service
             android:name=".BrAccessibilityService"
