@@ -206,14 +206,21 @@ public class DataLimitActivity extends Activity {
         DataLimit.Usage[] us = usage;
         DataLimit.Usage u = us == null ? null : us[n.ordinal()];
         long ml = DataLimit.monthLimit(this, n), dl = DataLimit.dayLimit(this, n);
+        boolean adj = DataLimit.adjusting(this, n);
+        // 調整しているときは、使った量から計算した今日の上限を出す
+        if (u != null && u.usedBefore >= 0) dl = u.dayLimit;
         boolean auto = DataLimit.dayAuto(this, n);
         String mu = u == null ? (us == null ? "読み込み中…" : "読めません") : DataLimit.gb(u.month);
         String du = u == null ? (us == null ? "読み込み中…" : "読めません") : DataLimit.gb(u.day);
         col.addView(body("今月: " + mu + (ml > 0 ? " / " + DataLimit.gb(ml) : " (上限なし)"), 0xFFE5E7EB));
         if (ml > 0) col.addView(bar(u == null ? -1 : u.month, ml));
-        col.addView(body("今日: " + du + (dl > 0 ? " / " + DataLimit.gb(dl) + (auto ? " (1 か月から計算)" : "") : " (上限なし)"),
+        col.addView(body("今日: " + du + (dl > 0 ? " / " + DataLimit.gb(dl) + (adj ? " (使い方で調整)" : auto ? " (1 か月から計算)" : "") : " (上限なし)"),
                 0xFFE5E7EB));
         if (dl > 0) col.addView(bar(u == null ? -1 : u.day, dl));
+        if (adj && u != null && u.usedBefore >= 0) {
+            col.addView(body("ふだんの 1 日分 " + DataLimit.gb(u.baseDayLimit) + "・今月の昨日までの量 "
+                    + DataLimit.gb(u.usedBefore) + " から計算しました", 0xFF94A3B8));
+        }
         String stopped = u == null ? "" : u.stoppedBy;
         long pause = DataLimit.pausedUntil(this, n);
         if (!stopped.isEmpty()) {
@@ -243,11 +250,50 @@ public class DataLimitActivity extends Activity {
         autoB.setTextColor(auto ? 0xFF86EFAC : Color.WHITE);
         col.addView(autoB);
         if (auto) {
-            col.addView(body("1 日に使えるのは 1 か月の上限 ÷ その月の日数 (" + DataLimit.gb(dl) + ") までです", 0xFF94A3B8));
+            long base = DataLimit.dayLimit(this, n);
+            col.addView(body("1 日に使えるのは 1 か月の上限 ÷ その月の日数 (" + DataLimit.gb(base) + ") までです", 0xFF94A3B8));
+            int mode = DataLimit.adjust(this, n);
+            Button adjB = button("使い方に応じて 1 日の量を調整: " + DataLimit.ADJUST_LABELS[mode], v -> askAdjust(n));
+            adjB.setTextColor(mode != DataLimit.ADJUST_OFF ? 0xFF86EFAC : Color.WHITE);
+            col.addView(adjB);
+            if (mode == DataLimit.ADJUST_SPREAD) {
+                col.addView(body("今日の上限 = (1 か月の上限 − 昨日までに使った量) ÷ 今日を含めた残りの日数。"
+                        + "使わなかった日があると、残りの日に少しずつ増えます", 0xFF94A3B8));
+            } else if (mode == DataLimit.ADJUST_CARRY) {
+                col.addView(body("今日の上限 = 1 日分 + 前の日までに使わなかった分 (そのまま繰り越し)。"
+                        + "使いすぎた日があると、その分だけ減ります", 0xFF94A3B8));
+            }
         } else {
             long manual = DataLimit.dayLimitManual(this, n);
             col.addView(button("1 日の上限: " + (manual > 0 ? DataLimit.gb(manual) : "なし"), v -> askGb(n, false)));
         }
+    }
+
+    private void askAdjust(DataLimit.Net n) {
+        long m = DataLimit.monthLimit(this, n);
+        long[] p = DataLimit.month(this, System.currentTimeMillis());
+        int days = (int) Math.max(1, Math.round((p[1] - p[0]) / 86400000.0));
+        long base = DataLimit.dayLimit(this, n);
+        // 例: 2 日目で、1 日目をまったく使わなかったとき
+        String ex = m <= 0 ? "" : "\n  例: 前の日を使わなかったら、今日は ";
+        String[] items = {
+                "切 (毎日 " + (m > 0 ? DataLimit.gb(base) : "同じ量") + ")",
+                "残りを日数で分け直す" + (m <= 0 ? "" : ex + DataLimit.gb(
+                        DataLimit.adjustedDayLimit(m, 0, days * 86400000L, 86400000L, 0, DataLimit.ADJUST_SPREAD))),
+                "使わなかった分をそのまま足す" + (m <= 0 ? "" : ex + DataLimit.gb(
+                        DataLimit.adjustedDayLimit(m, 0, days * 86400000L, 86400000L, 0, DataLimit.ADJUST_CARRY)))};
+        new AlertDialog.Builder(this)
+                .setTitle("使い方に応じて 1 日の量を調整")
+                .setSingleChoiceItems(items, DataLimit.adjust(this, n), (d, which) -> {
+                    DataLimit.setAdjust(this, n, which);
+                    d.dismiss();
+                    if (which != DataLimit.ADJUST_OFF && m <= 0) {
+                        Toast.makeText(this, "先に 1 か月の上限を決めてください", Toast.LENGTH_LONG).show();
+                    }
+                    reload(DataLimit.enabled(this));
+                })
+                .setNegativeButton("キャンセル", null)
+                .show();
     }
 
     private String names(Set<String> pkgs) {

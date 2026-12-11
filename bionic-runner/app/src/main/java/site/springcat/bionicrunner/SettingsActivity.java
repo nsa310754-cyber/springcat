@@ -282,7 +282,8 @@ public class SettingsActivity extends Activity {
         for (DataLimit.Net n : DataLimit.Net.values()) {
             long m = DataLimit.monthLimit(this, n), d = DataLimit.dayLimit(this, n);
             sb.append("\n").append(n.label).append(": 1 か月 ").append(m > 0 ? DataLimit.gb(m) : "なし")
-                    .append("・1 日 ").append(d > 0 ? DataLimit.gb(d) : "なし");
+                    .append("・1 日 ").append(d > 0 ? DataLimit.gb(d) : "なし")
+                    .append(DataLimit.adjusting(this, n) ? " (使い方で調整)" : "");
             if (!DataLimit.prefs(this).getString(n.key + ".stoppedBy", "").isEmpty()) sb.append(" (⛔ 止めています)");
         }
         dataText.setText(sb.toString());

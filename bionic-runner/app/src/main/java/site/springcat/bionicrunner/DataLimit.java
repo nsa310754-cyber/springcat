@@ -117,7 +117,44 @@ final class DataLimit {
         prefs(c).edit().putBoolean(n.key + ".dayAuto", on).apply();
     }
 
-    /** いま使う 1 日の上限 */
+    /** 使い方に応じた 1 日の上限の調整: 切 / 残りの日数で分け直す / 使わなかった分をそのまま足す */
+    static final int ADJUST_OFF = 0, ADJUST_SPREAD = 1, ADJUST_CARRY = 2;
+
+    static final String[] ADJUST_LABELS = {"切", "残りを日数で分け直す", "使わなかった分をそのまま足す"};
+
+    /** 調整のしかた (1 日の上限を 1 か月から決めるときだけ使う) */
+    static int adjust(Context c, Net n) {
+        return prefs(c).getInt(n.key + ".adjust", ADJUST_OFF);
+    }
+
+    static void setAdjust(Context c, Net n, int mode) {
+        prefs(c).edit().putInt(n.key + ".adjust", mode).apply();
+    }
+
+    /** 調整が効いているか (1 日の上限を 1 か月から決めていて、1 か月の上限があり、調整が入) */
+    static boolean adjusting(Context c, Net n) {
+        return dayAuto(c, n) && monthLimit(c, n) > 0 && adjust(c, n) != ADJUST_OFF;
+    }
+
+    /**
+     * 調整した今日の上限。monthLimit = 1 か月の上限、[start, end) = その月、dayStart = 今日の始まり、
+     * usedBefore = 今月のうち昨日までに使った量。
+     * SPREAD: (1 か月の上限 − 昨日までの量) ÷ 今日を含めた残りの日数
+     * CARRY: 1 日分 × (今日を含めた経った日数) − 昨日までの量 (使わなかった分はそのまま、使いすぎた分はそのまま減る)
+     * どちらも 0 より下にはしない
+     */
+    static long adjustedDayLimit(long monthLimit, long start, long end, long dayStart, long usedBefore, int mode) {
+        int days = (int) Math.max(1, Math.round((end - start) / 86400000.0));
+        int past = (int) Math.max(0, Math.min(days - 1, Math.round((dayStart - start) / 86400000.0)));
+        long base = monthLimit / days;
+        long v;
+        if (mode == ADJUST_SPREAD) v = (monthLimit - usedBefore) / (days - past);
+        else if (mode == ADJUST_CARRY) v = base * (past + 1) - usedBefore;
+        else v = base;
+        return Math.max(0, v);
+    }
+
+    /** いま使う 1 日の上限 (調整する前の、ふだんの値) */
     static long dayLimit(Context c, Net n) {
         if (dayAuto(c, n)) {
             long m = monthLimit(c, n);
@@ -256,6 +293,8 @@ final class DataLimit {
     /** 1 つの通信の様子 (画面と確認に使う) */
     static final class Usage {
         long month = -1, day = -1, monthLimit, dayLimit;
+        /** 調整する前の 1 日の上限と、今月のうち昨日までに使った量 (調整したときだけ。しなければ -1) */
+        long baseDayLimit, usedBefore = -1;
         /** このアプリが止めている (「svc」か「fw」。止めていなければ空) */
         String stoppedBy = "";
 
@@ -279,7 +318,13 @@ final class DataLimit {
         u.month = used(c, n, m[0], now + 60000, exceptUids);
         u.day = used(c, n, d[0], now + 60000, exceptUids);
         u.monthLimit = monthLimit(c, n);
-        u.dayLimit = dayLimit(c, n);
+        u.dayLimit = u.baseDayLimit = dayLimit(c, n);
+        if (adjusting(c, n)) {
+            u.usedBefore = d[0] <= m[0] ? 0 : used(c, n, m[0], d[0], exceptUids);
+            if (u.usedBefore >= 0) {
+                u.dayLimit = adjustedDayLimit(u.monthLimit, m[0], m[1], d[0], u.usedBefore, adjust(c, n));
+            }
+        }
         u.stoppedBy = prefs(c).getString(n.key + ".stoppedBy", "");
         return u;
     }
