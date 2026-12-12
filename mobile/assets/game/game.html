@@ -3377,6 +3377,7 @@ Tブロック専用: 1</div>
     <input id="allblockC" data-i18n-title="allblockColTitle" type="number" min="5" max="40" value="15" title="列数">
     <button data-i18n="applyAllblockBtn" onclick="applyAllblock()">適用</button>
     <button type="button" onclick="openAllblockPanel()" style="margin-left:6px;"><span data-i18n="abPanelBtn">🧩 ブロック設定</span> (<span id="abOnCount">0</span>)</button>
+    <span style="display:block;font-size:11px;color:#b45309;margin-top:3px;" data-i18n="abNoRecord">📝 このモードはランキング・記録・実績の対象外です（実績「自作工事現場」だけは取れます）</span>
     <span id="allblockRandommatchArea" style="margin-left:8px;display:none;">
       <label data-i18n-title="abRandommatchTitle" title="ランダムマッチ（消去に必要な連結数 2〜8）" style="font-size:12px;">
         🎲 <span data-i18n="abRandommatchLabel">連結数</span>:
@@ -6481,7 +6482,13 @@ Tブロック専用: 1</div>
       <button type="button" class="ab-mini" onclick="abPanelSetAll(false)" data-i18n="abAllOff">全部OFF</button>
       <button type="button" class="ab-mini" onclick="abPanelSetAll(null)" data-i18n="abDefault">初期設定</button>
     </div>
-    <div id="abPanelList" style="max-height:58vh;overflow-y:auto;padding-right:2px;">
+    <div style="font-size:12px;color:#a5b4fc;font-weight:bold;margin:2px 2px 4px;" data-i18n="abPresetTitle">⭐ おすすめセット</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <button type="button" class="ab-mini ab-preset" onclick="abPanelPreset('easy')" data-i18n="abPresetEasy">🌱 かんたん</button>
+      <button type="button" class="ab-mini ab-preset" onclick="abPanelPreset('bombs')" data-i18n="abPresetBombs">💣 爆弾祭り</button>
+      <button type="button" class="ab-mini ab-preset" onclick="abPanelPreset('hell')" data-i18n="abPresetHell">🔥 地獄</button>
+    </div>
+    <div id="abPanelList" style="max-height:44vh;overflow-y:auto;padding-right:2px;">
       <div class="ab-group" data-i18n="abG_bomb">💣 爆弾・消す道具</div>
       <label class="ab-row" id="ab_bomb_label"><input type="checkbox" id="ab_bomb" checked onchange="abPanelChanged()"><span class="ab-emo">💥</span><span class="ab-txt"><b data-i18n="abN_bomb">爆弾</b><small data-i18n="abD_bomb">タップで周り3×3を消す</small></span></label>
       <label class="ab-row" id="ab_bigbomb_label"><input type="checkbox" id="ab_bigbomb" checked onchange="abPanelChanged()"><span class="ab-emo">💥</span><span class="ab-txt"><b data-i18n="abN_bigbomb">大爆弾</b><small data-i18n="abD_bigbomb">タップで周り5×5を消す</small></span></label>
@@ -6492,31 +6499,37 @@ Tブロック専用: 1</div>
       <label class="ab-row" id="ab_golden_label"><input type="checkbox" id="ab_golden" checked onchange="abPanelChanged()"><span class="ab-emo">★</span><span class="ab-txt"><b data-i18n="abN_golden">ゴールデン</b><small data-i18n="abD_golden">得点が多めに入る色ブロック</small></span></label>
       <label class="ab-row" id="ab_shift_label"><input type="checkbox" id="ab_shift" checked onchange="abPanelChanged()"><span class="ab-emo">🔄</span><span class="ab-txt"><b data-i18n="abN_shift">シフト</b><small data-i18n="abD_shift">1手ごとに色が順番に変わる</small></span></label>
       <label class="ab-row" id="ab_shiftplus_label"><input type="checkbox" id="ab_shiftplus" onchange="abPanelChanged()"><span class="ab-emo">🔀</span><span class="ab-txt"><b data-i18n="abN_shiftplus">シフト+</b><small data-i18n="abD_shiftplus">1手ごとに色がランダムに変わる</small></span></label>
-      <label class="ab-row" id="ab_mixed_label" style="display:none;"><input type="checkbox" id="ab_mixed" onchange="abPanelChanged()"><span class="ab-emo">☯️</span><span class="ab-txt"><b data-i18n="abN_mixed">混合ブロック</b><small data-i18n="abD_mixed">いくつかの色が混ざる。タップで1色ずつはがれる</small></span></label>
+      <label class="ab-row" id="ab_mixed_label" style="display:none;"><input type="checkbox" id="ab_mixed" onchange="abPanelChanged()"><span class="ab-emo">☯️</span><span class="ab-txt"><b data-i18n="abN_mixed">混合ブロック</b><small data-i18n="abD_mixed">いくつかの色が混ざる。タップで1色ずつはがれる</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
       <div class="ab-group" data-i18n="abG_tough">🧱 かたい・じゃまなブロック</div>
       <label class="ab-row" id="ab_hp_label"><input type="checkbox" id="ab_hp" checked onchange="abPanelChanged()"><span class="ab-emo">❤️</span><span class="ab-txt"><b data-i18n="abN_hp">HPブロック</b><small data-i18n="abD_hp">2〜3回消さないとなくならない</small></span></label>
       <label class="ab-row" id="ab_bombonly_label"><input type="checkbox" id="ab_bombonly" checked onchange="abPanelChanged()"><span class="ab-emo">❎</span><span class="ab-txt"><b data-i18n="abN_bombonly">爆弾専用</b><small data-i18n="abD_bombonly">爆弾でしか壊せない</small></span></label>
       <label class="ab-row" id="ab_box_label"><input type="checkbox" id="ab_box" checked onchange="abPanelChanged()"><span class="ab-emo">📦</span><span class="ab-txt"><b data-i18n="abN_box">箱ブロック</b><small data-i18n="abD_box">周りを消すと壊れる</small></span></label>
-      <label class="ab-row" id="ab_frozen_label" style="display:none;"><input type="checkbox" id="ab_frozen" onchange="abPanelChanged()"><span class="ab-emo">❄️</span><span class="ab-txt"><b data-i18n="abN_frozen">氷ブロック</b><small data-i18n="abD_frozen">隣を消すと溶ける</small></span></label>
-      <label class="ab-row" id="ab_barrier_label" style="display:none;"><input type="checkbox" id="ab_barrier" onchange="abPanelChanged()"><span class="ab-emo">🔀</span><span class="ab-txt"><b data-i18n="abN_barrier">防壁ブロック</b><small data-i18n="abD_barrier">壁のある方向にはつながらない色ブロック</small></span></label>
-      <label class="ab-row" id="ab_protector_label" style="display:none;"><input type="checkbox" id="ab_protector" onchange="abPanelChanged()"><span class="ab-emo">🚧</span><span class="ab-txt"><b data-i18n="abN_protector">プロテクター</b><small data-i18n="abD_protector">直接は壊せない。周りのマスを守る。隣を消すと削れる</small></span></label>
+      <label class="ab-row" id="ab_frozen_label" style="display:none;"><input type="checkbox" id="ab_frozen" onchange="abPanelChanged()"><span class="ab-emo">❄️</span><span class="ab-txt"><b data-i18n="abN_frozen">氷ブロック</b><small data-i18n="abD_frozen">隣を消すと溶ける</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
+      <label class="ab-row" id="ab_barrier_label" style="display:none;"><input type="checkbox" id="ab_barrier" onchange="abPanelChanged()"><span class="ab-emo">🔀</span><span class="ab-txt"><b data-i18n="abN_barrier">防壁ブロック</b><small data-i18n="abD_barrier">壁のある方向にはつながらない色ブロック</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
+      <label class="ab-row" id="ab_protector_label" style="display:none;"><input type="checkbox" id="ab_protector" onchange="abPanelChanged()"><span class="ab-emo">🚧</span><span class="ab-txt"><b data-i18n="abN_protector">プロテクター</b><small data-i18n="abD_protector">直接は壊せない。周りのマスを守る。隣を消すと削れる</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
       <label class="ab-row" id="ab_obstacle_label"><input type="checkbox" id="ab_obstacle" checked onchange="abPanelChanged()"><span class="ab-emo">🚧</span><span class="ab-txt"><b data-i18n="abN_obstacle">おじゃまブロック</b><small data-i18n="abD_obstacle">毎手動き回る、壊せないブロック (1個)</small></span></label>
-      <label class="ab-row" id="ab_poison_label" style="display:none;"><input type="checkbox" id="ab_poison" onchange="abPanelChanged()"><span class="ab-emo">☠️</span><span class="ab-txt"><b data-i18n="abN_poison">毒源</b><small data-i18n="abD_poison">真ん中に1つ。壊せない</small></span></label>
+      <label class="ab-row" id="ab_poison_label" style="display:none;"><input type="checkbox" id="ab_poison" onchange="abPanelChanged()"><span class="ab-emo">☠️</span><span class="ab-txt"><b data-i18n="abN_poison">毒源</b><small data-i18n="abD_poison">真ん中に1つ。壊せない</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
       <div class="ab-group" data-i18n="abG_danger">⚠️ 危ないブロック</div>
-      <label class="ab-row" id="ab_mine_label" style="display:none;"><input type="checkbox" id="ab_mine" onchange="abPanelChanged()"><span class="ab-emo">💣</span><span class="ab-txt"><b data-i18n="abN_mine">地雷</b><small data-i18n="abD_mine">HP3。なくなると爆発して周りを巻き込む</small></span></label>
-      <label class="ab-row" id="ab_icebomb_label" style="display:none;"><input type="checkbox" id="ab_icebomb" onchange="abPanelChanged()"><span class="ab-emo">🧊</span><span class="ab-txt"><b data-i18n="abN_icebomb">氷爆弾</b><small data-i18n="abD_icebomb">数ターンで爆発して周りを凍らせる</small></span></label>
-      <label class="ab-row" id="ab_evilbomb_label" style="display:none;"><input type="checkbox" id="ab_evilbomb" onchange="abPanelChanged()"><span class="ab-emo">☠</span><span class="ab-txt"><b data-i18n="abN_evilbomb">害悪爆弾</b><small data-i18n="abD_evilbomb">5ターンで爆発し、しばらく穴をあける</small></span></label>
-      <label class="ab-row" id="ab_constrbomb_label" style="display:none;"><input type="checkbox" id="ab_constrbomb" onchange="abPanelChanged()"><span class="ab-emo">🏗️</span><span class="ab-txt"><b data-i18n="abN_constrbomb">工事現場爆弾</b><small data-i18n="abD_constrbomb">爆発すると周りがしばらくタップできなくなる</small></span></label>
+      <label class="ab-row" id="ab_mine_label" style="display:none;"><input type="checkbox" id="ab_mine" onchange="abPanelChanged()"><span class="ab-emo">💣</span><span class="ab-txt"><b data-i18n="abN_mine">地雷</b><small data-i18n="abD_mine">HP3。なくなると爆発して周りを巻き込む</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
+      <label class="ab-row" id="ab_icebomb_label" style="display:none;"><input type="checkbox" id="ab_icebomb" onchange="abPanelChanged()"><span class="ab-emo">🧊</span><span class="ab-txt"><b data-i18n="abN_icebomb">氷爆弾</b><small data-i18n="abD_icebomb">数ターンで爆発して周りを凍らせる</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
+      <label class="ab-row" id="ab_evilbomb_label" style="display:none;"><input type="checkbox" id="ab_evilbomb" onchange="abPanelChanged()"><span class="ab-emo">☠</span><span class="ab-txt"><b data-i18n="abN_evilbomb">害悪爆弾</b><small data-i18n="abD_evilbomb">5ターンで爆発し、しばらく穴をあける</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
+      <label class="ab-row" id="ab_constrbomb_label" style="display:none;"><input type="checkbox" id="ab_constrbomb" onchange="abPanelChanged()"><span class="ab-emo">🏗️</span><span class="ab-txt"><b data-i18n="abN_constrbomb">工事現場爆弾</b><small data-i18n="abD_constrbomb">爆発すると周りがしばらくタップできなくなる</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
       <div class="ab-group" data-i18n="abG_other">✨ そのほか</div>
       <label class="ab-row" id="ab_mystery_label"><input type="checkbox" id="ab_mystery" checked onchange="abPanelChanged()"><span class="ab-emo">❓</span><span class="ab-txt"><b data-i18n="abN_mystery">謎ブロック</b><small data-i18n="abD_mystery">消すまで何が起きるかわからない</small></span></label>
-      <label class="ab-row" id="ab_present_label" style="display:none;"><input type="checkbox" id="ab_present" onchange="abPanelChanged()"><span class="ab-emo">🎁</span><span class="ab-txt"><b data-i18n="abN_present">プレゼント</b><small data-i18n="abD_present">壊すと特殊ブロックがランダムで出る</small></span></label>
-      <label class="ab-row" id="ab_gblock_label" style="display:none;"><input type="checkbox" id="ab_gblock" onchange="abPanelChanged()"><span class="ab-emo">🅖</span><span class="ab-txt"><b data-i18n="abN_gblock">Gブロック</b><small data-i18n="abD_gblock">1ターンごとに上下左右に動く</small></span></label>
+      <label class="ab-row" id="ab_present_label" style="display:none;"><input type="checkbox" id="ab_present" onchange="abPanelChanged()"><span class="ab-emo">🎁</span><span class="ab-txt"><b data-i18n="abN_present">プレゼント</b><small data-i18n="abD_present">壊すと特殊ブロックがランダムで出る</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
+      <label class="ab-row" id="ab_gblock_label" style="display:none;"><input type="checkbox" id="ab_gblock" onchange="abPanelChanged()"><span class="ab-emo">🅖</span><span class="ab-txt"><b data-i18n="abN_gblock">Gブロック</b><small data-i18n="abD_gblock">1ターンごとに上下左右に動く</small></span></label><div class="ab-lockrow" aria-hidden="true"><span class="ab-emo">🔒</span><span class="ab-txt"><b>？？？</b><small data-i18n="abLockedHint">ほかのモードで見つけると使えるようになる</small></span></div>
       <label class="ab-row" id="ab_clock_label"><input type="checkbox" id="ab_clock" onchange="abPanelChanged()"><span class="ab-emo">⏰</span><span class="ab-txt"><b data-i18n="abN_clock">時計ブロック</b><small data-i18n="abD_clock">タイムアタック用 (このモードでは普通のブロック)</small></span></label>
     </div>
-    <button type="button" onclick="closeAllblockPanel()" style="width:100%;margin-top:12px;padding:12px;border:none;border-radius:10px;font-weight:bold;font-size:15px;cursor:pointer;background:linear-gradient(135deg,#8b5cf6,#6366f1);color:#fff;" data-i18n="abStart">✅ この設定で始める</button>
+    <div style="font-size:11px;color:#fbbf24;line-height:1.5;margin-top:10px;" data-i18n="abNoRecord">📝 このモードはランキング・記録・実績の対象外です（実績「自作工事現場」だけは取れます）</div>
+    <button type="button" onclick="closeAllblockPanel()" style="width:100%;margin-top:8px;padding:12px;border:none;border-radius:10px;font-weight:bold;font-size:15px;cursor:pointer;background:linear-gradient(135deg,#8b5cf6,#6366f1);color:#fff;" data-i18n="abStart">✅ この設定で始める</button>
   </div>
 </div>
 <style>
+#abPanel .ab-row:not([style*="none"]){display:flex !important;}
+#abPanel .ab-lockrow{display:none;align-items:center;gap:10px;padding:8px 10px 8px 40px;margin:4px 0;border-radius:9px;background:rgba(255,255,255,0.02);border:1px dashed rgba(255,255,255,0.15);opacity:0.65;}
+#abPanel .ab-row[style*="none"] + .ab-lockrow{display:flex;}
+#abPanel .ab-lockrow .ab-txt b{letter-spacing:2px;}
+#abPanel .ab-mini.ab-preset{background:rgba(250,204,21,0.12);border-color:rgba(250,204,21,0.45);color:#fef08a;}
 #abPanel .ab-group{font-size:12px;font-weight:bold;color:#a5b4fc;margin:10px 2px 4px;}
 #abPanel .ab-row{display:flex;align-items:center;gap:10px;padding:8px 10px;margin:4px 0;border-radius:9px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);cursor:pointer;}
 #abPanel .ab-row:has(input:checked){background:rgba(139,92,246,0.18);border-color:rgba(167,139,250,0.55);}
@@ -35874,12 +35887,29 @@ function loadAllblockPrefs(){
   _abUpdateCount()
 }
 function _abVisibleBoxes(){
-  return Array.prototype.filter.call(document.querySelectorAll('#abPanel .ab-row'), function(l){ return l.style.display !== 'none' })
+  return Array.prototype.filter.call(document.querySelectorAll('#abPanel .ab-row'), function(l){ return !_abRowLocked(l) })
     .map(function(l){ return l.querySelector('input') }).filter(Boolean)
 }
 function _abUpdateCount(){
   const el = document.getElementById('abOnCount')
   if(el) el.textContent = _abVisibleBoxes().filter(function(b){ return b.checked }).length
+}
+function _abRowLocked(l){ return !!l && l.style.display === 'none' }
+// 見えていない(まだ解放していない)ブロックは、チェックが残っていても出さない
+function _abOn(id, def){
+  const el = document.getElementById(id); if(!el) return def
+  if(_abRowLocked(document.getElementById(id + '_label'))) return false
+  return el.checked
+}
+const AB_PRESETS = {
+  easy:  ['bomb','bigbomb','colorbomb','tblock','rainbow','golden'],
+  bombs: ['bomb','bigbomb','colorbomb','tblock','rainbow','mine','icebomb','evilbomb','constrbomb','mystery','present'],
+  hell:  ['bomb','shift','shiftplus','mixed','hp','bombonly','box','frozen','barrier','protector','obstacle','poison','mine','icebomb','evilbomb','constrbomb','gblock','mystery'],
+}
+window.abPanelPreset = function(name){
+  const on = AB_PRESETS[name]; if(!on) return
+  _abVisibleBoxes().forEach(function(b){ b.checked = on.indexOf(b.id.replace(/^ab_/,'')) >= 0 })
+  abPanelChanged()
 }
 window.abPanelChanged = function(){ _abDirty = true; saveAllblockPrefs(); _abUpdateCount() }
 window.abPanelSetAll = function(v){
@@ -35908,32 +35938,32 @@ function applyAllblock(){
 
 function getAllblockToggles(){
   return {
-    bomb:      document.getElementById('ab_bomb')?.checked    ?? true,
-    bigbomb:   document.getElementById('ab_bigbomb')?.checked ?? true,
-    tblock:    document.getElementById('ab_tblock')?.checked  ?? true,
-    bombonly:  document.getElementById('ab_bombonly')?.checked ?? true,
-    rainbow:   document.getElementById('ab_rainbow')?.checked ?? true,
-    shift:     document.getElementById('ab_shift')?.checked   ?? true,
-    hp:        document.getElementById('ab_hp')?.checked      ?? true,
-    obstacle:  document.getElementById('ab_obstacle')?.checked ?? true,
-    box:       document.getElementById('ab_box')?.checked      ?? true,
-    mystery:   document.getElementById('ab_mystery')?.checked  ?? true,
-    shiftplus: document.getElementById('ab_shiftplus')?.checked ?? false,
-    clock:     document.getElementById('ab_clock')?.checked     ?? false,
-    golden:    document.getElementById('ab_golden')?.checked    ?? true,
-    colorbomb: document.getElementById('ab_colorbomb')?.checked ?? false,
+    bomb:      _abOn('ab_bomb', true),
+    bigbomb:   _abOn('ab_bigbomb', true),
+    tblock:    _abOn('ab_tblock', true),
+    bombonly:  _abOn('ab_bombonly', true),
+    rainbow:   _abOn('ab_rainbow', true),
+    shift:     _abOn('ab_shift', true),
+    hp:        _abOn('ab_hp', true),
+    obstacle:  _abOn('ab_obstacle', true),
+    box:       _abOn('ab_box', true),
+    mystery:   _abOn('ab_mystery', true),
+    shiftplus: _abOn('ab_shiftplus', false),
+    clock:     _abOn('ab_clock', false),
+    golden:    _abOn('ab_golden', true),
+    colorbomb: _abOn('ab_colorbomb', false),
     construction: document.getElementById('ab_construction')?.checked ?? false,
-    present:   document.getElementById('ab_present')?.checked    ?? false,
-    gblock:    document.getElementById('ab_gblock')?.checked     ?? false,
-    mixed:     document.getElementById('ab_mixed')?.checked      ?? false,
-    frozen:    document.getElementById('ab_frozen')?.checked     ?? false,
-    icebomb:   document.getElementById('ab_icebomb')?.checked    ?? false,
-    poison:    document.getElementById('ab_poison')?.checked     ?? false,
-    mine:      document.getElementById('ab_mine')?.checked       ?? false,
-    barrier:   document.getElementById('ab_barrier')?.checked    ?? false,
-    protector: document.getElementById('ab_protector')?.checked  ?? false,
-    evilbomb:  document.getElementById('ab_evilbomb')?.checked   ?? false,
-    constrbomb:document.getElementById('ab_constrbomb')?.checked ?? false,
+    present:   _abOn('ab_present', false),
+    gblock:    _abOn('ab_gblock', false),
+    mixed:     _abOn('ab_mixed', false),
+    frozen:    _abOn('ab_frozen', false),
+    icebomb:   _abOn('ab_icebomb', false),
+    poison:    _abOn('ab_poison', false),
+    mine:      _abOn('ab_mine', false),
+    barrier:   _abOn('ab_barrier', false),
+    protector: _abOn('ab_protector', false),
+    evilbomb:  _abOn('ab_evilbomb', false),
+    constrbomb:_abOn('ab_constrbomb', false),
   }
 }
 
@@ -47143,7 +47173,7 @@ const I18N = {
     cfgExitWarn: '🚪 離脱時に警告', cfgExitWarnDesc: '戻るボタン・リロード・タブを閉じる時に確認ダイアログを表示 (誤操作でゲームが最初からになるのを防ぐ)',
     cfgAgeLockTitle: 'この設定を時間指定で強制的にオフにする', cfgAgeLockDesc: '1〜50時間のあいだ「18歳以上」をオフにし、オンに戻せなくします (途中で解除できません)。インストールから1ヶ月以上たつまではオンにできません。', cfgAgeLockUnit: '時間', cfgAgeLockBtn: '強制オフ',
     cfgPetTitle: '出てくる仲間', cfgPetLabel: 'お知らせに出てくるキャラクター', cfgPetDesc: 'クリアやゲームオーバーなどのお知らせに出てくる仲間を選べます。', cfgPetRandom: 'ランダム', cfgPetCat: '🐱 ねこ', cfgPetDog: '🐶 いぬ', cfgPetRabbit: '🐰 うさぎ', cfgPetNone: '表示しない', cfgPetSaved: 'よろしくね!',
-    abN_bomb: '爆弾', abD_bomb: 'タップで周り3×3を消す', abN_bigbomb: '大爆弾', abD_bigbomb: 'タップで周り5×5を消す', abN_colorbomb: 'カラー爆弾', abD_colorbomb: '同じ色をまとめて消す', abN_tblock: 'Tブロック', abD_tblock: '2個以上つながると消える特別なブロック', abN_rainbow: '虹ブロック', abD_rainbow: 'どの色ともつながる', abN_golden: 'ゴールデン', abD_golden: '得点が多めに入る色ブロック', abN_shift: 'シフト', abD_shift: '1手ごとに色が順番に変わる', abN_shiftplus: 'シフト+', abD_shiftplus: '1手ごとに色がランダムに変わる', abN_mixed: '混合ブロック', abD_mixed: 'いくつかの色が混ざる。タップで1色ずつはがれる', abN_hp: 'HPブロック', abD_hp: '2〜3回消さないとなくならない', abN_bombonly: '爆弾専用', abD_bombonly: '爆弾でしか壊せない', abN_box: '箱ブロック', abD_box: '周りを消すと壊れる', abN_frozen: '氷ブロック', abD_frozen: '隣を消すと溶ける', abN_barrier: '防壁ブロック', abD_barrier: '壁のある方向にはつながらない色ブロック', abN_protector: 'プロテクター', abD_protector: '直接は壊せない。周りのマスを守る。隣を消すと削れる', abN_obstacle: 'おじゃまブロック', abD_obstacle: '毎手動き回る、壊せないブロック (1個)', abN_poison: '毒源', abD_poison: '真ん中に1つ。壊せない', abN_mine: '地雷', abD_mine: 'HP3。なくなると爆発して周りを巻き込む', abN_icebomb: '氷爆弾', abD_icebomb: '数ターンで爆発して周りを凍らせる', abN_evilbomb: '害悪爆弾', abD_evilbomb: '5ターンで爆発し、しばらく穴をあける', abN_constrbomb: '工事現場爆弾', abD_constrbomb: '爆発すると周りがしばらくタップできなくなる', abN_mystery: '謎ブロック', abD_mystery: '消すまで何が起きるかわからない', abN_present: 'プレゼント', abD_present: '壊すと特殊ブロックがランダムで出る', abN_gblock: 'Gブロック', abD_gblock: '1ターンごとに上下左右に動く', abN_clock: '時計ブロック', abD_clock: 'タイムアタック用 (このモードでは普通のブロック)', abG_bomb: '💣 爆弾・消す道具', abG_color: '🎨 色が特別なブロック', abG_tough: '🧱 かたい・じゃまなブロック', abG_danger: '⚠️ 危ないブロック', abG_other: '✨ そのほか', abPanelBtn: '🧩 ブロック設定', abPanelTitle: '🧩 出てくるブロック', abPanelHelp: 'チェックしたブロックが盤面に出てきます。解放したモードのブロックほど、ここに増えていきます。', abAllOn: '全部ON', abAllOff: '全部OFF', abDefault: '初期設定', abStart: '✅ この設定で始める', abOnCount: '個ON',
+    abLockedHint: 'ほかのモードで見つけると使えるようになる', abPresetTitle: '⭐ おすすめセット', abPresetEasy: '🌱 かんたん', abPresetBombs: '💣 爆弾祭り', abPresetHell: '🔥 地獄', abNoRecord: '📝 このモードはランキング・記録・実績の対象外です（実績「自作工事現場」だけは取れます）', abN_bomb: '爆弾', abD_bomb: 'タップで周り3×3を消す', abN_bigbomb: '大爆弾', abD_bigbomb: 'タップで周り5×5を消す', abN_colorbomb: 'カラー爆弾', abD_colorbomb: '同じ色をまとめて消す', abN_tblock: 'Tブロック', abD_tblock: '2個以上つながると消える特別なブロック', abN_rainbow: '虹ブロック', abD_rainbow: 'どの色ともつながる', abN_golden: 'ゴールデン', abD_golden: '得点が多めに入る色ブロック', abN_shift: 'シフト', abD_shift: '1手ごとに色が順番に変わる', abN_shiftplus: 'シフト+', abD_shiftplus: '1手ごとに色がランダムに変わる', abN_mixed: '混合ブロック', abD_mixed: 'いくつかの色が混ざる。タップで1色ずつはがれる', abN_hp: 'HPブロック', abD_hp: '2〜3回消さないとなくならない', abN_bombonly: '爆弾専用', abD_bombonly: '爆弾でしか壊せない', abN_box: '箱ブロック', abD_box: '周りを消すと壊れる', abN_frozen: '氷ブロック', abD_frozen: '隣を消すと溶ける', abN_barrier: '防壁ブロック', abD_barrier: '壁のある方向にはつながらない色ブロック', abN_protector: 'プロテクター', abD_protector: '直接は壊せない。周りのマスを守る。隣を消すと削れる', abN_obstacle: 'おじゃまブロック', abD_obstacle: '毎手動き回る、壊せないブロック (1個)', abN_poison: '毒源', abD_poison: '真ん中に1つ。壊せない', abN_mine: '地雷', abD_mine: 'HP3。なくなると爆発して周りを巻き込む', abN_icebomb: '氷爆弾', abD_icebomb: '数ターンで爆発して周りを凍らせる', abN_evilbomb: '害悪爆弾', abD_evilbomb: '5ターンで爆発し、しばらく穴をあける', abN_constrbomb: '工事現場爆弾', abD_constrbomb: '爆発すると周りがしばらくタップできなくなる', abN_mystery: '謎ブロック', abD_mystery: '消すまで何が起きるかわからない', abN_present: 'プレゼント', abD_present: '壊すと特殊ブロックがランダムで出る', abN_gblock: 'Gブロック', abD_gblock: '1ターンごとに上下左右に動く', abN_clock: '時計ブロック', abD_clock: 'タイムアタック用 (このモードでは普通のブロック)', abG_bomb: '💣 爆弾・消す道具', abG_color: '🎨 色が特別なブロック', abG_tough: '🧱 かたい・じゃまなブロック', abG_danger: '⚠️ 危ないブロック', abG_other: '✨ そのほか', abPanelBtn: '🧩 ブロック設定', abPanelTitle: '🧩 出てくるブロック', abPanelHelp: 'チェックしたブロックが盤面に出てきます。解放したモードのブロックほど、ここに増えていきます。', abAllOn: '全部ON', abAllOff: '全部OFF', abDefault: '初期設定', abStart: '✅ この設定で始める', abOnCount: '個ON',
     cfgAgeTitle: '年齢確認', cfgAgeToggle: '私は18歳以上です', cfgAgeDesc: 'アプリ内購入(💎・プレミアム・パック・支援など)を利用するにはチェックが必要です。未成年の方は保護者の同意を得てください。インストール(または同じアカウントの初回ログイン)から1ヶ月たつとオンにできます(誤購入防止のため)。',
     cfgShowBase64: '🔢 64進数スコアを表示', cfgShowBase64Desc: 'ステータス欄に64進数スコア (例: a2m e+100) を表示する',
     cfgConfirmUnclaimedDesc:'20×20モードで木ノード(t)・キャッシュカード(CS)に変換せずゲーム終了しようとした時に確認する (木ノード解禁で出現)',
@@ -49714,7 +49744,7 @@ const I18N = {
     cfgExitWarn: '🚪 Warn before leaving', cfgExitWarnDesc: 'Show a confirm dialog when pressing back, reloading, or closing the tab (prevents accidental restart)',
     cfgAgeLockTitle: 'Force this setting OFF for a set time', cfgAgeLockDesc: 'Turns "18 or older" OFF for 1–50 hours and prevents turning it back ON (cannot be cancelled). It can only be turned ON once a month has passed since installation.', cfgAgeLockUnit: 'hours', cfgAgeLockBtn: 'Force OFF',
     cfgPetTitle: 'Companion', cfgPetLabel: 'Character in notices', cfgPetDesc: 'Choose who appears in notices such as clears and game over.', cfgPetRandom: 'Random', cfgPetCat: '🐱 Cat', cfgPetDog: '🐶 Dog', cfgPetRabbit: '🐰 Rabbit', cfgPetNone: 'Hide', cfgPetSaved: 'Nice to meet you!',
-    abN_bomb: 'Bomb', abD_bomb: 'Tap to clear the 3×3 around it', abN_bigbomb: 'Big bomb', abD_bigbomb: 'Tap to clear the 5×5 around it', abN_colorbomb: 'Color bomb', abD_colorbomb: 'Clears every block of one color', abN_tblock: 'T block', abD_tblock: 'A special block that clears in pairs', abN_rainbow: 'Rainbow block', abD_rainbow: 'Connects with any color', abN_golden: 'Golden', abD_golden: 'A colored block worth more points', abN_shift: 'Shift', abD_shift: 'Changes color in order every move', abN_shiftplus: 'Shift+', abD_shiftplus: 'Changes to a random color every move', abN_mixed: 'Mixed block', abD_mixed: 'Several colors mixed; each tap peels one off', abN_hp: 'HP block', abD_hp: 'Needs 2–3 clears to break', abN_bombonly: 'Bomb-only', abD_bombonly: 'Only bombs can break it', abN_box: 'Box block', abD_box: 'Breaks when you clear next to it', abN_frozen: 'Frozen block', abD_frozen: 'Thaws when you clear next to it', abN_barrier: 'Barrier block', abD_barrier: 'A colored block that does not connect through its walls', abN_protector: 'Protector', abD_protector: 'Cannot be tapped, guards the ring around it, wears down when neighbors clear', abN_obstacle: 'Obstacle', abD_obstacle: 'One unbreakable block that moves every turn', abN_poison: 'Poison source', abD_poison: 'One in the center. Cannot be broken', abN_mine: 'Mine', abD_mine: 'HP 3. Explodes and takes out its neighbors', abN_icebomb: 'Ice bomb', abD_icebomb: 'Explodes after a few turns and freezes nearby blocks', abN_evilbomb: 'Evil bomb', abD_evilbomb: 'Explodes in 5 turns and leaves holes for a while', abN_constrbomb: 'Construction bomb', abD_constrbomb: 'When it goes off, nearby cells cannot be tapped for a while', abN_mystery: 'Mystery block', abD_mystery: 'You never know what happens until you clear it', abN_present: 'Present', abD_present: 'Breaking it spawns a random special block', abN_gblock: 'G block', abD_gblock: 'Moves up/down/left/right every turn', abN_clock: 'Clock block', abD_clock: 'For Time Attack (a plain block in this mode)', abG_bomb: '💣 Bombs & tools', abG_color: '🎨 Special colored blocks', abG_tough: '🧱 Tough & blocking', abG_danger: '⚠️ Dangerous blocks', abG_other: '✨ Others', abPanelBtn: '🧩 Blocks', abPanelTitle: '🧩 Blocks that appear', abPanelHelp: 'Checked blocks appear on the board. Unlocking more modes adds more blocks here.', abAllOn: 'All on', abAllOff: 'All off', abDefault: 'Default', abStart: '✅ Start with these', abOnCount: ' on',
+    abLockedHint: 'Find it in another mode to unlock it here', abPresetTitle: '⭐ Presets', abPresetEasy: '🌱 Easy', abPresetBombs: '💣 Bomb party', abPresetHell: '🔥 Hell', abNoRecord: '📝 This mode does not count for rankings, records or achievements (except the "Custom Zone" achievement)', abN_bomb: 'Bomb', abD_bomb: 'Tap to clear the 3×3 around it', abN_bigbomb: 'Big bomb', abD_bigbomb: 'Tap to clear the 5×5 around it', abN_colorbomb: 'Color bomb', abD_colorbomb: 'Clears every block of one color', abN_tblock: 'T block', abD_tblock: 'A special block that clears in pairs', abN_rainbow: 'Rainbow block', abD_rainbow: 'Connects with any color', abN_golden: 'Golden', abD_golden: 'A colored block worth more points', abN_shift: 'Shift', abD_shift: 'Changes color in order every move', abN_shiftplus: 'Shift+', abD_shiftplus: 'Changes to a random color every move', abN_mixed: 'Mixed block', abD_mixed: 'Several colors mixed; each tap peels one off', abN_hp: 'HP block', abD_hp: 'Needs 2–3 clears to break', abN_bombonly: 'Bomb-only', abD_bombonly: 'Only bombs can break it', abN_box: 'Box block', abD_box: 'Breaks when you clear next to it', abN_frozen: 'Frozen block', abD_frozen: 'Thaws when you clear next to it', abN_barrier: 'Barrier block', abD_barrier: 'A colored block that does not connect through its walls', abN_protector: 'Protector', abD_protector: 'Cannot be tapped, guards the ring around it, wears down when neighbors clear', abN_obstacle: 'Obstacle', abD_obstacle: 'One unbreakable block that moves every turn', abN_poison: 'Poison source', abD_poison: 'One in the center. Cannot be broken', abN_mine: 'Mine', abD_mine: 'HP 3. Explodes and takes out its neighbors', abN_icebomb: 'Ice bomb', abD_icebomb: 'Explodes after a few turns and freezes nearby blocks', abN_evilbomb: 'Evil bomb', abD_evilbomb: 'Explodes in 5 turns and leaves holes for a while', abN_constrbomb: 'Construction bomb', abD_constrbomb: 'When it goes off, nearby cells cannot be tapped for a while', abN_mystery: 'Mystery block', abD_mystery: 'You never know what happens until you clear it', abN_present: 'Present', abD_present: 'Breaking it spawns a random special block', abN_gblock: 'G block', abD_gblock: 'Moves up/down/left/right every turn', abN_clock: 'Clock block', abD_clock: 'For Time Attack (a plain block in this mode)', abG_bomb: '💣 Bombs & tools', abG_color: '🎨 Special colored blocks', abG_tough: '🧱 Tough & blocking', abG_danger: '⚠️ Dangerous blocks', abG_other: '✨ Others', abPanelBtn: '🧩 Blocks', abPanelTitle: '🧩 Blocks that appear', abPanelHelp: 'Checked blocks appear on the board. Unlocking more modes adds more blocks here.', abAllOn: 'All on', abAllOff: 'All off', abDefault: 'Default', abStart: '✅ Start with these', abOnCount: ' on',
     cfgAgeTitle: 'Age verification', cfgAgeToggle: 'I am 18 or older', cfgAgeDesc: 'Required to use in-app purchases (gems, premium, packs, support, etc.). Minors must have a guardian\'s consent. It can be turned on 1 month after install (or after first signing in with the same account) to prevent accidental purchases.',
     cfgShowBase64: '🔢 Show base-64 score', cfgShowBase64Desc: 'Show the base-64 score (e.g. a2m e+100) in the status panel',
     cfgConfirmUnclaimedDesc:'Ask for confirmation when ending a 20×20 game without converting treepoint (t) / Cash Card (CS) (appears when Tree Node is unlocked)',
@@ -52194,7 +52224,7 @@ const I18N = {
     cfgExitWarn: '🚪 이탈 시 경고', cfgExitWarnDesc: '뒤로가기·새로고침·탭 닫기 시 확인 대화상자를 표시 (실수로 처음부터가 되는 것을 방지)',
     cfgAgeLockTitle: '이 설정을 지정 시간 동안 강제로 끄기', cfgAgeLockDesc: '1~50시간 동안 "18세 이상"을 끄고 다시 켤 수 없게 합니다 (도중에 해제 불가). 설치 후 1개월이 지나야 켤 수 있습니다.', cfgAgeLockUnit: '시간', cfgAgeLockBtn: '강제 끄기',
     cfgPetTitle: '함께하는 친구', cfgPetLabel: '알림에 나오는 캐릭터', cfgPetDesc: '클리어나 게임 오버 등의 알림에 나오는 친구를 고를 수 있습니다.', cfgPetRandom: '랜덤', cfgPetCat: '🐱 고양이', cfgPetDog: '🐶 강아지', cfgPetRabbit: '🐰 토끼', cfgPetNone: '표시 안 함', cfgPetSaved: '잘 부탁해!',
-    abN_bomb: '폭탄', abD_bomb: '탭하면 주변 3×3 제거', abN_bigbomb: '큰 폭탄', abD_bigbomb: '탭하면 주변 5×5 제거', abN_colorbomb: '컬러 폭탄', abD_colorbomb: '같은 색을 한꺼번에 제거', abN_tblock: 'T 블록', abD_tblock: '2개 이상 이어지면 사라짐', abN_rainbow: '무지개 블록', abD_rainbow: '어떤 색과도 이어짐', abN_golden: '골든', abD_golden: '점수를 더 주는 색 블록', abN_shift: '시프트', abD_shift: '한 수마다 색이 순서대로 바뀜', abN_shiftplus: '시프트+', abD_shiftplus: '한 수마다 색이 무작위로 바뀜', abN_mixed: '혼합 블록', abD_mixed: '여러 색이 섞임. 탭할 때마다 한 색씩 벗겨짐', abN_hp: 'HP 블록', abD_hp: '2~3번 지워야 사라짐', abN_bombonly: '폭탄 전용', abD_bombonly: '폭탄으로만 부술 수 있음', abN_box: '상자 블록', abD_box: '주변을 지우면 부서짐', abN_frozen: '얼음 블록', abD_frozen: '옆을 지우면 녹음', abN_barrier: '방벽 블록', abD_barrier: '벽이 있는 쪽으로는 이어지지 않는 색 블록', abN_protector: '프로텍터', abD_protector: '직접 부술 수 없고 주변을 지킴. 옆을 지우면 깎임', abN_obstacle: '방해 블록', abD_obstacle: '매 수 움직이는 부술 수 없는 블록 (1개)', abN_poison: '독 원천', abD_poison: '가운데 1개. 부술 수 없음', abN_mine: '지뢰', abD_mine: 'HP3. 사라질 때 폭발해 주변을 휩쓸음', abN_icebomb: '얼음 폭탄', abD_icebomb: '몇 턴 후 폭발해 주변을 얼림', abN_evilbomb: '해악 폭탄', abD_evilbomb: '5턴 후 폭발하고 잠시 구멍을 냄', abN_constrbomb: '공사장 폭탄', abD_constrbomb: '폭발하면 주변을 잠시 탭할 수 없음', abN_mystery: '수수께끼 블록', abD_mystery: '지우기 전까지 무슨 일이 일어날지 모름', abN_present: '선물', abD_present: '부수면 특수 블록이 무작위로 나옴', abN_gblock: 'G 블록', abD_gblock: '매 턴 상하좌우로 움직임', abN_clock: '시계 블록', abD_clock: '타임어택용 (이 모드에서는 일반 블록)', abG_bomb: '💣 폭탄·도구', abG_color: '🎨 특별한 색 블록', abG_tough: '🧱 단단한·방해 블록', abG_danger: '⚠️ 위험한 블록', abG_other: '✨ 기타', abPanelBtn: '🧩 블록 설정', abPanelTitle: '🧩 나오는 블록', abPanelHelp: '체크한 블록이 판에 나옵니다. 해금한 모드가 많을수록 여기에 블록이 늘어납니다.', abAllOn: '모두 ON', abAllOff: '모두 OFF', abDefault: '초기 설정', abStart: '✅ 이 설정으로 시작', abOnCount: '개 ON',
+    abLockedHint: '다른 모드에서 발견하면 여기서 쓸 수 있어요', abPresetTitle: '⭐ 추천 세트', abPresetEasy: '🌱 쉬움', abPresetBombs: '💣 폭탄 축제', abPresetHell: '🔥 지옥', abNoRecord: '📝 이 모드는 랭킹·기록·업적 대상이 아닙니다 (업적 「직접 만든 공사장」만 획득 가능)', abN_bomb: '폭탄', abD_bomb: '탭하면 주변 3×3 제거', abN_bigbomb: '큰 폭탄', abD_bigbomb: '탭하면 주변 5×5 제거', abN_colorbomb: '컬러 폭탄', abD_colorbomb: '같은 색을 한꺼번에 제거', abN_tblock: 'T 블록', abD_tblock: '2개 이상 이어지면 사라짐', abN_rainbow: '무지개 블록', abD_rainbow: '어떤 색과도 이어짐', abN_golden: '골든', abD_golden: '점수를 더 주는 색 블록', abN_shift: '시프트', abD_shift: '한 수마다 색이 순서대로 바뀜', abN_shiftplus: '시프트+', abD_shiftplus: '한 수마다 색이 무작위로 바뀜', abN_mixed: '혼합 블록', abD_mixed: '여러 색이 섞임. 탭할 때마다 한 색씩 벗겨짐', abN_hp: 'HP 블록', abD_hp: '2~3번 지워야 사라짐', abN_bombonly: '폭탄 전용', abD_bombonly: '폭탄으로만 부술 수 있음', abN_box: '상자 블록', abD_box: '주변을 지우면 부서짐', abN_frozen: '얼음 블록', abD_frozen: '옆을 지우면 녹음', abN_barrier: '방벽 블록', abD_barrier: '벽이 있는 쪽으로는 이어지지 않는 색 블록', abN_protector: '프로텍터', abD_protector: '직접 부술 수 없고 주변을 지킴. 옆을 지우면 깎임', abN_obstacle: '방해 블록', abD_obstacle: '매 수 움직이는 부술 수 없는 블록 (1개)', abN_poison: '독 원천', abD_poison: '가운데 1개. 부술 수 없음', abN_mine: '지뢰', abD_mine: 'HP3. 사라질 때 폭발해 주변을 휩쓸음', abN_icebomb: '얼음 폭탄', abD_icebomb: '몇 턴 후 폭발해 주변을 얼림', abN_evilbomb: '해악 폭탄', abD_evilbomb: '5턴 후 폭발하고 잠시 구멍을 냄', abN_constrbomb: '공사장 폭탄', abD_constrbomb: '폭발하면 주변을 잠시 탭할 수 없음', abN_mystery: '수수께끼 블록', abD_mystery: '지우기 전까지 무슨 일이 일어날지 모름', abN_present: '선물', abD_present: '부수면 특수 블록이 무작위로 나옴', abN_gblock: 'G 블록', abD_gblock: '매 턴 상하좌우로 움직임', abN_clock: '시계 블록', abD_clock: '타임어택용 (이 모드에서는 일반 블록)', abG_bomb: '💣 폭탄·도구', abG_color: '🎨 특별한 색 블록', abG_tough: '🧱 단단한·방해 블록', abG_danger: '⚠️ 위험한 블록', abG_other: '✨ 기타', abPanelBtn: '🧩 블록 설정', abPanelTitle: '🧩 나오는 블록', abPanelHelp: '체크한 블록이 판에 나옵니다. 해금한 모드가 많을수록 여기에 블록이 늘어납니다.', abAllOn: '모두 ON', abAllOff: '모두 OFF', abDefault: '초기 설정', abStart: '✅ 이 설정으로 시작', abOnCount: '개 ON',
     cfgAgeTitle: '연령 확인', cfgAgeToggle: '나는 만 18세 이상입니다', cfgAgeDesc: '인앱 구매(💎·프리미엄·팩·후원 등)를 이용하려면 체크가 필요합니다. 미성년자는 보호자의 동의를 받으세요. 실수 구매 방지를 위해 설치(또는 같은 계정의 첫 로그인) 후 1개월이 지나면 켤 수 있습니다.',
     cfgShowBase64: '🔢 64진수 점수 표시', cfgShowBase64Desc: '상태창에 64진수 점수 (예: a2m e+100) 를 표시',
     cfgConfirmUnclaimedDesc:'20×20 모드에서 나무 노드(t)・캐시 카드(CS) 로 변환하지 않고 게임을 종료하려 할 때 확인 (나무 노드 해제 시 표시)',
@@ -54668,7 +54698,7 @@ const I18N = {
     cfgExitWarn: '🚪 离开时警告', cfgExitWarnDesc: '按返回·刷新·关闭标签时显示确认对话框 (防止误操作导致从头开始)',
     cfgAgeLockTitle: '将此设置强制关闭指定时间', cfgAgeLockDesc: '在1~50小时内关闭「已满18岁」且无法重新开启 (中途无法解除)。安装满1个月后才能开启。', cfgAgeLockUnit: '小时', cfgAgeLockBtn: '强制关闭',
     cfgPetTitle: '伙伴', cfgPetLabel: '提示中出现的角色', cfgPetDesc: '可以选择在通关、游戏结束等提示中出现的伙伴。', cfgPetRandom: '随机', cfgPetCat: '🐱 猫', cfgPetDog: '🐶 狗', cfgPetRabbit: '🐰 兔子', cfgPetNone: '不显示', cfgPetSaved: '请多关照!',
-    abN_bomb: '炸弹', abD_bomb: '点击消除周围3×3', abN_bigbomb: '大炸弹', abD_bigbomb: '点击消除周围5×5', abN_colorbomb: '彩色炸弹', abD_colorbomb: '一次消除同色方块', abN_tblock: 'T方块', abD_tblock: '两个以上相连即可消除', abN_rainbow: '彩虹方块', abD_rainbow: '可与任何颜色相连', abN_golden: '金色方块', abD_golden: '得分更多的颜色方块', abN_shift: '变色', abD_shift: '每步按顺序变色', abN_shiftplus: '变色+', abD_shiftplus: '每步随机变色', abN_mixed: '混合方块', abD_mixed: '混合多种颜色，每次点击剥离一色', abN_hp: 'HP方块', abD_hp: '需要消除2~3次', abN_bombonly: '仅炸弹', abD_bombonly: '只能用炸弹破坏', abN_box: '箱子方块', abD_box: '消除旁边的方块即可破坏', abN_frozen: '冰块', abD_frozen: '消除旁边的方块后融化', abN_barrier: '防壁方块', abD_barrier: '有墙的方向无法相连的颜色方块', abN_protector: '守护者', abD_protector: '无法直接破坏，守护周围，消除旁边时会被削弱', abN_obstacle: '障碍方块', abD_obstacle: '每步移动、无法破坏的方块（1个）', abN_poison: '毒源', abD_poison: '中央一个，无法破坏', abN_mine: '地雷', abD_mine: 'HP3，消失时爆炸波及周围', abN_icebomb: '冰炸弹', abD_icebomb: '几回合后爆炸并冻结周围', abN_evilbomb: '邪恶炸弹', abD_evilbomb: '5回合后爆炸，暂时留下空洞', abN_constrbomb: '施工炸弹', abD_constrbomb: '爆炸后周围暂时无法点击', abN_mystery: '谜之方块', abD_mystery: '消除之前不知道会发生什么', abN_present: '礼物', abD_present: '破坏后随机出现特殊方块', abN_gblock: 'G方块', abD_gblock: '每回合上下左右移动', abN_clock: '时钟方块', abD_clock: '计时挑战用（本模式中为普通方块）', abG_bomb: '💣 炸弹·道具', abG_color: '🎨 特殊颜色方块', abG_tough: '🧱 坚硬·妨碍方块', abG_danger: '⚠️ 危险方块', abG_other: '✨ 其他', abPanelBtn: '🧩 方块设置', abPanelTitle: '🧩 出现的方块', abPanelHelp: '勾选的方块会出现在棋盘上。解锁的模式越多，这里的方块就越多。', abAllOn: '全部开启', abAllOff: '全部关闭', abDefault: '默认', abStart: '✅ 以此设置开始', abOnCount: '个开启',
+    abLockedHint: '在其他模式中发现后即可在此使用', abPresetTitle: '⭐ 推荐组合', abPresetEasy: '🌱 简单', abPresetBombs: '💣 炸弹派对', abPresetHell: '🔥 地狱', abNoRecord: '📝 本模式不计入排行榜、记录和成就（仅「自制施工现场」成就可获得）', abN_bomb: '炸弹', abD_bomb: '点击消除周围3×3', abN_bigbomb: '大炸弹', abD_bigbomb: '点击消除周围5×5', abN_colorbomb: '彩色炸弹', abD_colorbomb: '一次消除同色方块', abN_tblock: 'T方块', abD_tblock: '两个以上相连即可消除', abN_rainbow: '彩虹方块', abD_rainbow: '可与任何颜色相连', abN_golden: '金色方块', abD_golden: '得分更多的颜色方块', abN_shift: '变色', abD_shift: '每步按顺序变色', abN_shiftplus: '变色+', abD_shiftplus: '每步随机变色', abN_mixed: '混合方块', abD_mixed: '混合多种颜色，每次点击剥离一色', abN_hp: 'HP方块', abD_hp: '需要消除2~3次', abN_bombonly: '仅炸弹', abD_bombonly: '只能用炸弹破坏', abN_box: '箱子方块', abD_box: '消除旁边的方块即可破坏', abN_frozen: '冰块', abD_frozen: '消除旁边的方块后融化', abN_barrier: '防壁方块', abD_barrier: '有墙的方向无法相连的颜色方块', abN_protector: '守护者', abD_protector: '无法直接破坏，守护周围，消除旁边时会被削弱', abN_obstacle: '障碍方块', abD_obstacle: '每步移动、无法破坏的方块（1个）', abN_poison: '毒源', abD_poison: '中央一个，无法破坏', abN_mine: '地雷', abD_mine: 'HP3，消失时爆炸波及周围', abN_icebomb: '冰炸弹', abD_icebomb: '几回合后爆炸并冻结周围', abN_evilbomb: '邪恶炸弹', abD_evilbomb: '5回合后爆炸，暂时留下空洞', abN_constrbomb: '施工炸弹', abD_constrbomb: '爆炸后周围暂时无法点击', abN_mystery: '谜之方块', abD_mystery: '消除之前不知道会发生什么', abN_present: '礼物', abD_present: '破坏后随机出现特殊方块', abN_gblock: 'G方块', abD_gblock: '每回合上下左右移动', abN_clock: '时钟方块', abD_clock: '计时挑战用（本模式中为普通方块）', abG_bomb: '💣 炸弹·道具', abG_color: '🎨 特殊颜色方块', abG_tough: '🧱 坚硬·妨碍方块', abG_danger: '⚠️ 危险方块', abG_other: '✨ 其他', abPanelBtn: '🧩 方块设置', abPanelTitle: '🧩 出现的方块', abPanelHelp: '勾选的方块会出现在棋盘上。解锁的模式越多，这里的方块就越多。', abAllOn: '全部开启', abAllOff: '全部关闭', abDefault: '默认', abStart: '✅ 以此设置开始', abOnCount: '个开启',
     cfgAgeTitle: '年龄确认', cfgAgeToggle: '我已年满18岁', cfgAgeDesc: '使用应用内购买(💎·高级·礼包·支持等)需要勾选。未成年人须征得监护人同意。为防止误购，安装（或同一账号首次登录）1 个月后才能开启。',
     cfgShowBase64: '🔢 显示64进制分数', cfgShowBase64Desc: '在状态栏显示64进制分数 (例: a2m e+100)',
     cfgConfirmUnclaimedDesc:'在20×20模式中未将树节点(t)・现金卡(CS)转换就结束游戏时进行确认 (解锁树节点后出现)',
