@@ -3804,7 +3804,7 @@ Tブロック専用: 1</div>
 
 <script type="module">
   import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-  import { getDatabase, ref, push, onValue, query, orderByChild, limitToLast, limitToFirst, update, remove, set, get, child, equalTo }
+  import { getDatabase, ref, push, onValue, query, orderByChild, limitToLast, limitToFirst, update, remove, set, get, child, equalTo , serverTimestamp }
     from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
   import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, sendPasswordResetEmail, signOut, onAuthStateChanged, sendEmailVerification, reload, signInAnonymously, deleteUser }
     from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
@@ -5427,7 +5427,7 @@ Tブロック専用: 1</div>
   async function _doDeleteMyAccount(u, _al){
     if(!u || _isAdminEmail(u.email)){ _al('👑 管理者アカウントは削除できません。', { icon:'🚫', title:'アカウント削除' }); return; }
     const uid = u.uid;
-    const own = ['userSaves/','profileIds/','userDevices/','vs_fail/','vs_daily/','vs_key_ranking/','event_rankings/','vs_key_history/','mod_codes/','userEmails/'];
+    const own = ['userSaves/','profileIds/','firstSeenAt/','userDevices/','vs_fail/','vs_daily/','vs_key_ranking/','event_rankings/','vs_key_history/','mod_codes/','userEmails/'];
     for(const p of own){ try { await remove(ref(_cDb, p + uid)); } catch(e){ console.warn('[deleteAccount]', p, e); } }
     try {
       const snap = await get(query(ref(_cDb, 'world_rankings'), orderByChild('uid'), equalTo(uid)));
@@ -5496,6 +5496,7 @@ Tブロック専用: 1</div>
     _currentGoogleUser = user || null;
     try { if(typeof window.renderProfileId === 'function') window.renderProfileId(); } catch(e){}
     if(user && user.uid) setTimeout(function(){ try { if(typeof window._pidSyncAccount === 'function') window._pidSyncAccount(); } catch(e){} }, 1000);
+    if(user && user.uid) setTimeout(function(){ try { if(typeof window._acctFirstSeenSync === 'function') window._acctFirstSeenSync(); } catch(e){} }, 1200);   // 🔞 課金の1か月判定をアカウントで引き継ぐ
     // ☁️ いまログインした (起動時のログイン状態の復元ではない) → クラウドのセーブデータを即読み込み
     if(user && user.uid && _bdFreshLogin){ _bdFreshLogin = false; _markActivity(); setTimeout(_bdLoadCloudAfterLogin, 1500); }
     // 🆕 ユーザー名が無いまま登録された場合、プロフィールに「名無しのユーザー」を自動設定
@@ -5754,6 +5755,19 @@ Tブロック専用: 1</div>
     const u = _currentGoogleUser; if(!u || !u.uid || window._maintenanceOn) return { ok:false };
     try { await set(ref(_authDb, 'profileIds/' + u.uid), rec); return { ok:true, uid:u.uid }; }
     catch(e){ console.warn('[pid] cloud put failed', e); return { ok:false }; }
+  };
+  // 🔞 アカウントの初回プレイ日時 firstSeenAt/{uid}
+  //   課金の「インストールから1か月」を、機種変更・再インストールでも引き継ぐために使う。
+  //   初めてのときだけサーバー時刻で書き込む (ルールで「1回だけ・サーバー時刻と同じ値」に限定 = 過去の日付にはできない)。
+  window._acctFirstSeenSync = async function(){
+    const u = _currentGoogleUser; if(!u || !u.uid || window._maintenanceOn) return;
+    try {
+      const r = ref(_authDb, 'firstSeenAt/' + u.uid);
+      let sn = await get(r);
+      if(!sn.exists()){ await set(r, serverTimestamp()); sn = await get(r); }
+      const v = Number(sn && sn.val()) || 0;
+      if(v > 0 && typeof window._ageSetAccountFirstSeen === 'function') window._ageSetAccountFirstSeen(v);
+    } catch(e){ console.warn('[firstSeen] sync failed', e); }
   };
   const _userSavesRef = ref(_authDb, 'userSaves');
   window.cloudSaveData = async function cloudSaveData(){
@@ -20815,15 +20829,30 @@ function _ageFirstSeen(){
   }
   return t
 }
-// インストール日時 (Android はOSの記録を優先)
+// 🔞 ログイン中アカウントの初回プレイ日時 (サーバー時刻)。端末に覚えておき、早い方を使う
+//   → 機種変更・再インストールでも、同じアカウントでログインすれば1か月の待ちがリセットされない
+const AGE_ACCOUNT_FIRST_KEY = 'blockdestory_accountFirstSeenAt'
+function _ageAccountFirstSeen(){ try { return Number(localStorage.getItem(AGE_ACCOUNT_FIRST_KEY)) || 0 } catch(e){ return 0 } }
+window._ageSetAccountFirstSeen = function(t){
+  t = Number(t) || 0
+  if(!(t > 0) || t > Date.now() + 86400000) return
+  const cur = _ageAccountFirstSeen()
+  if(!cur || t < cur){ try { localStorage.setItem(AGE_ACCOUNT_FIRST_KEY, String(t)) } catch(e){} }
+  try { if(typeof updateAgeSettingUI === 'function') updateAgeSettingUI() } catch(e){}
+}
+// インストール日時 (Android はOSの記録を優先)。アカウントの初回プレイの方が早ければそちら
 function getInstallTime(){
+  let t = 0
   try {
     if(window.AndroidDevice && typeof window.AndroidDevice.getFirstInstallTime === 'function'){
       const n = Number(window.AndroidDevice.getFirstInstallTime()) || 0
-      if(n > 0) return n
+      if(n > 0) t = n
     }
   } catch(e){}
-  return _ageFirstSeen()
+  if(!t) t = _ageFirstSeen()
+  const acct = _ageAccountFirstSeen()
+  if(acct > 0 && acct < t) t = acct
+  return t
 }
 // インストール日時 + 1ヶ月 (暦の1ヶ月)
 function ageEligibleAt(){

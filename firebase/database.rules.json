@@ -338,6 +338,13 @@
       }
     },
 
+    "firstSeenAt": {
+      "$uid": {
+        ".read": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.uid === $uid )",
+        ".write": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.uid === $uid && ( !data.exists() || !newData.exists() ) )",
+        ".validate": "newData.isNumber() && newData.val() === now"
+      }
+    },
     "userDevices": {
       "$uid": {
         ".read": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.uid === $uid )",
