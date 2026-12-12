@@ -2594,7 +2594,11 @@ body[data-bd-alert-size="large"] .bd-alert-btn { padding: 12px 28px; font-size: 
   // 代替策: 自作モーダルを表示しつつ、フォールバックで原生confirmを返す。
   // ただしユーザーが見やすいので、即時には自作モーダルでクリック待ちにする。
   // ここでは互換性を優先して原生のままにしておく。
-  // window.confirm は変更しない (同期戻り値が必要なため)
+  // 🪟 自作モーダル以外は使わない: 標準の confirm / prompt は出さない。
+  //   ゲーム内の確認はすべて appConfirm (自作モーダル) を使う。標準 confirm は
+  //   appConfirm が無い場合の予備としてしか呼ばれないので、出さずに「いいえ」扱いにする。
+  window.confirm = function(msg){ try{ console.warn('[confirm blocked]', msg); }catch(e){} return false; };
+  window.prompt  = function(msg){ try{ console.warn('[prompt blocked]', msg); }catch(e){} return null; };
 })();
 </script>
 
@@ -7909,7 +7913,7 @@ try{
   window._nativeAlert = (typeof window.alert === 'function') ? window.alert.bind(window) : null
   window.alert = function(m){
     try{ appAlert(String(m == null ? '' : m)) }
-    catch(e){ try{ if(window._nativeAlert) window._nativeAlert(m) }catch(e2){} }
+    catch(e){ try{ console.log('[alert]', m) }catch(e2){} }   // 標準 alert には戻さない (自作モーダル以外厳禁)
   }
 }catch(e){}
 // 🔁 同期 confirm() の置き換え用ゲート。

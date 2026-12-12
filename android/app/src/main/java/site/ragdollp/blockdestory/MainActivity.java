@@ -20,7 +20,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebChromeClient;
 import android.webkit.WebViewClient;
-import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -250,6 +249,29 @@ public class MainActivity extends Activity {
         //   動かすには onShowFileChooser の実装が必須。未実装だと WebView 内の
         //   ファイル選択は何も起きない (「写真ができない」原因)。
         webView.setWebChromeClient(new WebChromeClient() {
+            // 🪟 WebView 標準の alert / confirm / prompt / 離脱確認ダイアログは出さない
+            //   (ゲーム側で自作モーダルに置き換え済み。万一呼ばれても標準ダイアログは表示しない)
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message, android.webkit.JsResult result) {
+                result.confirm();
+                toast(message);
+                return true;
+            }
+            @Override
+            public boolean onJsConfirm(WebView view, String url, String message, android.webkit.JsResult result) {
+                result.cancel();
+                return true;
+            }
+            @Override
+            public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, android.webkit.JsPromptResult result) {
+                result.cancel();
+                return true;
+            }
+            @Override
+            public boolean onJsBeforeUnload(WebView view, String url, String message, android.webkit.JsResult result) {
+                result.confirm();
+                return true;
+            }
             @Override
             public boolean onShowFileChooser(WebView view,
                                              ValueCallback<Uri[]> callback,
@@ -1011,10 +1033,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    // 🪟 お知らせはゲームの自作モーダル (appAlert) で出す。Android 標準のトースト / ダイアログは使わない。
     void toast(final String msg) {
         runOnUiThread(new Runnable() {
             @Override public void run() {
-                Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+                try {
+                    if (webView == null) return;
+                    String q = org.json.JSONObject.quote(msg == null ? "" : msg);
+                    webView.evaluateJavascript(
+                        "(function(m){try{if(typeof window.appAlert==='function'){window.appAlert(m,{icon:'📱'});}else{console.log('[notice]',m);}}catch(e){}})(" + q + ");",
+                        null);
+                } catch (Throwable ignore) {}
             }
         });
     }
