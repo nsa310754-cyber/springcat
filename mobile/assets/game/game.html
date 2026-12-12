@@ -4934,7 +4934,7 @@ Tブロック専用: 1</div>
   onValue(_cQuery, function(snapshot){
     const data = snapshot.val();
     _allComments = data
-      ? Object.entries(data).map(([id, v]) => Object.assign({ id }, v))
+      ? Object.entries(data).filter(([id]) => /^[-_A-Za-z0-9]{1,40}$/.test(id)).map(([id, v]) => Object.assign({ id }, v))   // 🔒 キーは push() の形だけ (onclick や id 属性に入るため、記号入りのキーは表示しない)
       : [];
     renderComments();
     // Expose for admin panel
@@ -8528,7 +8528,7 @@ const ACHIEVEMENTS = [
       }
       return true
     })() },
-  // 🌳 木の苗8購入 = 全アップグレード(木ノード/ミニ木/木の苗)完了 → すべての自然系ノードコンプリート
+  // 🌳 木の苗8を持っていれば達成 (※ 木ノード/ミニ木の全購入までは確認していない。isAllUpgradesMaxed() は現在どこからも使われていない)
   { id:'all_nature_nodes', tier:'hardcore20', icon:'🌳', check: ()=> (typeof isSeedlingPurchased === 'function') && isSeedlingPurchased('s8') },
   // 🎲 7×7モード 得点 5e+555 (BigNum閾値: log10(5e555) ≈ 555.699)
   { id:'seven_score_5e555', tier:'hardcore20', icon:'🎲', check: ()=> currentMode==='seven' && (function(){
@@ -8981,8 +8981,8 @@ const ACHIEVEMENTS = [
   // ===== 🎲 7×7モード =====
   { id:'seven_first',      tier:'normal',  icon:'🎲', check: ()=> _sevenModePlays >= 1 },
   { id:'seven_play_10',    tier:'hard',    icon:'🎲', check: ()=> _sevenModePlays >= 10 },
-  { id:'seven_point_1',    tier:'normal',  icon:'⑦', check: ()=> (typeof _sevenPoints !== 'undefined') && _sevenPoints >= 1 },
-  { id:'seven_point_1e6',  tier:'extreme', icon:'⑦', check: ()=> (typeof _sevenPoints !== 'undefined') && _sevenPoints >= 1e6 },
+  { id:'seven_point_1',    tier:'normal',  icon:'⑦', check: ()=> (typeof _sevenPoints !== 'undefined') && ((typeof bnLog10 === 'function') ? bnLog10(_sevenPoints) >= 0 : _sevenPoints >= 1) },
+  { id:'seven_point_1e6',  tier:'extreme', icon:'⑦', check: ()=> (typeof _sevenPoints !== 'undefined') && ((typeof bnLog10 === 'function') ? bnLog10(_sevenPoints) >= 6 : _sevenPoints >= 1e6) },   // ⑦ は 1e+308 を超えると BigNum になるので log で比べる
 
   // ===== 🎨 色種類指定モード =====
   { id:'colorpick_first',  tier:'easy',    icon:'🎨', check: ()=> _colorpickModePlays >= 1 },
@@ -9764,9 +9764,7 @@ function saveStarShop(){
 
 // ============================================================
 // 🎁 特別ノード (課金「追加要素パック」限定でアンロック)
-//   ⚠️ 効果は開発中。ここでは「解禁フラグ」のみを持つ。
-//   実装時は _specialNodeUnlocked を条件に getFinalDigitScore 等へ
-//   ボーナスを追加すること (フラグは購入/引き継ぎで永続)。
+//   解禁フラグ _specialNodeUnlocked (購入/引き継ぎで永続)。ノードの中身は下の「特別ノード ツリー」。
 // ============================================================
 const SPECIAL_NODE_KEY = 'blockdestory_specialNodeUnlocked'
 let _specialNodeUnlocked = false
@@ -9809,7 +9807,7 @@ let _ssp = 0
 let _specialNodePurchased = {}   // {1:true, 2:true, ...}
 let _sspNextClaimAt = 0          // 次にSSPを獲得できるサーバー時刻(ms)。0=未設定
 let _sspGainBonus = 0            // ノード12: 獲得ごとに積み上がる追加SSP (node16で増分+1→合計+2/回)
-let _specialModeUnlocked = false // 🎁 ノード28で解禁する「特別モード」フラグ (中身は開発中)
+let _specialModeUnlocked = false // 🎁 ノード28で解禁する「特別モード」フラグ
 
 function loadSpecialNodeTree(){
   try{ _ssp = parseFloat(localStorage.getItem(SSP_KEY)||'0')||0 }catch(e){ _ssp = 0 }
@@ -10335,7 +10333,7 @@ function _packMaxPreStarSystems(){
 // 🎁 追加要素パック(¥5,700)の特典を付与:
 //   ① ☆ショップまでスキップ + ☆手前5システムをMAX + チャレンジ全クリア + 実績解除
 //   ② 2500💎 (上限突破付与)
-//   ③ 特別ノード解禁 (効果は開発中 = フラグのみ)
+//   ③ 特別ノード解禁
 //   モジュール側 _onBillingPurchase から window 経由で呼ぶ。
 window._packBuyStarSkip = function(){
   try {
@@ -10351,7 +10349,7 @@ window._packBuyStarSkip = function(){
     }
     // ② 2500💎 (ショップ購入扱い = 上限突破付与)
     if(typeof window._grantGemsLocal === 'function') window._grantGemsLocal(2500, true)
-    // ③ 特別ノード解禁 (効果は開発中。フラグのみ立てる)
+    // ③ 特別ノード解禁
     _specialNodeUnlocked = true
     if(typeof saveSpecialNode === 'function') saveSpecialNode()
     return true
@@ -12216,7 +12214,7 @@ const TREE_NODE_51_TN49_ADD = 2
 function isTreeNode51Purchased(){ return !!(_treeNodePurchased && _treeNodePurchased.tn51) }
 
 // 🌳 TN52: 🌬️ 風 (Wind) を解禁 (1e+610 t、1回限り)
-//   購入で windUnlocked = true、🌬️ 風ボタンが表示される (中身は今後実装)
+//   購入で windUnlocked = true、🌬️ 風ボタンが表示される
 const TREE_NODE_52_COST_LOG = 610
 const TREE_NODE_52_COST_BN  = { m: 1, e: 610, _isBigNum: true }
 const WIND_UNLOCK_KEY       = 'blockdestory_windUnlocked'
@@ -12308,7 +12306,7 @@ function getWindNode11GainPow(){
 }
 
 // 🌳 TN60: 🌱 小さい木ノード (ミニ木ノード) を解禁 (1e+1000 t、1回限り)
-//   購入で miniTreeUnlocked = true、🌱 ボタンが表示される (中身は今後実装)
+//   購入で miniTreeUnlocked = true、🌱 ボタンが表示される
 const TREE_NODE_60_COST_LOG = 1000
 const TREE_NODE_60_COST_BN  = { m: 1, e: 1000, _isBigNum: true }
 const MINI_TREE_UNLOCK_KEY  = 'blockdestory_miniTreeUnlocked'
@@ -12444,7 +12442,7 @@ function renderWindShop(){
 
 
 // 🌳 TN43: 💠 宝石 (Gemstone) を解禁 (1e+440 t、1回限り)
-//   購入で gemstoneUnlocked = true、💠 宝石ボタンが表示される (中身は今後実装)
+//   購入で gemstoneUnlocked = true、💠 宝石ボタンが表示される
 const TREE_NODE_43_COST_LOG = 440
 const TREE_NODE_43_COST_BN  = { m: 1, e: 440, _isBigNum: true }
 const GEMSTONE_UNLOCK_KEY   = 'blockdestory_gemstoneUnlocked'
@@ -24371,10 +24369,10 @@ const GEM_SHOP_ITEMS = [
       zh: '🏔️ 20×20 得分 ×1.05',
     },
     descMap: {
-      ja: '20×20モードでのスコアが1.05倍になる',
-      en: 'Score in 20×20 mode becomes ×1.05',
-      ko: '20×20 모드의 점수가 1.05배가 됨',
-      zh: '20×20模式下的得分变为1.05倍',
+      ja: '20×20モードで、ブロックを壊した時の得点(数字)の基本値が1.05倍になる (倍率・指数を掛ける前の値)',
+      en: 'In 20×20 mode, the base digit score from destroyed blocks becomes ×1.05 (before multipliers and exponents)',
+      ko: '20×20 모드에서 블록을 부술 때의 숫자 점수 기본값이 1.05배가 됨 (배율·지수 적용 전)',
+      zh: '20×20模式下，破坏方块时的数字得分基础值变为1.05倍(倍率·指数之前)',
     },
     price: 4
   },
@@ -24387,10 +24385,10 @@ const GEM_SHOP_ITEMS = [
       zh: '🏔️ 20×20 得分 ×1.1',
     },
     descMap: {
-      ja: '20×20モードでのスコアが1.1倍になる(×1.05と合わせて×1.155)',
-      en: 'Score in 20×20 mode becomes ×1.1 (stacks with ×1.05 = ×1.155)',
-      ko: '20×20 모드의 점수가 1.1배가 됨 (×1.05와 합치면 ×1.155)',
-      zh: '20×20模式下的得分变为1.1倍(与×1.05叠加为×1.155)',
+      ja: '20×20モードで、ブロックを壊した時の得点(数字)の基本値が1.1倍になる (×1.05と合わせて×1.155。倍率・指数を掛ける前の値)',
+      en: 'In 20×20 mode, the base digit score from destroyed blocks becomes ×1.1 (stacks with ×1.05 = ×1.155; before multipliers and exponents)',
+      ko: '20×20 모드에서 블록을 부술 때의 숫자 점수 기본값이 1.1배가 됨 (×1.05와 합치면 ×1.155, 배율·지수 적용 전)',
+      zh: '20×20模式下，破坏方块时的数字得分基础值变为1.1倍(与×1.05叠加为×1.155，倍率·指数之前)',
     },
     price: 8
   },
@@ -24467,10 +24465,10 @@ const GEM_SHOP_ITEMS = [
       zh: '🌟 最后的希望',
     },
     descMap: {
-      ja: '通常・20×20モードで使用可能。任意のブロックを1つ消せる(お邪魔ブロック除く)。ゲーム終了時に所持数が0なら自動で1に戻る。',
-      en: 'Usable in Standard / 20×20 mode. Erase any one block (except obstacle). Auto-refills to 1 at game end if empty.',
-      ko: '일반·20×20 모드에서 사용 가능. 임의의 블록 1개를 지울 수 있음(방해 블록 제외). 게임 종료 시 0개면 자동으로 1로 복원.',
-      zh: '可在通常·20×20模式下使用。可消除任意1个方块(除去障碍方块)。游戏结束时数量为0则自动恢复至1。',
+      ja: '通常・20×20モードで使用可能 (ミニゲーム「どんどん消そう」でもチャレンジ9クリア後は使える)。任意のブロックを1つ消せる(お邪魔ブロック除く)。ゲーム終了時に所持数が0なら自動で1に戻る。',
+      en: 'Usable in Standard / 20×20 mode (and in the "Clear-em-up" mini game after clearing Challenge 9). Erase any one block (except obstacle). Auto-refills to 1 at game end if empty.',
+      ko: '일반·20×20 모드에서 사용 가능 (미니게임 「팡팡 지우기」에서도 챌린지 9 클리어 후 사용 가능). 임의의 블록 1개를 지울 수 있음(방해 블록 제외). 게임 종료 시 0개면 자동으로 1로 복원.',
+      zh: '可在通常·20×20模式下使用(迷你游戏「尽情消除」通关挑战9后也可使用)。可消除任意1个方块(除去障碍方块)。游戏结束时数量为0则自动恢复至1。',
     },
     price: 10
   },
@@ -25130,7 +25128,7 @@ const LM_PW_KEY = 'blockdestory_limitedPw'
 const LM_ARCHIVE_URL = 'https://springcat.ragdollp.site/game/Blockdestoryarchive'   // 🗄️ 終わった期間限定ゲーム (パスワードなし)
 window.lmCopyArchive = function(){ try { _nwCopy(LM_ARCHIVE_URL, (typeof _lmT === 'function') ? _lmT('arcL') : 'URL') } catch(e){} }
 function _lmArcHtml(){ return '<span style="white-space:nowrap;">🗄️ ' + _lmT('arc') + ': <code style="user-select:all;word-break:break-all;">' + LM_ARCHIVE_URL + '</code></span> <button onclick="lmCopyArchive()" style="padding:2px 8px;border-radius:6px;border:none;cursor:pointer;background:#334155;color:#fff;font-size:12px;">📋 ' + _lmT('copy') + '</button>' }
-const _LM_K = ['bd', 'lm', 'pw', '9fQ2', 'xR7k', 'rnd', '2026'].join('~')   // 配信用の暗号鍵 (パスワードを平文で流さないため)
+const _LM_K = ['bd', 'lm', 'pw', '9fQ2', 'xR7k', 'rnd', '2026'].join('~')   // 配信用の暗号鍵。※ 鍵はこのファイルにあるので、limited_mode を読める人 (匿名以外のログイン) なら誰でも復号できる。守っているのは Firebase のルール
 function isLimitedActive(){ return typeof isOthmodeActive === 'function' && isOthmodeActive() && _othmodeVariant === 'limited' }
 function _lmLoad(){ try { const o = JSON.parse(localStorage.getItem(LM_PW_KEY) || 'null'); return (o && typeof o.ver === 'number' && o.enc && typeof o.enc.d === 'string') ? o : null } catch(e){ return null } }
 function _lmStore(o){ try { localStorage.setItem(LM_PW_KEY, JSON.stringify(o)) } catch(e){} }
@@ -33458,9 +33456,9 @@ function updateG3x3GrowBtnVisibility(){
 // 🧊 立体モード (その他モード variant='cube') — 6面体 各面5×5 の同色タップ消し
 //   ・動的モードで破壊数1500達成で解禁。
 //   ・同色が2つ以上つながっていればタップで全消し (面の端は隣接面へつながる=面またぎ)。
-//   ・色はレベルで増える (3→25色、20×20の色解禁と同じ)。破壊数=消した数。
+//   ・色はレベルで増える (3色 → 最大50色 = CUBE_MAX_COLORS)。破壊数=消した数。
 //   ・重力: 上面=中心から外へ / 側面(F,R,Bk,L)=下へ / 底面=中心へ(逆・向きはゲーム毎ランダム)。
-//   ・3D回転表示。回転ボタンで操作面(前面)を切替。爆弾なし。
+//   ・3D表示。ドラッグで自由に回せる (「回す」/「消す」の切り替え)。爆弾なし。
 //   ・アイテム: 通常=1色全消し / 特殊=全消し。ヒント・自動・セーブ・実績対応。
 // =====================================================================
 const CUBE_UNLOCK_KEY   = 'blockdestory_cubeUnlocked'
@@ -35562,7 +35560,7 @@ modeSelect.onchange=()=>{
     document.body.classList.remove('rainbow-mode')
     numRows=numCols=15
   } else if(currentMode==='dynamic'){
-    // 🔀 動的モード: 10×10固定 (レーンが動く + 防壁ブロック)
+    // 🔀 動的モード: 10×10固定 (中央のリング20マスが回る + 防壁ブロック)
     document.body.classList.remove('rainbow-mode')
     numRows=numCols=DYNAMIC_N
   } else if(currentMode==='othmode'){
@@ -41213,6 +41211,18 @@ function showHint(){
 }
 
 function _showHintClassic(){
+  // ☯️ 混合モード: 混合ブロックのつながりは find() では探せないので、タップと同じ判定 (_mixedPickTarget) で一番大きいかたまりを光らせる
+  if(currentMode === 'mixed' && typeof _mixedPickTarget === 'function'){
+    let best = null
+    const minM = (typeof getMinMatch === 'function') ? getMinMatch() : 2
+    for(let r=0; r<numRows; r++) for(let c=0; c<numCols; c++){
+      const p = _mixedPickTarget(r, c)
+      if(p && p.group.length >= minM && (!best || p.group.length > best.group.length)) best = p
+    }
+    if(!best){ alert((typeof t === 'function' && t('hintNone') !== 'hintNone') ? t('hintNone') : '消せる場所がありません'); return }
+    best.group.forEach(([x,y])=>{ try { gridDiv.children[x*numCols+y].classList.add('hint') } catch(e){} })
+    return
+  }
   // 🔄 逆ランダムマッチ: 孤独なブロック(連結1個)を1つ強調表示
   if(typeof isReverseRandommatch === 'function' && isReverseRandommatch()){
     if(!reverseRmHint()){
@@ -41527,7 +41537,7 @@ function afterAction(fn){
   if(typeof tickConstrBombs === 'function') tickConstrBombs() // 🏗️ 工事現場爆弾の導火線/ゾーン更新
   if(typeof tickEvilBombs === 'function') tickEvilBombs()     // ☠️ 害悪爆弾の導火線/nullゾーン更新
   moveObstacleBlock()
-  // 🔀 動的モード: 1ターンごとに指定レーンを横に1マス動かす
+  // 🔀 動的モード: 1ターンごとに中央のリング(20マス)を反時計回りに1マス回す
   if(currentMode==='dynamic' && typeof dynamicShiftLanes==='function'){ dynamicShiftLanes() }
   // ⚔️ チャレンジ14 混沌の渦: 残ブロックの色を再ランダム化
   if(isMinigameChallengeActive() && _activeChallengeId === 14){
@@ -41588,6 +41598,7 @@ function explode(r,c,rad){
     // 🏆 実績: 大爆弾攻撃を送った回数
     try { _vsBigBombsSent++; _vsAttacksSent++; if(typeof saveAchievements==='function') saveAchievements(); if(typeof checkAchievements==='function') checkAchievements() } catch(e){}
   }
+  const _bbHit = {}   // ⬛ 大きなブロック: 爆風に入った大玉 (爆発1回につき大玉ごとに HP-1)
   for(let i=r-rad; i<=r+rad; i++){
     for(let j=c-rad; j<=c+rad; j++){
       if(i<0||j<0||i>=numRows||j>=numCols) continue
@@ -41601,6 +41612,8 @@ function explode(r,c,rad){
       }
 
       let cell=grid[i][j]; if(!cell) continue
+      // ⬛ 大きなブロック: 大玉のマスは消さずに覚えておく (欠けた形で残る・破壊数が二重になるのを防ぐ)
+      if(typeof isBigBoxCell === 'function' && isBigBoxCell(cell)){ _bbHit[cell.id] = true; continue }
       // 🍩 ドーナツ / 🗝️ 解除ブロック: 爆発/アイテムでは壊せない
       if(cell.type==='donut' || cell.type==='unlockblock') continue
       // 🚧 このマスが壊れる = 隣接プロテクターにダメージ
@@ -41730,6 +41743,16 @@ function explode(r,c,rad){
       }
     }
   }
+  // ⬛ 爆風に入った大玉の HP を、消去と同じく大玉ごとに1だけ削る
+  try {
+    if(typeof _bbBoxes !== 'undefined' && _bbBoxes){
+      for(const id of Object.keys(_bbHit)){
+        const box = _bbBoxes[id]; if(!box) continue
+        box.hp -= 1
+        if(box.hp <= 0 && typeof _bbDestroyBox === 'function') _bbDestroyBox(Number(id))
+      }
+    }
+  } catch(e){}
   updateLevelAndColors()
   drop()
   if(typeof onScoreUpdate==='function') onScoreUpdate()
@@ -41762,7 +41785,7 @@ function _iceLogicActive(){
   return false
 }
 
-// 拡張モードで5000到達したら解禁
+// 拡張モードで3500到達したら解禁
 function checkWinterUnlock(){
   if(winterUnlocked) return
   if(currentMode === 'extended' && score >= 3500){
@@ -41859,7 +41882,7 @@ function _barrierBetween(x,y,nx,ny){
   if(ny===y-1) return !!((aw&&aw.l)||(bw&&bw.r)) // 左へ
   return false
 }
-// 1ターンごと: 指定レーン(行)を横に1マス回転させる
+// 1ターンごと: 中央のリング (DYN_RING の20マス) を反時計回りに1マス回す
 function dynamicShiftLanes(){
   if(currentMode!=='dynamic') return
   const n = DYN_RING.length

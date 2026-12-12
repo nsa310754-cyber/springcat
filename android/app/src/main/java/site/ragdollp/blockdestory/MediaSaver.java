@@ -34,7 +34,21 @@ final class MediaSaver {
         }
     }
 
+    // ファイル名に「../」やフォルダ区切りが入っていても、保存先フォルダの外に出ないようにする
+    static String safeName(String name) {
+        String n = (name == null) ? "" : name;
+        n = n.replace('\\', '/');
+        int i = n.lastIndexOf('/');
+        if (i >= 0) n = n.substring(i + 1);
+        n = n.replaceAll("[\\x00-\\x1f:*?\"<>|]", "_").trim();
+        while (n.startsWith(".")) n = n.substring(1);
+        if (n.isEmpty()) n = "blockdestroy_" + System.currentTimeMillis();
+        if (n.length() > 120) n = n.substring(n.length() - 120);
+        return n;
+    }
+
     static Uri saveStream(Context ctx, String name, String mime, InputStream in) throws Exception {
+        name = safeName(name);
         if (mime == null) mime = "application/octet-stream";
         boolean isImage = mime.startsWith("image/");
         boolean isVideo = mime.startsWith("video/");
