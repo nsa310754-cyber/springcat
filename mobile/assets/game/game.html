@@ -4350,8 +4350,10 @@ Tブロック専用: 1</div>
       m.innerHTML = '<div style="background:linear-gradient(135deg,#1e293b,#0f172a);color:#fff;border:2px solid rgba(245,158,11,0.6);border-radius:12px;padding:16px;max-width:360px;width:100%;box-sizing:border-box;">'
         + '<div style="font-weight:bold;color:#fbbf24;margin-bottom:6px;">🚩 怪しい利用者として申請</div>'
         + '<div id="bdReqName" style="font-size:13px;margin-bottom:8px;"></div>'
-        + '<select id="bdReqReason" style="width:100%;padding:8px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #475569;margin-bottom:6px;">'
+        + '<select id="bdReqReason" style="display:none;">'
         + '<option>不正なスコアの疑い</option><option>不適切なユーザー名</option><option>荒らし・迷惑行為</option><option>その他</option></select>'
+        + '<button type="button" onclick="toggleInlineSelect(\'bdReqReason\')" style="display:flex;width:100%;justify-content:space-between;padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #475569;margin-bottom:6px;cursor:pointer;font-size:14px;"><span id="bdReqReasonLabel">不正なスコアの疑い</span><span>▼</span></button>'
+        + '<div id="bdReqReason_list" style="display:none;margin:-2px 0 8px;border:1px solid #475569;border-radius:8px;background:#0f172a;overflow:hidden;"></div>'
         + '<input id="bdReqNote" maxlength="60" placeholder="補足 (任意・60字まで)" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #475569;margin-bottom:10px;">'
         + '<div style="display:flex;gap:8px;justify-content:flex-end;">'
         + '<button id="bdReqCancel" style="padding:8px 14px;border-radius:6px;border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.1);color:#fff;cursor:pointer;">キャンセル</button>'
@@ -6557,13 +6559,14 @@ Tブロック専用: 1</div>
           <span data-i18n="cfgPetLabel">お知らせに出てくるキャラクター</span>
           <small data-i18n="cfgPetDesc">クリアやゲームオーバーなどのお知らせに出てくる仲間を選べます。</small>
         </div>
-        <select id="cfg_petPref" onchange="setPetPref(this.value)" style="padding:6px 8px;border-radius:6px;border:1px solid #64748b;font-size:13px;">
+        <select id="cfg_petPref" onchange="setPetPref(this.value)" style="display:none;">
           <option value="random" data-i18n="cfgPetRandom">ランダム</option>
           <option value="cat" data-i18n="cfgPetCat">🐱 ねこ</option>
           <option value="dog" data-i18n="cfgPetDog">🐶 いぬ</option>
           <option value="rabbit" data-i18n="cfgPetRabbit">🐰 うさぎ</option>
           <option value="none" data-i18n="cfgPetNone">表示しない</option>
         </select>
+        <button type="button" onclick="openSelectPicker('cfg_petPref', '🐾 ' + (typeof t==='function' ? t('cfgPetTitle') : '出てくる仲間'))" style="background:#f0f0f0;color:#333;border:1px solid #ccc;padding:4px 12px;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;white-space:nowrap;"><span id="cfg_petPrefLabel">ランダム</span> ▼</button>
       </div>
     </div>
 
@@ -7848,6 +7851,7 @@ window.setPetPref = function(v){
   v = (v === 'none' || _BD_PET_IMG[v]) ? v : 'random'
   try { localStorage.setItem(BD_PET_PREF_KEY, v) } catch(e){}
   const sel = document.getElementById('cfg_petPref'); if(sel) sel.value = v
+  try { if(typeof _syncSelectPickerLabel === 'function') _syncSelectPickerLabel('cfg_petPref') } catch(e){}
   if(v !== 'none') appAlert((typeof t === 'function' && t('cfgPetSaved')) || 'よろしくね!', { cat:'wave' })
 }
 // opts.cat で指定。無指定なら内容から自動で選ぶ (ゲームオーバー→sad / 🎉・クリア・自己ベスト→happy / それ以外は出さない)
@@ -17514,7 +17518,7 @@ function updateModeSelectGridStyle(){
   if(ageCb) ageCb.checked = (cfg.ageVerified === true)
   if(typeof updateAgeSettingUI === 'function') updateAgeSettingUI()
   // 🐾 出てくる仲間
-  try { const _ps = document.getElementById('cfg_petPref'); if(_ps) _ps.value = getPetPref() } catch(e){}
+  try { const _ps = document.getElementById('cfg_petPref'); if(_ps){ _ps.value = getPetPref(); if(typeof _syncSelectPickerLabel === 'function') _syncSelectPickerLabel('cfg_petPref') } } catch(e){}
   // 🔢 64進数スコア表示 (m10アンロック時のみ設定行を表示)
   const b64Row = document.getElementById('base64ScoreSettingRow')
   if(b64Row) b64Row.style.display = (typeof isMiniTreeNode10Unlocked === 'function' && isMiniTreeNode10Unlocked()) ? '' : 'none'
@@ -17889,7 +17893,7 @@ function _syncSelectPickerLabel(selectId){
 }
 // 全汎用ピッカーのラベルを一括同期 (設定読込後などに呼ぶ)
 function _syncAllSelectPickerLabels(){
-  ['cfg_worldRankMode','cfg_alertSize','cfg_wakeMode','colorpickColorSel','vsTimeLimit','p2pTimeLimit','promoAdminSku'].forEach(_syncSelectPickerLabel)
+  ['cfg_worldRankMode','cfg_alertSize','cfg_wakeMode','colorpickColorSel','vsTimeLimit','p2pTimeLimit','promoAdminSku','cfg_petPref'].forEach(_syncSelectPickerLabel)
 }
 // 独自ピッカーのボタンラベルを現在値に同期
 function _syncMinigamePickerLabels(){
@@ -47778,6 +47782,7 @@ const I18N = {
     cfgAutoBombDesc:         '自動モード中、爆弾・大爆弾を通りがかりに自動で爆発させる',
     cfgFallAnim: '⬇️ ブロックが落ちるアニメーション', cfgFallAnimDesc: '消したあとブロックが上から落ちてきます。オンの間は自動モードの「さらに速い」が使えず、落ちている途中のタップ (連打) は効きません',
     cfgSeasonPick: '🌸 季節', cfgSeasonPickDesc: '「自動」なら月によって変わります (3〜5月 春 / 6〜8月 夏 / 9〜11月 秋 / 12〜2月 冬)', cfgSeasonAuto: '自動',
+    pickTitle: '選んでください', pickCancel: 'キャンセル', pickTimeTitle: '時刻を選ぶ', pickOk: 'OK',
     cfgSfxDesc:                  'ブロック消去・爆弾などの効果音',
     cfgCooldown:                  '連打防止クールダウン',
     cfgCooldownDesc:                  'クリック間の最低待ち時間(ms)',
@@ -50350,6 +50355,7 @@ const I18N = {
     cfgAutoBombDesc:         'In auto mode, automatically trigger bombs and big bombs when encountered',
     cfgFallAnim: '⬇️ Falling block animation', cfgFallAnimDesc: 'Blocks fall in from above after a clear. While on, Auto "Super fast" is unavailable and taps during the fall (rapid tapping) are ignored',
     cfgSeasonPick: '🌸 Season', cfgSeasonPickDesc: '"Auto" follows the month (Mar–May spring / Jun–Aug summer / Sep–Nov autumn / Dec–Feb winter)', cfgSeasonAuto: 'Auto',
+    pickTitle: 'Choose one', pickCancel: 'Cancel', pickTimeTitle: 'Pick a time', pickOk: 'OK',
     cfgSfxDesc:                  'Sounds for clearing, bombs, etc.',
     cfgCooldown:                  'Click Cooldown',
     cfgCooldownDesc:                  'Min. time between clicks (ms)',
@@ -53410,6 +53416,7 @@ const I18N = {
     cfgAutoBombDesc:         '자동 모드에서 폭탄·대폭탄을 지나갈 때 자동으로 폭발시킴',
     cfgFallAnim: '⬇️ 블록 낙하 애니메이션', cfgFallAnimDesc: '지운 뒤 블록이 위에서 떨어집니다. 켜져 있는 동안 자동 모드의 「더 빠르게」는 쓸 수 없고, 떨어지는 중의 탭(연타)은 무시됩니다',
     cfgSeasonPick: '🌸 계절', cfgSeasonPickDesc: '「자동」이면 달에 따라 바뀝니다 (3~5월 봄 / 6~8월 여름 / 9~11월 가을 / 12~2월 겨울)', cfgSeasonAuto: '자동',
+    pickTitle: '선택하세요', pickCancel: '취소', pickTimeTitle: '시간 선택', pickOk: 'OK',
     cfgSfxDesc:                  '블록 제거·폭탄 등의 효과음',
     cfgCooldown:                  '연타 방지 쿨다운',
     cfgCooldownDesc:                  '클릭 간 최소 대기 시간(ms)',
@@ -55886,6 +55893,7 @@ const I18N = {
     cfgAutoBombDesc:         '自动模式中经过炸弹和大炸弹时自动引爆',
     cfgFallAnim: '⬇️ 方块下落动画', cfgFallAnimDesc: '消除后方块从上方落下。开启期间无法使用自动模式的「更快」，下落中的点击（连点）无效',
     cfgSeasonPick: '🌸 季节', cfgSeasonPickDesc: '「自动」时按月份变化（3~5月 春 / 6~8月 夏 / 9~11月 秋 / 12~2月 冬）', cfgSeasonAuto: '自动',
+    pickTitle: '请选择', pickCancel: '取消', pickTimeTitle: '选择时间', pickOk: '确定',
     cfgSfxDesc:                  '消除·炸弹等音效',
     cfgCooldown:                  '防连点冷却',
     cfgCooldownDesc:                  '点击间的最短等待时间(ms)',
@@ -68836,5 +68844,164 @@ body.season-on{ background:transparent !important; }
 #seasonLayer .ssn-snowbank{ position:absolute; left:-5%; right:-5%; bottom:-30px; height:70px; background:#fff; border-radius:50% 50% 0 0 / 100% 100% 0 0; box-shadow:0 -4px 14px rgba(160,190,230,0.5); }
 body.perf-mode #seasonLayer .ssn-fall, body.perf-mode #seasonLayer .ssn-cloud{ display:none; }
 @media (prefers-reduced-motion: reduce){ #seasonLayer .ssn-fall, #seasonLayer .ssn-cloud{ display:none; } #seasonLayer *{ animation:none !important; } }
+</style>
+<script>
+// ============================================================
+// 🪟 自作ピッカー: Android 標準の選択リスト / 時刻ダイアログを出さない
+//   ・<select> と <input type="time"> は CSS で直接タッチできなくし (= 標準ダイアログが開かない)、
+//     タップ位置にある部品を探して、ゲーム独自の選択画面を出す。
+//   ・選んだら value を入れて input / change を発火するので、既存の onchange はそのまま動く。
+//   ・あとから作られた <select> にも自動で効く (クリックを document でまとめて受ける)。
+// ============================================================
+(function(){
+  function tt(k, ja){ try { var v = (typeof t === 'function') ? t(k) : k; return (v && v !== k) ? v : ja } catch(e){ return ja } }
+  function visible(el){
+    if(!el || el.disabled) return false
+    var r = el.getBoundingClientRect()
+    if(r.width < 2 || r.height < 2) return false
+    var cs = getComputedStyle(el)
+    return cs.visibility !== 'hidden' && cs.display !== 'none'
+  }
+  function labelOf(el){
+    try {
+      var a = el.getAttribute('aria-label') || el.getAttribute('title')
+      if(a) return a
+      if(el.id){ var l = document.querySelector('label[for="' + el.id + '"]'); if(l && l.textContent.trim()) return l.textContent.trim() }
+      var row = el.closest('.settings-row')
+      if(row){ var sp = row.querySelector('.settings-label span'); if(sp && sp.textContent.trim()) return sp.textContent.trim() }
+      var lab = el.closest('label'); if(lab){ var tx = lab.textContent.replace(/\s+/g,' ').trim(); if(tx && tx.length < 40) return tx }
+    } catch(e){}
+    return ''
+  }
+  function fire(el){
+    try { el.dispatchEvent(new Event('input', { bubbles:true })) } catch(e){}
+    try { el.dispatchEvent(new Event('change', { bubbles:true })) } catch(e){}
+  }
+  var openOv = null
+  function close(){ if(openOv){ var o = openOv; openOv = null; o.classList.remove('show'); setTimeout(function(){ try{ o.remove() }catch(e){} }, 140) } }
+  function shell(title){
+    close()
+    var ov = document.createElement('div'); ov.className = 'bd-pick-ov'
+    var box = document.createElement('div'); box.className = 'bd-pick-box'
+    var hd = document.createElement('div'); hd.className = 'bd-pick-hd'
+    var ti = document.createElement('div'); ti.className = 'bd-pick-title'; ti.textContent = title || tt('pickTitle', '選んでください')
+    var x = document.createElement('button'); x.type = 'button'; x.className = 'bd-pick-x'; x.textContent = '✕'; x.setAttribute('aria-label', tt('pickCancel','キャンセル'))
+    x.onclick = close
+    hd.appendChild(ti); hd.appendChild(x); box.appendChild(hd)
+    var list = document.createElement('div'); list.className = 'bd-pick-list'; box.appendChild(list)
+    ov.appendChild(box)
+    ov.addEventListener('click', function(e){ if(e.target === ov) close() })
+    document.body.appendChild(ov); openOv = ov
+    requestAnimationFrame(function(){ ov.classList.add('show') })
+    return { ov:ov, box:box, list:list }
+  }
+  function openSelect(sel){
+    var ui = shell(labelOf(sel))
+    var cur = null
+    function addOpt(opt){
+      if(opt.hidden || opt.style.display === 'none') return
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'bd-pick-opt'
+      b.textContent = opt.textContent.replace(/\s+/g, ' ').trim()
+      if(opt.disabled){ b.disabled = true; b.classList.add('off') }
+      if(opt.selected){ b.classList.add('cur'); cur = b }
+      b.onclick = function(){
+        if(opt.disabled) return
+        var changed = sel.value !== opt.value || sel.selectedIndex !== opt.index
+        sel.selectedIndex = opt.index
+        close()
+        if(changed) fire(sel)
+      }
+      ui.list.appendChild(b)
+    }
+    Array.prototype.forEach.call(sel.children, function(ch){
+      if(ch.tagName === 'OPTGROUP'){
+        if(ch.hidden || ch.style.display === 'none') return
+        var g = document.createElement('div'); g.className = 'bd-pick-grp'; g.textContent = ch.label || ''
+        ui.list.appendChild(g)
+        Array.prototype.forEach.call(ch.children, function(o){ if(o.tagName === 'OPTION') addOpt(o) })
+      } else if(ch.tagName === 'OPTION') addOpt(ch)
+    })
+    if(cur) setTimeout(function(){ try{ cur.scrollIntoView({ block:'center' }) }catch(e){} }, 30)
+  }
+  function pad(n){ return (n < 10 ? '0' : '') + n }
+  function openTime(inp){
+    var ui = shell(labelOf(inp) || tt('pickTimeTitle', '時刻を選ぶ'))
+    var v = String(inp.value || '20:00').split(':'), h = Math.min(23, Math.max(0, parseInt(v[0], 10) || 0)), m = Math.min(59, Math.max(0, parseInt(v[1], 10) || 0))
+    ui.list.classList.add('bd-pick-time')
+    var show = document.createElement('div'); show.className = 'bd-pick-now'
+    function upd(){ show.textContent = pad(h) + ':' + pad(m) }
+    upd()
+    var cols = document.createElement('div'); cols.className = 'bd-pick-cols'
+    function col(vals, curV, onPick){
+      var c = document.createElement('div'); c.className = 'bd-pick-col'; var curB = null
+      vals.forEach(function(n){
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'bd-pick-opt'; b.textContent = pad(n)
+        if(n === curV){ b.classList.add('cur'); curB = b }
+        b.onclick = function(){ Array.prototype.forEach.call(c.children, function(x){ x.classList.remove('cur') }); b.classList.add('cur'); onPick(n); upd() }
+        c.appendChild(b)
+      })
+      setTimeout(function(){ try{ if(curB) curB.scrollIntoView({ block:'center' }) }catch(e){} }, 30)
+      return c
+    }
+    var hours = []; for(var i = 0; i < 24; i++) hours.push(i)
+    var mins = []; for(var j = 0; j < 60; j += 5) mins.push(j)
+    if(mins.indexOf(m) < 0){ mins.push(m); mins.sort(function(a,b){ return a-b }) }
+    cols.appendChild(col(hours, h, function(n){ h = n }))
+    cols.appendChild(col(mins, m, function(n){ m = n }))
+    ui.list.appendChild(show); ui.list.appendChild(cols)
+    var ok = document.createElement('button'); ok.type = 'button'; ok.className = 'bd-pick-ok'; ok.textContent = tt('pickOk', 'OK')
+    ok.onclick = function(){ var nv = pad(h) + ':' + pad(m); var changed = inp.value !== nv; inp.value = nv; close(); if(changed) fire(inp) }
+    ui.box.appendChild(ok)
+  }
+  // タップした場所にある <select> / 時刻入力を探す。
+  //   部品は pointer-events:none なので、指の下の要素は部品の親(など)になる。
+  //   その要素が部品の祖先のときだけ開く (上に別のモーダルが重なっているときは開かない)。
+  function findAt(x, y){
+    var hit = document.elementFromPoint(x, y); if(!hit) return null
+    var els = document.querySelectorAll('select, input[type="time"]')
+    for(var i = els.length - 1; i >= 0; i--){
+      var el = els[i]; if(!visible(el)) continue
+      var r = el.getBoundingClientRect()
+      if(x < r.left || x > r.right || y < r.top || y > r.bottom) continue
+      if(hit === el || hit.contains(el)) return el
+    }
+    return null
+  }
+  document.addEventListener('click', function(e){
+    if(openOv && openOv.contains(e.target)) return
+    if(typeof e.clientX !== 'number') return
+    var el = findAt(e.clientX, e.clientY); if(!el) return
+    e.preventDefault(); e.stopPropagation()
+    if(el.tagName === 'SELECT') openSelect(el); else openTime(el)
+  }, true)
+  // 万一フォーカスが入っても標準ダイアログを出さない (キーボード操作など)
+  document.addEventListener('focusin', function(e){
+    var el = e.target
+    if(el && (el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type === 'time'))){ try{ el.blur() }catch(x){} }
+  }, true)
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && openOv) close() }, true)
+  window.bdOpenPicker = function(el){ if(!el) return; if(el.tagName === 'SELECT') openSelect(el); else if(el.type === 'time') openTime(el) }
+})()
+</script>
+<style>
+select, input[type="time"]{ pointer-events:none !important; }
+.bd-pick-ov{ position:fixed; inset:0; z-index:100002; background:rgba(0,0,0,0.55); display:flex; align-items:center; justify-content:center; padding:16px; opacity:0; transition:opacity .14s; }
+.bd-pick-ov.show{ opacity:1; }
+.bd-pick-box{ width:100%; max-width:380px; max-height:80vh; display:flex; flex-direction:column; background:linear-gradient(160deg,#1e1b4b,#111827); border:1px solid rgba(167,139,250,0.45); border-radius:16px; box-shadow:0 18px 50px rgba(0,0,0,0.5); color:#e5e7eb; overflow:hidden; }
+.bd-pick-hd{ display:flex; align-items:center; gap:8px; padding:12px 12px 10px 16px; border-bottom:1px solid rgba(255,255,255,0.08); }
+.bd-pick-title{ flex:1; font-weight:bold; font-size:15px; color:#c4b5fd; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bd-pick-x{ width:34px; height:34px; border-radius:50%; border:none; background:rgba(255,255,255,0.08); color:#e5e7eb; font-size:15px; cursor:pointer; flex-shrink:0; }
+.bd-pick-list{ overflow-y:auto; padding:8px 10px 12px; -webkit-overflow-scrolling:touch; }
+.bd-pick-grp{ font-size:12px; font-weight:bold; color:#a5b4fc; margin:10px 4px 4px; }
+.bd-pick-opt{ display:block; width:100%; text-align:left; padding:11px 12px; margin:4px 0; border-radius:10px; border:1px solid rgba(255,255,255,0.08); background:rgba(255,255,255,0.05); color:#f1f5f9; font-size:14px; cursor:pointer; }
+.bd-pick-opt.cur{ background:rgba(139,92,246,0.3); border-color:rgba(167,139,250,0.75); font-weight:bold; }
+.bd-pick-opt.cur::after{ content:' ✓'; color:#c4b5fd; }
+.bd-pick-opt.off{ opacity:0.4; cursor:not-allowed; }
+.bd-pick-now{ text-align:center; font-size:34px; font-weight:bold; letter-spacing:2px; color:#fff; margin:4px 0 8px; font-variant-numeric:tabular-nums; }
+.bd-pick-cols{ display:flex; gap:10px; }
+.bd-pick-col{ flex:1; max-height:42vh; overflow-y:auto; }
+.bd-pick-col .bd-pick-opt{ text-align:center; font-variant-numeric:tabular-nums; }
+.bd-pick-col .bd-pick-opt.cur::after{ content:''; }
+.bd-pick-ok{ margin:0 12px 12px; padding:12px; border:none; border-radius:10px; font-weight:bold; font-size:15px; color:#fff; background:linear-gradient(135deg,#8b5cf6,#6366f1); cursor:pointer; }
 </style>
 </body></html>
