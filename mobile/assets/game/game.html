@@ -6729,6 +6729,18 @@ Tブロック専用: 1</div>
         </label>
       </div>
 
+      <!-- ⬇️ ブロックが落ちるアニメーション -->
+      <div class="settings-row">
+        <div class="settings-label">
+          <span data-i18n="cfgFallAnim">⬇️ ブロックが落ちるアニメーション</span>
+          <small data-i18n="cfgFallAnimDesc">消したあとブロックが上から落ちてきます。オンの間は自動モードの「さらに速い」が使えず、落ちている途中のタップ (連打) は効きません</small>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="cfg_fallAnim" onchange="applySettings()">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
       <!-- ⚡ 最適化 (軽量モード): 低スペック端末向けに演出を一括OFF -->
       <div class="settings-row">
         <div class="settings-label">
@@ -20983,6 +20995,7 @@ let cfg = {
   btnSize:     'medium',
   hoverAnim:   true,
   blockAnim:   true,
+  fallAnim:    false,  // ⬇️ ブロックが落ちるアニメーション (オン中は「さらに速い」と連打が無効)
   optimize:    false,    // ⚡ 最適化(軽量モード): 演出を一括OFF
   theme:       'default',
   autoSpeed:   600,
@@ -21324,6 +21337,7 @@ function openSettings(){
   { const _sb = document.getElementById('cfg_scrollBoard'); if(_sb) _sb.checked = (cfg.scrollBoard === true) }
   document.getElementById('cfg_hoverAnim').checked  = cfg.hoverAnim
   document.getElementById('cfg_blockAnim').checked  = cfg.blockAnim
+  try { document.getElementById('cfg_fallAnim').checked = (cfg.fallAnim === true) } catch(e){}
   const _optCb = document.getElementById('cfg_optimize')
   if(_optCb) _optCb.checked = (cfg.optimize === true)
   document.getElementById('cfg_showScore').checked  = cfg.showScore
@@ -21642,6 +21656,7 @@ function applySettings(){
   { const _sb = document.getElementById('cfg_scrollBoard'); cfg.scrollBoard = _sb ? _sb.checked : false }
   cfg.hoverAnim   = document.getElementById('cfg_hoverAnim').checked
   cfg.blockAnim   = document.getElementById('cfg_blockAnim').checked
+  try { cfg.fallAnim = !!document.getElementById('cfg_fallAnim').checked } catch(e){}
   // ⚡ 最適化(軽量モード)
   const _opt = document.getElementById('cfg_optimize')
   cfg.optimize    = _opt ? _opt.checked : false
@@ -21741,6 +21756,8 @@ function applySettings(){
   cfg.btnSize     = getSegValue('btnSize')||'medium'
   cfg.cooldown    = parseInt(getSegValue('cooldown'))||0
   cfg.autoSpeedPreset = getSegValue('autoSpeedPreset')||'normal'
+  // ⬇️ 落ちるアニメーション中は「さらに速い」は使えない → 「速い」に戻す
+  if(cfg.fallAnim === true && cfg.autoSpeedPreset === 'superfast'){ cfg.autoSpeedPreset = 'fast'; try { setSegActive('autoSpeedPreset','fast') } catch(e){} }
   cfg.autoOrder   = getSegValue('autoOrder')||'topleft'
 
   // autoSpeedPresetに応じてautoSpeedを更新
@@ -21853,6 +21870,12 @@ function applySettingsToDOM(){
   //   ・虹/ゴールド背景は静的なテーマ背景に置き換える (アニメ背景はGPU負荷が高い)
   const _perf = (cfg.optimize === true)
   document.body.classList.toggle('perf-mode', _perf)
+  // ⬇️ 落ちるアニメーション: オン中は「さらに速い」ボタンを隠す (保存済みの superfast も「速い」に戻す)
+  document.body.classList.toggle('fall-anim-on', cfg.fallAnim === true)
+  if(cfg.fallAnim === true && cfg.autoSpeedPreset === 'superfast'){
+    cfg.autoSpeedPreset = 'fast'; cfg.autoSpeed = 400
+    try { setSegActive('autoSpeedPreset','fast'); updateAutoSpeedLabel(cfg.autoSpeed); saveSettingsToStorage() } catch(e){}
+  }
   if(_perf && (document.body.classList.contains('rainbow-mode') || document.body.classList.contains('gold-mode'))){
     document.body.classList.remove('rainbow-mode'); document.body.classList.remove('gold-mode')
     if(!(cfg.theme==='photo' && _bgPhoto)){
@@ -41634,6 +41657,8 @@ function showMostColor(){
 let _lastClick = 0
 function clickBlock(r,c){
   if(window._uzFrame) return   // 🌀 うずまき: ブロックが動いている途中は触れない
+  // ⬇️ 落ちるアニメーション中のタップは受け付けない (連打無効)
+  if(typeof window._isFallAnimating === 'function' && window._isFallAnimating()) return
   try { if(typeof window._acOnTap==='function') window._acOnTap(r,c) } catch(e){}
   // 🃏 カード選択中は盤面を触れない
   if(typeof _cd !== 'undefined' && _cd && _cd.selecting && typeof isCardModeActive === 'function' && isCardModeActive()) return
@@ -47725,6 +47750,7 @@ const I18N = {
     cfgSfx:                  '効果音',
     cfgAutoBomb:             '💣 爆弾を自動爆発',
     cfgAutoBombDesc:         '自動モード中、爆弾・大爆弾を通りがかりに自動で爆発させる',
+    cfgFallAnim: '⬇️ ブロックが落ちるアニメーション', cfgFallAnimDesc: '消したあとブロックが上から落ちてきます。オンの間は自動モードの「さらに速い」が使えず、落ちている途中のタップ (連打) は効きません',
     cfgSfxDesc:                  'ブロック消去・爆弾などの効果音',
     cfgCooldown:                  '連打防止クールダウン',
     cfgCooldownDesc:                  'クリック間の最低待ち時間(ms)',
@@ -50295,6 +50321,7 @@ const I18N = {
     cfgSfx:                  'Sound Effects',
     cfgAutoBomb:             '💣 Auto-explode bombs',
     cfgAutoBombDesc:         'In auto mode, automatically trigger bombs and big bombs when encountered',
+    cfgFallAnim: '⬇️ Falling block animation', cfgFallAnimDesc: 'Blocks fall in from above after a clear. While on, Auto "Super fast" is unavailable and taps during the fall (rapid tapping) are ignored',
     cfgSfxDesc:                  'Sounds for clearing, bombs, etc.',
     cfgCooldown:                  'Click Cooldown',
     cfgCooldownDesc:                  'Min. time between clicks (ms)',
@@ -53353,6 +53380,7 @@ const I18N = {
     cfgSfx:                  '효과음',
     cfgAutoBomb:             '💣 폭탄 자동 폭발',
     cfgAutoBombDesc:         '자동 모드에서 폭탄·대폭탄을 지나갈 때 자동으로 폭발시킴',
+    cfgFallAnim: '⬇️ 블록 낙하 애니메이션', cfgFallAnimDesc: '지운 뒤 블록이 위에서 떨어집니다. 켜져 있는 동안 자동 모드의 「더 빠르게」는 쓸 수 없고, 떨어지는 중의 탭(연타)은 무시됩니다',
     cfgSfxDesc:                  '블록 제거·폭탄 등의 효과음',
     cfgCooldown:                  '연타 방지 쿨다운',
     cfgCooldownDesc:                  '클릭 간 최소 대기 시간(ms)',
@@ -55827,6 +55855,7 @@ const I18N = {
     cfgSfx:                  '音效',
     cfgAutoBomb:             '💣 自动引爆炸弹',
     cfgAutoBombDesc:         '自动模式中经过炸弹和大炸弹时自动引爆',
+    cfgFallAnim: '⬇️ 方块下落动画', cfgFallAnimDesc: '消除后方块从上方落下。开启期间无法使用自动模式的「更快」，下落中的点击（连点）无效',
     cfgSfxDesc:                  '消除·炸弹等音效',
     cfgCooldown:                  '防连点冷却',
     cfgCooldownDesc:                  '点击间的最短等待时间(ms)',
@@ -68581,4 +68610,98 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
   };
 })();
 </script>
+<script>
+// ============================================================
+// ⬇️ ブロックが落ちるアニメーション (設定でオンのときだけ)
+//   drop() の前後の盤面を比べ、「ふつうに下へ落ちた」列だけ動かす。
+//   低重力・うずまき・不確定重力など独自の落ち方をする列は比べても一致しないので動かさない。
+//   落ちている間はタップを受け付けない (連打無効)。
+// ============================================================
+(function(){
+  var FALL = null   // { t0, until, off: { 'r,c': {d, dur} } }
+  function on(){ return typeof cfg === 'object' && cfg && cfg.fallAnim === true && cfg.optimize !== true }
+  function cellIndex(r, c){
+    return (currentMode === 'streaming') ? (r + 1) * (numCols + 1) + (c + 1) : r * numCols + c
+  }
+  var _origDrop = window.drop
+  if(typeof _origDrop === 'function'){
+    window.drop = function(){
+      if(!on() || !Array.isArray(grid) || !grid.length){ return _origDrop.apply(this, arguments) }
+      var before = grid.map(function(row){ return Array.isArray(row) ? row.slice() : row })
+      var R = numRows, C = numCols
+      var ret = _origDrop.apply(this, arguments)
+      try {
+        if(!Array.isArray(grid) || grid.length !== R || numRows !== R || numCols !== C) return ret
+        var off = {}, maxDur = 0, any = false
+        for(var c = 0; c < C; c++){
+          var holes = 0, ok = true, moves = []
+          for(var r = R - 1; r >= 0; r--){
+            var b = before[r] && before[r][c]
+            if(b === null || b === undefined){ holes++; continue }
+            if(holes > 0){
+              var nr = r + holes
+              if(!grid[nr] || grid[nr][c] !== b){ ok = false; break }
+              moves.push([nr, holes])
+            }
+          }
+          if(!ok || holes === 0) continue
+          for(var i = 0; i < moves.length; i++) off[moves[i][0] + ',' + c] = moves[i][1]
+          // 上から補充されたブロック: 盤面の外から落ちてくる
+          for(var k = 0; k < holes; k++){ if(grid[k] && grid[k][c]) off[k + ',' + c] = holes }
+        }
+        for(var key in off){
+          var d = off[key]
+          var dur = 120 + 28 * Math.min(d, 8)   // 最長 344ms (自動「速い」400ms より短く)
+          off[key] = { d: d, dur: dur }
+          if(dur > maxDur) maxDur = dur
+          any = true
+        }
+        if(any){ var t0 = performance.now(); FALL = { t0: t0, until: t0 + maxDur, off: off } }
+      } catch(e){ FALL = null }
+      return ret
+    }
+  }
+  function applyFall(){
+    if(!FALL) return
+    var now = performance.now()
+    if(now >= FALL.until || !on()){ FALL = null; return }
+    var g = document.getElementById('grid'); if(!g) return
+    var kids = g.children
+    var expect = (currentMode === 'streaming') ? (numRows + 1) * (numCols + 1) : numRows * numCols
+    if(kids.length !== expect || typeof kids[0].animate !== 'function') return
+    var pitch = (numRows > 1 && kids[cellIndex(1, 0)]) ? (kids[cellIndex(1, 0)].offsetTop - kids[cellIndex(0, 0)].offsetTop) : 0
+    if(!(pitch > 0)) pitch = (typeof getCellSize === 'function' ? getCellSize() : 30) + 2
+    var elapsed = now - FALL.t0
+    g.classList.add('fall-anim-clip')
+    for(var key in FALL.off){
+      var o = FALL.off[key]; if(elapsed >= o.dur) continue
+      var p = key.split(','), el = kids[cellIndex(+p[0], +p[1])]; if(!el) continue
+      try {
+        el.animate([
+          { transform: 'translateY(' + (-o.d * pitch) + 'px)' },
+          { transform: 'translateY(0)', offset: 0.86 },
+          { transform: 'translateY(0) scaleY(0.9)', offset: 0.93 },
+          { transform: 'translateY(0)' }
+        ], { duration: o.dur, delay: -elapsed, easing: 'cubic-bezier(0.5,0,0.9,0.6)' })
+      } catch(e){}
+    }
+    var until = FALL.until
+    setTimeout(function(){ if(!FALL || FALL.until <= until){ var gg = document.getElementById('grid'); if(gg) gg.classList.remove('fall-anim-clip') } }, Math.max(0, until - now) + 30)
+  }
+  var _origRender2 = window.render
+  if(typeof _origRender2 === 'function'){
+    window.render = function(){
+      var ret = _origRender2.apply(this, arguments)
+      if(!window._uzFrameIn){ try { applyFall() } catch(e){} }
+      return ret
+    }
+  }
+  // 落ちている途中のタップは clickBlock 本体の先頭で止める (連打無効)
+  window._isFallAnimating = function(){ return !!(on() && FALL && performance.now() < FALL.until) }
+})()
+</script>
+<style>
+#grid.fall-anim-clip{ clip-path: inset(0); }
+body.fall-anim-on #autoSpeedSuperfastBtn{ display:none !important; }
+</style>
 </body></html>
