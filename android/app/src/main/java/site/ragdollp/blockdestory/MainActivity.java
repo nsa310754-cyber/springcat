@@ -71,6 +71,11 @@ public class MainActivity extends Activity {
     static final boolean BILLING_ENABLED = true;
     private com.android.billingclient.api.BillingClient billingClient = null;
     private boolean billingReady = false;
+    // 💳 ゲーム (JS) の準備ができるまで購入の通知を溜めておく (起動直後はまだ受け取る関数が無いため)
+    private volatile boolean billingJsReady = false;
+    private final java.util.List<com.android.billingclient.api.Purchase> pendingJsPurchases = new java.util.ArrayList<>();
+    // 通知した購入 (token → Purchase)。JS から finish(token) が来たものだけ消費/承認する
+    private final java.util.Map<String, com.android.billingclient.api.Purchase> knownPurchases = new java.util.HashMap<>();
 
     // 📱 targetSdk 35+ では edge-to-edge が強制され、setDecorFitsSystemWindows(true) が
     //   効かずにゲームがステータスバー/ナビバーの下へ潜り込む。システムバー(と切り欠き)の
@@ -524,20 +529,27 @@ public class MainActivity extends Activity {
         });
     }
 
-    // 起動時: 未消費の定期購入(プレミアム)を復元して特典を再付与
+    // 起動時 (とゲームの準備ができた時): 持っている購入を確認してゲームに知らせる。
+    //   ・SUBS : 加入中の月額プレミアム (ゲーム側は同じ購入を二重に付与しない)
+    //   ・INAPP: まだ消費していない💎など = 保留中(コンビニ払い等)が完了した分や、付与の途中で落ちた分
     private void queryExistingPurchases() {
-        try {
-            billingClient.queryPurchasesAsync(
-                com.android.billingclient.api.QueryPurchasesParams.newBuilder()
-                    .setProductType(com.android.billingclient.api.BillingClient.ProductType.SUBS).build(),
-                new com.android.billingclient.api.PurchasesResponseListener() {
-                    @Override
-                    public void onQueryPurchasesResponse(com.android.billingclient.api.BillingResult r,
-                                                         java.util.List<com.android.billingclient.api.Purchase> purchases) {
-                        if (purchases != null) for (com.android.billingclient.api.Purchase p : purchases) handlePurchase(p);
-                    }
-                });
-        } catch (Throwable ignore) {}
+        if (billingClient == null || !billingReady) return;
+        final String[] types = {
+            com.android.billingclient.api.BillingClient.ProductType.SUBS,
+            com.android.billingclient.api.BillingClient.ProductType.INAPP };
+        for (String type : types) {
+            try {
+                billingClient.queryPurchasesAsync(
+                    com.android.billingclient.api.QueryPurchasesParams.newBuilder().setProductType(type).build(),
+                    new com.android.billingclient.api.PurchasesResponseListener() {
+                        @Override
+                        public void onQueryPurchasesResponse(com.android.billingclient.api.BillingResult r,
+                                                             java.util.List<com.android.billingclient.api.Purchase> purchases) {
+                            if (purchases != null) for (com.android.billingclient.api.Purchase p : purchases) handlePurchase(p);
+                        }
+                    });
+            } catch (Throwable ignore) {}
+        }
     }
 
     // 商品IDから ProductDetails を取得して購入フローを起動 (INAPP→無ければSUBS)
@@ -594,45 +606,59 @@ public class MainActivity extends Activity {
         });
     }
 
+    // 購入をゲームに知らせるだけ。消費 (consume) / 承認 (acknowledge) は、ゲームが特典を付与し終えてから
+    //   AndroidBilling.finish(token, consume) で行う → 付与に失敗した購入は次の起動でもう一度届く。
     private void handlePurchase(final com.android.billingclient.api.Purchase purchase) {
         if (purchase.getPurchaseState() != com.android.billingclient.api.Purchase.PurchaseState.PURCHASED) return;
-        // premium/sub を含む商品は定期購入とみなし acknowledge、それ以外は消費型として consume
-        boolean isSub = false;
-        for (String p : purchase.getProducts()) {
-            if (p != null && (p.contains("premium") || p.contains("sub"))) isSub = true;
+        synchronized (knownPurchases) { knownPurchases.put(purchase.getPurchaseToken(), purchase); }
+        if (!billingJsReady) {
+            synchronized (pendingJsPurchases) { pendingJsPurchases.add(purchase); }
+            return;
         }
-        if (isSub) {
-            if (!purchase.isAcknowledged()) {
-                com.android.billingclient.api.AcknowledgePurchaseParams ap =
-                    com.android.billingclient.api.AcknowledgePurchaseParams.newBuilder()
-                        .setPurchaseToken(purchase.getPurchaseToken()).build();
-                billingClient.acknowledgePurchase(ap,
-                    new com.android.billingclient.api.AcknowledgePurchaseResponseListener() {
-                        @Override public void onAcknowledgePurchaseResponse(com.android.billingclient.api.BillingResult r) {}
-                    });
-            }
-            notifyJsPurchase(purchase);
-        } else {
-            com.android.billingclient.api.ConsumeParams cp =
-                com.android.billingclient.api.ConsumeParams.newBuilder()
-                    .setPurchaseToken(purchase.getPurchaseToken()).build();
-            billingClient.consumeAsync(cp, new com.android.billingclient.api.ConsumeResponseListener() {
-                @Override public void onConsumeResponse(com.android.billingclient.api.BillingResult r, String token) {}
-            });
-            notifyJsPurchase(purchase);
-        }
+        notifyJsPurchase(purchase);
     }
 
+    // window._onBillingPurchase(商品ID, { token, orderId, time, acknowledged }) を呼ぶ
     private void notifyJsPurchase(final com.android.billingclient.api.Purchase purchase) {
         if (webView == null) return;
+        String info;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("token", purchase.getPurchaseToken());
+            o.put("orderId", purchase.getOrderId() == null ? "" : purchase.getOrderId());
+            o.put("time", purchase.getPurchaseTime());
+            o.put("acknowledged", purchase.isAcknowledged());
+            info = o.toString();
+        } catch (Throwable e) { info = "{}"; }
         for (String p : purchase.getProducts()) {
             final String js = "window._onBillingPurchase && window._onBillingPurchase("
-                + org.json.JSONObject.quote(p) + ")";
+                + org.json.JSONObject.quote(p) + "," + info + ")";
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     try { if (webView != null) webView.evaluateJavascript(js, null); } catch (Throwable ignore) {}
                 }
             });
+        }
+    }
+
+    // 特典を付与し終えた購入を消費 (💎など) / 承認 (月額・1回限りの商品) する
+    private void finishPurchase(String token, boolean consume) {
+        if (billingClient == null || token == null) return;
+        com.android.billingclient.api.Purchase pu;
+        synchronized (knownPurchases) { pu = knownPurchases.get(token); }
+        if (pu == null) return;   // アプリ自身が通知した購入だけ (ページ内の他のスクリプトから勝手に消費させない)
+        if (consume) {
+            billingClient.consumeAsync(
+                com.android.billingclient.api.ConsumeParams.newBuilder().setPurchaseToken(token).build(),
+                new com.android.billingclient.api.ConsumeResponseListener() {
+                    @Override public void onConsumeResponse(com.android.billingclient.api.BillingResult r, String t) {}
+                });
+        } else if (!pu.isAcknowledged()) {
+            billingClient.acknowledgePurchase(
+                com.android.billingclient.api.AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build(),
+                new com.android.billingclient.api.AcknowledgePurchaseResponseListener() {
+                    @Override public void onAcknowledgePurchaseResponse(com.android.billingclient.api.BillingResult r) {}
+                });
         }
     }
 
@@ -647,6 +673,24 @@ public class MainActivity extends Activity {
             if (!BILLING_ENABLED || productId == null || productId.length() == 0) return;
             runOnUiThread(new Runnable() {
                 @Override public void run() { try { queryAndLaunch(productId); } catch (Throwable ignore) {} }
+            });
+        }
+        // ゲームの準備ができた: 溜めていた購入を渡し、持っている購入をもう一度確認する
+        @JavascriptInterface
+        public void ready() {
+            billingJsReady = true;
+            java.util.List<com.android.billingclient.api.Purchase> q;
+            synchronized (pendingJsPurchases) { q = new java.util.ArrayList<>(pendingJsPurchases); pendingJsPurchases.clear(); }
+            for (com.android.billingclient.api.Purchase p : q) notifyJsPurchase(p);
+            runOnUiThread(new Runnable() {
+                @Override public void run() { try { queryExistingPurchases(); } catch (Throwable ignore) {} }
+            });
+        }
+        // 特典を付与し終えた: consume=true で消費 (💎・VSパス・支援)、false で承認 (月額・追加要素パック)
+        @JavascriptInterface
+        public void finish(final String token, final boolean consume) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { try { finishPurchase(token, consume); } catch (Throwable ignore) {} }
             });
         }
     }

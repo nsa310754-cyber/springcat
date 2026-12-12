@@ -3964,46 +3964,121 @@ Tブロック専用: 1</div>
     else alert(msg);
   };
 
-  // Google Play 課金の購入成功時にネイティブ側から呼ばれる: 商品IDに応じて特典を付与。
-  //   商品ID = 上記 _SKUS の sku 文字列 (Play Console でこのIDの商品を作る)。
-  window._onBillingPurchase = function(productId){
+  // ============================================================
+  // 💳 購入の反映 (Google Play → ネイティブ → ここ)
+  //   ・ネイティブは購入ごとに window._onBillingPurchase(商品ID, { token, orderId, time, acknowledged }) を呼ぶ。
+  //     起動時にも「持っている購入」(加入中の月額 / まだ消費していない💎) をもう一度知らせてくる。
+  //   ・同じ購入 (token) は二度と付与しない (bd_billing_tokens_v1 に記録。初期化でも消えない)。
+  //   ・月額は「加入中」と知らされるたびに期限を少し先 (7日) にするだけ。延長を積み増さない
+  //     → 解約すると Google Play が知らせなくなり、最長7日で自動的に切れる。
+  //   ・特典を付与し終えてから AndroidBilling.finish(token, consume) を呼ぶ
+  //     (💎・VSパス・支援 = 消費 / 月額・追加要素パック = 承認)。付与に失敗した購入は次の起動でもう一度届く。
+  //   ・ログイン中なら、アカウントに購入記録 (purchases/{uid}) を残し、すぐクラウドセーブする。
+  // ============================================================
+  const _BILLING_TOKENS_KEY = 'bd_billing_tokens_v1';
+  const _BILLING_NONCONSUMABLE = { premium_monthly:true, pack_starskip:true };
+  function _bdTokList(){ try { var a = JSON.parse(localStorage.getItem(_BILLING_TOKENS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+  function _bdTokHas(t){ return _bdTokList().indexOf(t) >= 0; }
+  function _bdTokAdd(t){
+    var a = _bdTokList(); if(a.indexOf(t) >= 0) return;
+    a.push(t); if(a.length > 300) a = a.slice(-300);
+    try { localStorage.setItem(_BILLING_TOKENS_KEY, JSON.stringify(a)); } catch(e){}
+  }
+  function _bdFinishPurchase(info, consume){
+    try { if(info && info.token && window.AndroidBilling && typeof window.AndroidBilling.finish === 'function') window.AndroidBilling.finish(String(info.token), !!consume); } catch(e){}
+  }
+  // 🧾 アカウントに購入記録を残す (サポートでの確認用。本人と管理者だけが読める)
+  function _bdLogPurchase(id, info){
+    try {
+      var u = (typeof window.getGoogleUser === 'function') ? window.getGoogleUser() : null;
+      if(!u || !u.uid || window._maintenanceOn) return;
+      var key = String((info && (info.orderId || info.token)) || '').replace(/[.#$\[\]\/]/g, '_').slice(0, 120);
+      if(!key) return;
+      Promise.resolve(set(ref(_cDb, 'purchases/' + u.uid + '/' + key), { sku: String(id).slice(0, 40), at: serverTimestamp() })).catch(function(e){ console.warn('[billing] log failed', e); });
+    } catch(e){}
+  }
+  function _bdCloudSaveSoon(){
+    try { if(typeof window.isCloudSaveAvailable === 'function' && window.isCloudSaveAvailable() && typeof window.cloudSaveData === 'function') setTimeout(function(){ Promise.resolve(window.cloudSaveData()).catch(function(){}); }, 300); } catch(e){}
+  }
+  // 商品IDに応じて特典を付与する。成功したら true。
+  //   opts.restored = 別の端末・前のバージョンで買った月額/追加要素パックを復元する (貢献ptは足さない)
+  function _bdApplyPurchase(id, opts){
+    opts = opts || {};
+    var restored = !!opts.restored;
+    // 💗 貢献ポイント: 購入/支援の金額(円)を 1円=1pt で加算 (ゲーム内効果なし)。復元のときは足さない
+    var _contribYen = 0;
+    if(!restored){ try { if (typeof window.addContributionForSku === 'function') _contribYen = window.addContributionForSku(id) || 0; } catch(e){} }
+    var gemMap = { gems_100:100, gems_525:525, gems_1300:1300, gems_14000:14000 };
+    if (gemMap[id]) {
+      if (typeof window._grantGemsLocal !== 'function') return false;
+      // ★ ショップでの💎購入 = 上限突破を許可 (第2引数 true)
+      window._grantGemsLocal(gemMap[id], true);
+    } else if (id === 'premium_monthly') {
+      if (restored) { if (typeof window.premiumRefreshFromPlay === 'function') window.premiumRefreshFromPlay(); else return false; }
+      else { if (typeof window.activatePremiumSub === 'function') window.activatePremiumSub(); else return false; }
+    } else if (id === 'vs_pass_week') {
+      var vp = { matchesRemaining: 5, expiresAt: Date.now() + 7*24*60*60*1000 };
+      if (typeof window._persistVsPassLocal === 'function') window._persistVsPassLocal(vp);
+      if (window.billingState) window.billingState.vsPass = vp;
+    } else if (id === 'pack_starskip') {
+      // 🎁 追加要素パック: ☆ショップスキップ + 2500💎 + 特別ノード解禁 (この端末でまだなら)
+      var _rec = (typeof window.getMoneyRecord === 'function') ? window.getMoneyRecord() : null;
+      if (!(_rec && _rec[4])) {
+        if (typeof window._packBuyStarSkip !== 'function') return false;
+        window._packBuyStarSkip();
+      }
+    } else if (id.indexOf('support_') === 0) {
+      // 💖 支援: お礼(ゲーム内報酬)は無し。感謝メッセージのみ表示。
+      var _yen = id.slice('support_'.length);
+      // 💳 支援の貢献ptも初期化で消えないよう記録
+      try { if (typeof window._recordPurchase === 'function') window._recordPurchase(id, _contribYen); } catch(e){}
+      var _supMsg = '💖 ¥' + Number(_yen).toLocaleString() + ' のご支援ありがとうございます！\n開発の励みになります。';
+      if (_contribYen > 0) _supMsg += '\n💗 貢献ポイント +' + _contribYen.toLocaleString() + ' pt';
+      if (typeof appAlert === 'function') appAlert(_supMsg, { icon:'💖', title:'ご支援ありがとうございます' });
+      if (typeof window._renderBillingUI === 'function') { try { window._renderBillingUI(); } catch(e){} }
+      return true;   // 感謝メッセージを出したので既定の「購入完了」アラートは出さない
+    } else {
+      return false;   // 知らない商品: 付与せず、消費もしない
+    }
+    // 💳 課金記録に反映 (💎パック/追加要素パック/貢献pt。週間・月額の特典は記録しない)
+    if (!(restored && id === 'premium_monthly')) { try { if (typeof window._recordPurchase === 'function') window._recordPurchase(id, _contribYen); } catch(e){} }
+    var _loggedIn = (typeof window.isCloudSaveAvailable === 'function') && window.isCloudSaveAvailable();
+    var _thanks = restored ? '以前の購入を復元しました。' : '購入が完了しました。ありがとうございます！';
+    if (_contribYen > 0) _thanks += '\n💗 貢献ポイント +' + _contribYen.toLocaleString() + ' pt';
+    if (!restored && !_loggedIn) _thanks += '\n\n☁️ ログインしておくと、機種変更しても購入した💎を引き継げます (設定 → アカウント)。';
+    if (typeof appAlert === 'function') appAlert(_thanks, { icon:'✅', title: restored ? '✅ 購入の復元' : '✅ 購入完了' });
+    if (typeof window._renderBillingUI === 'function') { try { window._renderBillingUI(); } catch(e){} }
+    if (typeof window.premiumTick === 'function') { try { window.premiumTick(); } catch(e){} }
+    return true;
+  }
+  window._onBillingPurchase = function(productId, info){
     try {
       var id = String(productId || '');
-      // 💗 貢献ポイント: 購入/支援の金額(円)を 1円=1pt で加算 (ゲーム内効果なし)。
-      //   support_ 分岐は早期returnするため、どの分岐より前でここで加算しておく。
-      var _contribYen = 0;
-      try { if (typeof window.addContributionForSku === 'function') _contribYen = window.addContributionForSku(id) || 0; } catch(e){}
-      var gemMap = { gems_100:100, gems_525:525, gems_1300:1300, gems_14000:14000 };
-      if (gemMap[id] && typeof window._grantGemsLocal === 'function') {
-        // ★ ショップでの💎購入 = 上限突破を許可 (第2引数 true)
-        window._grantGemsLocal(gemMap[id], true);
-      } else if (id === 'premium_monthly' && typeof window.activatePremiumSub === 'function') {
-        window.activatePremiumSub();
-      } else if (id === 'vs_pass_week') {
-        var vp = { matchesRemaining: 5, expiresAt: Date.now() + 7*24*60*60*1000 };
-        if (typeof window._persistVsPassLocal === 'function') window._persistVsPassLocal(vp);
-        if (window.billingState) window.billingState.vsPass = vp;
-      } else if (id === 'pack_starskip') {
-        // 🎁 追加要素パック: ☆ショップスキップ + 2500💎 + 特別ノード解禁
-        if (typeof window._packBuyStarSkip === 'function') window._packBuyStarSkip();
-      } else if (id.indexOf('support_') === 0) {
-        // 💖 支援: お礼(ゲーム内報酬)は無し。感謝メッセージのみ表示。
-        var _yen = id.slice('support_'.length);
-        // 💳 支援の貢献ptも初期化で消えないよう記録
-        try { if (typeof window._recordPurchase === 'function') window._recordPurchase(id, _contribYen); } catch(e){}
-        var _supMsg = '💖 ¥' + Number(_yen).toLocaleString() + ' のご支援ありがとうございます！\n開発の励みになります。';
-        if (_contribYen > 0) _supMsg += '\n💗 貢献ポイント +' + _contribYen.toLocaleString() + ' pt';
-        if (typeof appAlert === 'function') appAlert(_supMsg, { icon:'💖', title:'ご支援ありがとうございます' });
-        if (typeof window._renderBillingUI === 'function') { try { window._renderBillingUI(); } catch(e){} }
-        return;   // 感謝メッセージを出したので既定の「購入完了」アラートは出さない
+      var tok = (info && info.token) ? String(info.token) : '';
+      var consume = !_BILLING_NONCONSUMABLE[id];
+      // 旧版のネイティブ (購入情報なし): 起動のたびに月額が届くので、加入中なら確認だけにする (延長しない)
+      if (!tok) {
+        if (id === 'premium_monthly' && typeof window.isPremiumActive === 'function' && window.isPremiumActive()) {
+          if (typeof window.premiumRefreshFromPlay === 'function') window.premiumRefreshFromPlay();
+          return;
+        }
+        _bdApplyPurchase(id, {});
+        return;
       }
-      // 💳 課金記録に反映 (💎パック/追加要素パック/貢献pt。週間・月額の特典は記録しない)
-      try { if (typeof window._recordPurchase === 'function') window._recordPurchase(id, _contribYen); } catch(e){}
-      var _thanks = '購入が完了しました。ありがとうございます！';
-      if (_contribYen > 0) _thanks += '\n💗 貢献ポイント +' + _contribYen.toLocaleString() + ' pt';
-      if (typeof appAlert === 'function') appAlert(_thanks, { icon:'✅', title:'✅ 購入完了' });
-      if (typeof window._renderBillingUI === 'function') { try { window._renderBillingUI(); } catch(e){} }
-      if (typeof window.premiumTick === 'function') { try { window.premiumTick(); } catch(e){} }
+      // すでに付与した購入: 月額は「加入中」の確認、それ以外は消費/承認をやり直すだけ
+      if (_bdTokHas(tok)) {
+        if (id === 'premium_monthly' && typeof window.premiumRefreshFromPlay === 'function') window.premiumRefreshFromPlay();
+        _bdFinishPurchase(info, consume);
+        return;
+      }
+      // 初めて見る購入。月額・追加要素パックで買ってから1日以上たっていれば「復元」(別の端末/前のバージョンで購入済み)
+      var restored = (id === 'premium_monthly' || id === 'pack_starskip') && info.time && (Date.now() - Number(info.time) > 24*60*60*1000);
+      if (_bdApplyPurchase(id, { restored: restored })) {
+        _bdTokAdd(tok);
+        if (!restored) _bdLogPurchase(id, info);
+        _bdFinishPurchase(info, consume);
+        _bdCloudSaveSoon();
+      }
     } catch(e){ console.warn('[billing] onBillingPurchase error', e); }
   };
 
@@ -5427,7 +5502,7 @@ Tブロック専用: 1</div>
   async function _doDeleteMyAccount(u, _al){
     if(!u || _isAdminEmail(u.email)){ _al('👑 管理者アカウントは削除できません。', { icon:'🚫', title:'アカウント削除' }); return; }
     const uid = u.uid;
-    const own = ['userSaves/','profileIds/','firstSeenAt/','userDevices/','vs_fail/','vs_daily/','vs_key_ranking/','event_rankings/','vs_key_history/','mod_codes/','userEmails/'];
+    const own = ['userSaves/','profileIds/','firstSeenAt/','purchases/','userDevices/','vs_fail/','vs_daily/','vs_key_ranking/','event_rankings/','vs_key_history/','mod_codes/','userEmails/'];
     for(const p of own){ try { await remove(ref(_cDb, p + uid)); } catch(e){ console.warn('[deleteAccount]', p, e); } }
     try {
       const snap = await get(query(ref(_cDb, 'world_rankings'), orderByChild('uid'), equalTo(uid)));
@@ -22202,18 +22277,33 @@ window._persistVsPassLocal = function(vp){
   } catch(e){}
 }
 
-// サブスク購入(または更新)を反映。since は初回のみ記録、periodEnd を1ヶ月延長。
+// サブスクの新しい購入を反映。since は初回のみ記録、periodEnd は「今から1ヶ月」(積み増さない)。
+//   ※ 以前は有効中だと期限に1ヶ月を足していたため、起動のたびに届く「加入中」の通知で期限が伸び続けていた。
 window.activatePremiumSub = function(){
   const now = Date.now()
   if(!_premiumSub) _premiumSub = { since: now, periodEnd: 0, lastGrant: 0 }
-  // 現在有効なら残り期間に積み増し、切れていれば now から1ヶ月
-  const base = window.isPremiumActive() ? _premiumSub.periodEnd : now
-  _premiumSub.periodEnd = base + PREMIUM_PERIOD_MS
+  _premiumSub.periodEnd = Math.max(Number(_premiumSub.periodEnd) || 0, now + PREMIUM_PERIOD_MS)
   if(!_premiumSub.since) _premiumSub.since = now
   _savePremiumSub()
   _premiumWasActive = true
   // 購入直後の分の 300💎 を付与(まだ付与していなければ)
   _premiumGrantMonthlyGems(true)
+  if(typeof _updatePremiumSubUI === 'function') _updatePremiumSubUI()
+}
+
+// Google Play が「加入中」と知らせてきた (起動時 / 復元): 期限を今から7日先までにする (積み増さない)。
+//   解約すると Google Play は知らせなくなるので、最長7日で自動的に切れる。毎月の300💎は従来どおり lastGrant から数える。
+const PREMIUM_PLAY_GRACE_MS = 7*24*60*60*1000
+window.premiumRefreshFromPlay = function(){
+  const now = Date.now()
+  if(!_premiumSub) _premiumSub = { since: now, periodEnd: 0, lastGrant: now }   // 復元: 今月分の300💎は付与済みとして扱う
+  if(!_premiumSub.since) _premiumSub.since = now
+  if(!_premiumSub.lastGrant) _premiumSub.lastGrant = now
+  _premiumSub.periodEnd = Math.max(Number(_premiumSub.periodEnd) || 0, now + PREMIUM_PLAY_GRACE_MS)
+  _savePremiumSub()
+  _premiumWasActive = true
+  _premiumGrantMonthlyGems(false)
+  try { if(typeof window._syncNativeAds === 'function') window._syncNativeAds() } catch(e){}
   if(typeof _updatePremiumSubUI === 'function') _updatePremiumSubUI()
 }
 
@@ -45830,7 +45920,7 @@ const _BD_RESET_KEEP = ['blockdestory_settings','blockdestory_lang','blockdestor
   'blockdestory_commMode','blockdestory_blockedCommenters','blockdestory_newsSeen','blockdestory_maintenanceOn','blockdestory_vsKeyRankCache','blockdestory_vsKeysCache',
   'blockdestory_premium_v1','blockdestory_vspass_v1','blockdestory_cashCardPurchased','blockdestory_newYearPaid','blockdestory_eventPaid','blockdestory_eventAutoStart','blockdestory_firstSeenAt',
   'blockdestory_limitedPw','blockdestory_username_v1','blockdestory_username_locked_v1','blockdestory_username_setdate','blockdestory_consoleLog',
-  'bd_profile_id_v1','bd_money_record_v1','bd_demo_welcomed','bd_login_cloud_loaded']
+  'bd_profile_id_v1','bd_money_record_v1','bd_billing_tokens_v1','bd_demo_welcomed','bd_login_cloud_loaded']
 const _BD_RESET_KEEP_PREFIX = ['blockdestory_rankCache_']
 window._bdWipeProgressKeys = function(){
   const del = []
@@ -60569,6 +60659,8 @@ try {
 
 // 💳 起動時: 課金記録の未受取分を無料付与 (初期化後などに💎/追加要素/貢献ptを自動で戻す)
 try { window._afterGameLoaded(function(){ if(typeof window._applyPurchaseRecordGrant === 'function') window._applyPurchaseRecordGrant(); }); } catch(e){}
+// 💳 ゲームの準備ができたらネイティブに知らせる → 溜めていた購入・持っている購入が届く
+try { window._afterGameLoaded(function(){ try { if(window.AndroidBilling && typeof window.AndroidBilling.ready === 'function') window.AndroidBilling.ready(); } catch(e){} }); } catch(e){}
 
 // ===== 🔗 汎用 URLコピー モーダル (YouTube 等の外部リンク用) =====
 // 使い方: <a href="..." onclick="openLinkCopy(this.href,'タイトル');return false;">

@@ -338,6 +338,19 @@
       }
     },
 
+    "purchases": {
+      "$uid": {
+        ".read": "auth != null && ( auth.uid === $uid || auth.token.email === 'nsa310754@gmail.com' )",
+        ".write": "auth != null && auth.uid === $uid && !newData.exists()",
+        "$key": {
+          ".write": "auth != null && auth.uid === $uid && !data.exists() && $key.length <= 120",
+          ".validate": "newData.hasChildren(['sku', 'at'])",
+          "sku":    { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "at":     { ".validate": "newData.isNumber() && newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
     "firstSeenAt": {
       "$uid": {
         ".read": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.uid === $uid )",
