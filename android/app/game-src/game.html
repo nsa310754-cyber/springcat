@@ -6760,6 +6760,20 @@ Tブロック専用: 1</div>
         <div></div>
       </div>
       <div class="theme-grid" id="themeGrid"></div>
+      <!-- 🌸 季節テーマ: どの季節にするか -->
+      <div class="settings-row" id="seasonPickRow" style="display:none;">
+        <div class="settings-label">
+          <span data-i18n="cfgSeasonPick">🌸 季節</span>
+          <small data-i18n="cfgSeasonPickDesc">「自動」なら月によって変わります (3〜5月 春 / 6〜8月 夏 / 9〜11月 秋 / 12〜2月 冬)</small>
+        </div>
+        <div class="seg-group" id="seg_seasonPick">
+          <button class="seg-btn active" data-val="auto" onclick="segSelect('seasonPick',this)" data-i18n="cfgSeasonAuto">自動</button>
+          <button class="seg-btn" data-val="spring" onclick="segSelect('seasonPick',this)">🌸</button>
+          <button class="seg-btn" data-val="summer" onclick="segSelect('seasonPick',this)">🌻</button>
+          <button class="seg-btn" data-val="autumn" onclick="segSelect('seasonPick',this)">🍁</button>
+          <button class="seg-btn" data-val="winter" onclick="segSelect('seasonPick',this)">❄️</button>
+        </div>
+      </div>
       <!-- 📷 写真背景: アップロード用の隠しinput + 変更/削除コントロール -->
       <input type="file" id="bgPhotoInput" accept="image/*" style="display:none;" onchange="bgPhotoPicked(this)">
       <div id="bgPhotoCtl" style="display:none;margin-top:6px;font-size:12px;">
@@ -20997,7 +21011,8 @@ let cfg = {
   blockAnim:   true,
   fallAnim:    false,  // ⬇️ ブロックが落ちるアニメーション (オン中は「さらに速い」と連打が無効)
   optimize:    false,    // ⚡ 最適化(軽量モード): 演出を一括OFF
-  theme:       'default',
+  theme:       'season',   // 🌸 新しく始めた人は季節の背景 (保存済みの設定はそのまま)
+  seasonPick:  'auto',     // 🌸 季節テーマ: auto=今の月から / spring / summer / autumn / winter
   autoSpeed:   600,
   autoSpeedPreset: 'normal',
   autoOrder:   'topleft',
@@ -21168,12 +21183,14 @@ const THEMES = [
   { id:'dark',     label:'ダーク',     bg:'#111' },
   { id:'mint',     label:'ミント',     bg:'linear-gradient(to bottom right,#a8edea,#fed6e3)' },
   { id:'gold',     label:'ゴールド',   bg:'linear-gradient(135deg,#FFD700,#FFC200,#FFEC6E,#FFB300)', shopLocked:true },
+  // 🌸 季節: 今の季節 (または設定で選んだ季節) に合わせて背景と飾りが変わる
+  { id:'season',   label:'季節', get bg(){ return (typeof _seasonInfo === 'function') ? _seasonInfo().bg : 'linear-gradient(to bottom right,#ffe4ec,#c9e7ff)' }, get emoji(){ return (typeof _seasonInfo === 'function') ? _seasonInfo().emoji : '🌸' } },
 ]
 // テーマのドットカラー（モーダル表示用）
 const THEME_DOTS = {
   default:'#a0d8f1', night:'#302b63', forest:'#71b280',
   sunset:'#ffd200',  cherry:'#eb3349', ocean:'#00d2ff',
-  dark:'#333',       mint:'#a8edea',   gold:'#FFD700',
+  dark:'#333',       mint:'#a8edea',   gold:'#FFD700',   season:'#fbc2d4',
 }
 
 function loadSettings(){
@@ -21398,6 +21415,7 @@ function openSettings(){
   setSegActive('autoSpeedPreset', cfg.autoSpeedPreset||'normal')
   setSegActive('autoOrder', cfg.autoOrder||'topleft')
   setSegActive('cooldown',  String(cfg.cooldown))
+  setSegActive('seasonPick', cfg.seasonPick || 'auto')
   // テーマ
   buildThemeGrid()
   // ユーザー名UI更新
@@ -21452,6 +21470,7 @@ function buildThemeGrid(){
     dot.className = 'theme-dot' + (cfg.theme===th.id?' active':'')
     dot.style.background = th.bg
     dot.title = th.label
+    if(th.emoji){ dot.textContent = th.emoji; dot.style.display='flex'; dot.style.alignItems='center'; dot.style.justifyContent='center'; dot.style.fontSize='16px' }
     dot.onclick = ()=>{
       cfg.theme = th.id
       buildThemeGrid()
@@ -21755,6 +21774,7 @@ function applySettings(){
   cfg.textSize    = getSegValue('textSize')||'medium'
   cfg.btnSize     = getSegValue('btnSize')||'medium'
   cfg.cooldown    = parseInt(getSegValue('cooldown'))||0
+  cfg.seasonPick  = getSegValue('seasonPick') || cfg.seasonPick || 'auto'
   cfg.autoSpeedPreset = getSegValue('autoSpeedPreset')||'normal'
   // ⬇️ 落ちるアニメーション中は「さらに速い」は使えない → 「速い」に戻す
   if(cfg.fallAnim === true && cfg.autoSpeedPreset === 'superfast'){ cfg.autoSpeedPreset = 'fast'; try { setSegActive('autoSpeedPreset','fast') } catch(e){} }
@@ -21864,6 +21884,8 @@ function applySettingsToDOM(){
   if(cfg.theme==='gold' && _shopPurchased.goldBg && !document.body.classList.contains('rainbow-mode')){
     document.body.classList.add('gold-mode')
   }
+  // 🌸 季節テーマの飾り (桜・ひまわり・紅葉・雪)
+  try { if(typeof _seasonApply === 'function') _seasonApply() } catch(e){}
 
   // ⚡ 最適化(軽量モード): 演出を一括OFF (他の設定値は保持し、表示だけ抑制)
   //   ・body.perf-mode で全アニメーション/トランジションをCSSで停止
@@ -47751,6 +47773,7 @@ const I18N = {
     cfgAutoBomb:             '💣 爆弾を自動爆発',
     cfgAutoBombDesc:         '自動モード中、爆弾・大爆弾を通りがかりに自動で爆発させる',
     cfgFallAnim: '⬇️ ブロックが落ちるアニメーション', cfgFallAnimDesc: '消したあとブロックが上から落ちてきます。オンの間は自動モードの「さらに速い」が使えず、落ちている途中のタップ (連打) は効きません',
+    cfgSeasonPick: '🌸 季節', cfgSeasonPickDesc: '「自動」なら月によって変わります (3〜5月 春 / 6〜8月 夏 / 9〜11月 秋 / 12〜2月 冬)', cfgSeasonAuto: '自動',
     cfgSfxDesc:                  'ブロック消去・爆弾などの効果音',
     cfgCooldown:                  '連打防止クールダウン',
     cfgCooldownDesc:                  'クリック間の最低待ち時間(ms)',
@@ -50322,6 +50345,7 @@ const I18N = {
     cfgAutoBomb:             '💣 Auto-explode bombs',
     cfgAutoBombDesc:         'In auto mode, automatically trigger bombs and big bombs when encountered',
     cfgFallAnim: '⬇️ Falling block animation', cfgFallAnimDesc: 'Blocks fall in from above after a clear. While on, Auto "Super fast" is unavailable and taps during the fall (rapid tapping) are ignored',
+    cfgSeasonPick: '🌸 Season', cfgSeasonPickDesc: '"Auto" follows the month (Mar–May spring / Jun–Aug summer / Sep–Nov autumn / Dec–Feb winter)', cfgSeasonAuto: 'Auto',
     cfgSfxDesc:                  'Sounds for clearing, bombs, etc.',
     cfgCooldown:                  'Click Cooldown',
     cfgCooldownDesc:                  'Min. time between clicks (ms)',
@@ -53381,6 +53405,7 @@ const I18N = {
     cfgAutoBomb:             '💣 폭탄 자동 폭발',
     cfgAutoBombDesc:         '자동 모드에서 폭탄·대폭탄을 지나갈 때 자동으로 폭발시킴',
     cfgFallAnim: '⬇️ 블록 낙하 애니메이션', cfgFallAnimDesc: '지운 뒤 블록이 위에서 떨어집니다. 켜져 있는 동안 자동 모드의 「더 빠르게」는 쓸 수 없고, 떨어지는 중의 탭(연타)은 무시됩니다',
+    cfgSeasonPick: '🌸 계절', cfgSeasonPickDesc: '「자동」이면 달에 따라 바뀝니다 (3~5월 봄 / 6~8월 여름 / 9~11월 가을 / 12~2월 겨울)', cfgSeasonAuto: '자동',
     cfgSfxDesc:                  '블록 제거·폭탄 등의 효과음',
     cfgCooldown:                  '연타 방지 쿨다운',
     cfgCooldownDesc:                  '클릭 간 최소 대기 시간(ms)',
@@ -55856,6 +55881,7 @@ const I18N = {
     cfgAutoBomb:             '💣 自动引爆炸弹',
     cfgAutoBombDesc:         '自动模式中经过炸弹和大炸弹时自动引爆',
     cfgFallAnim: '⬇️ 方块下落动画', cfgFallAnimDesc: '消除后方块从上方落下。开启期间无法使用自动模式的「更快」，下落中的点击（连点）无效',
+    cfgSeasonPick: '🌸 季节', cfgSeasonPickDesc: '「自动」时按月份变化（3~5月 春 / 6~8月 夏 / 9~11月 秋 / 12~2月 冬）', cfgSeasonAuto: '自动',
     cfgSfxDesc:                  '消除·炸弹等音效',
     cfgCooldown:                  '防连点冷却',
     cfgCooldownDesc:                  '点击间的最短等待时间(ms)',
@@ -68703,5 +68729,108 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
 <style>
 #grid.fall-anim-clip{ clip-path: inset(0); }
 body.fall-anim-on #autoSpeedSuperfastBtn{ display:none !important; }
+</style>
+<script>
+// ============================================================
+// 🌸 季節の背景: 春=桜 / 夏=ひまわり / 秋=紅葉 / 冬=雪
+//   テーマ「季節」を選んでいるときだけ、背景の色と飾りが季節で変わる。
+//   飾りは盤面やボタンの後ろ (z-index:-1) に出し、タップの邪魔をしない。
+// ============================================================
+(function(){
+  var SEASONS = {
+    spring: { emoji:'🌸', bg:'linear-gradient(170deg,#fff1f5 0%,#ffd6e5 45%,#d9efff 100%)' },
+    summer: { emoji:'🌻', bg:'linear-gradient(180deg,#5cc8ff 0%,#a5e4ff 50%,#fff6c4 100%)' },
+    autumn: { emoji:'🍁', bg:'linear-gradient(170deg,#fff0c9 0%,#ffbf80 50%,#d9733a 100%)' },
+    winter: { emoji:'❄️', bg:'linear-gradient(180deg,#7fa6d9 0%,#b9d0ee 50%,#eef4fb 100%)' },
+  }
+  function seasonOfMonth(m){ return (m>=3&&m<=5)?'spring':(m>=6&&m<=8)?'summer':(m>=9&&m<=11)?'autumn':'winter' }
+  function currentSeason(){
+    var pick = (typeof cfg === 'object' && cfg && cfg.seasonPick) || 'auto'
+    return SEASONS[pick] ? pick : seasonOfMonth(new Date().getMonth() + 1)
+  }
+  window._seasonCurrent = currentSeason
+  window._seasonInfo = function(){ var k = currentSeason(); return { key:k, bg:SEASONS[k].bg, emoji:SEASONS[k].emoji } }
+
+  var built = null
+  function rnd(a, b){ return a + Math.random() * (b - a) }
+  function falling(layer, list, n, minS, maxS, minD, maxD){
+    for(var i = 0; i < n; i++){
+      var w = document.createElement('span'); w.className = 'ssn-fall'
+      w.style.left = rnd(-3, 100) + '%'
+      w.style.animationDuration = rnd(minD, maxD).toFixed(1) + 's'
+      w.style.animationDelay = (-rnd(0, maxD)).toFixed(1) + 's'
+      var x = document.createElement('span'); x.className = 'ssn-sway'
+      x.style.animationDuration = rnd(2.2, 4.5).toFixed(1) + 's'
+      x.style.fontSize = rnd(minS, maxS).toFixed(0) + 'px'
+      x.textContent = list[Math.floor(Math.random() * list.length)]
+      w.appendChild(x); layer.appendChild(w)
+    }
+  }
+  function build(layer, key){
+    layer.innerHTML = ''
+    layer.className = 'ssn-' + key
+    if(key === 'spring'){
+      falling(layer, ['🌸','🌸','🌸','💮'], 16, 14, 26, 9, 17)
+      var br = document.createElement('div'); br.className = 'ssn-branch'; br.textContent = '🌸🌸🌸'; layer.appendChild(br)
+    } else if(key === 'summer'){
+      var sun = document.createElement('div'); sun.className = 'ssn-sun'; sun.textContent = '☀️'; layer.appendChild(sun)
+      for(var c = 0; c < 2; c++){ var cl = document.createElement('div'); cl.className = 'ssn-cloud'; cl.textContent = '☁️'; cl.style.top = (8 + c * 13) + '%'; cl.style.animationDuration = (60 + c * 25) + 's'; cl.style.animationDelay = (-c * 30) + 's'; layer.appendChild(cl) }
+      var row = document.createElement('div'); row.className = 'ssn-flowers'
+      var count = Math.max(6, Math.round(window.innerWidth / 58))
+      for(var i = 0; i < count; i++){
+        var f = document.createElement('span'); f.className = 'ssn-flower'; f.textContent = '🌻'
+        f.style.fontSize = rnd(34, 56).toFixed(0) + 'px'
+        f.style.animationDuration = rnd(3, 5).toFixed(1) + 's'; f.style.animationDelay = (-rnd(0, 4)).toFixed(1) + 's'
+        row.appendChild(f)
+      }
+      layer.appendChild(row)
+    } else if(key === 'autumn'){
+      falling(layer, ['🍁','🍂','🍁'], 13, 16, 28, 10, 18)
+    } else {
+      falling(layer, ['❄️','❄️','•','•','•'], 24, 10, 22, 10, 20)
+      var sn = document.createElement('div'); sn.className = 'ssn-snowbank'; layer.appendChild(sn)
+    }
+  }
+  window._seasonApply = function(){
+    var layer = document.getElementById('seasonLayer')
+    var b = document.body
+    var active = typeof cfg === 'object' && cfg && cfg.theme === 'season'
+      && !b.classList.contains('rainbow-mode') && !b.classList.contains('gold-mode')
+    var row = document.getElementById('seasonPickRow'); if(row) row.style.display = (cfg && cfg.theme === 'season') ? '' : 'none'
+    b.classList.toggle('season-on', !!active)
+    if(!active){ if(layer) layer.style.display = 'none'; built = null; return }
+    if(!layer){ layer = document.createElement('div'); layer.id = 'seasonLayer'; layer.setAttribute('aria-hidden', 'true'); b.insertBefore(layer, b.firstChild) }
+    var key = currentSeason()
+    // 背景のグラデーションは飾りレイヤー自身に塗る。
+    //   (html に背景色があるため、body に塗ると z-index:-1 の飾りが body の背景に隠れる。
+    //    季節テーマ中は body.season-on で body の背景を透明にする)
+    layer.style.background = SEASONS[key].bg
+    if(built !== key){ build(layer, key); built = key }
+    layer.style.display = ''
+  }
+  // アプリを開いたまま季節が変わっても追いつく (10分ごと)
+  setInterval(function(){ try { if(cfg && cfg.theme === 'season' && built && built !== currentSeason()) window._seasonApply() } catch(e){} }, 600000)
+  try { window._seasonApply() } catch(e){}
+})()
+</script>
+<style>
+#seasonLayer{ position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; }
+body.season-on{ background:transparent !important; }
+#seasonLayer .ssn-fall{ position:absolute; top:-40px; animation-name:ssnFall; animation-timing-function:linear; animation-iteration-count:infinite; will-change:transform; }
+#seasonLayer .ssn-sway{ display:inline-block; animation-name:ssnSway; animation-timing-function:ease-in-out; animation-iteration-count:infinite; animation-direction:alternate; opacity:0.85; }
+#seasonLayer.ssn-winter .ssn-sway{ color:#fff; text-shadow:0 0 3px rgba(40,70,130,0.75),0 0 8px rgba(255,255,255,0.9); opacity:0.95; }
+@keyframes ssnFall{ from{ transform:translateY(0) } to{ transform:translateY(calc(100vh + 80px)) } }
+@keyframes ssnSway{ from{ transform:translateX(-18px) rotate(-25deg) } to{ transform:translateX(18px) rotate(25deg) } }
+#seasonLayer .ssn-branch{ position:absolute; top:-6px; right:-8px; font-size:30px; transform:rotate(-12deg); opacity:0.9; letter-spacing:-6px; }
+#seasonLayer .ssn-sun{ position:absolute; top:14px; right:16px; font-size:64px; filter:drop-shadow(0 0 22px rgba(255,214,0,0.9)); animation:ssnPulse 4s ease-in-out infinite alternate; }
+@keyframes ssnPulse{ from{ transform:scale(1) rotate(0deg) } to{ transform:scale(1.08) rotate(12deg) } }
+#seasonLayer .ssn-cloud{ position:absolute; left:-90px; font-size:54px; opacity:0.9; animation-name:ssnCloud; animation-timing-function:linear; animation-iteration-count:infinite; }
+@keyframes ssnCloud{ from{ transform:translateX(0) } to{ transform:translateX(calc(100vw + 180px)) } }
+#seasonLayer .ssn-flowers{ position:absolute; left:0; right:0; bottom:-8px; display:flex; justify-content:space-around; align-items:flex-end; }
+#seasonLayer .ssn-flower{ display:inline-block; transform-origin:50% 100%; animation-name:ssnNod; animation-timing-function:ease-in-out; animation-iteration-count:infinite; animation-direction:alternate; }
+@keyframes ssnNod{ from{ transform:rotate(-5deg) } to{ transform:rotate(5deg) } }
+#seasonLayer .ssn-snowbank{ position:absolute; left:-5%; right:-5%; bottom:-30px; height:70px; background:#fff; border-radius:50% 50% 0 0 / 100% 100% 0 0; box-shadow:0 -4px 14px rgba(160,190,230,0.5); }
+body.perf-mode #seasonLayer .ssn-fall, body.perf-mode #seasonLayer .ssn-cloud{ display:none; }
+@media (prefers-reduced-motion: reduce){ #seasonLayer .ssn-fall, #seasonLayer .ssn-cloud{ display:none; } #seasonLayer *{ animation:none !important; } }
 </style>
 </body></html>
