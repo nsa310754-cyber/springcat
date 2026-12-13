@@ -82,6 +82,11 @@ public class MainActivity extends Activity {
         list.setOnClickListener(v -> list());
         col.addView(list);
 
+        Button exec = new Button(this);
+        exec.setText("4. コマンドを実行 (権限の制限を外したときだけ)");
+        exec.setOnClickListener(v -> exec());
+        col.addView(exec);
+
         out = new TextView(this);
         out.setTextIsSelectable(true);
         out.setPadding(0, p, 0, 0);
@@ -156,6 +161,29 @@ public class MainActivity extends Activity {
                 show(sb.toString());
             } catch (Exception e) {
                 show("読めませんでした: " + e);
+            }
+        }).start();
+    }
+
+    /** 権限の制限を外したときだけ使える機能を試す (状態を見て、コマンドを実行する) */
+    private void exec() {
+        new Thread(() -> {
+            Uri ctl = Uri.parse("content://site.springcat.bionicrunner.control");
+            try {
+                Bundle st = getContentResolver().call(ctl, "status", null, null);
+                if (st == null || !st.getBoolean("unrestricted")) {
+                    show("権限の制限があります。Bionic Runner の 設定 → 作業領域へのアクセス で、"
+                            + "このアプリの「権限の制限を外す」を選ぶと使えます"
+                            + (st == null ? "" : "\n(いまの許可: " + st.getString("access") + ")"));
+                    return;
+                }
+                Bundle in = new Bundle();
+                in.putString("command", "id; uname -m; echo; ls");
+                in.putBoolean("root", false);
+                Bundle r = getContentResolver().call(ctl, "exec", null, in);
+                show("終了コード " + r.getInt("exit") + "\n" + r.getString("output"));
+            } catch (Exception e) {
+                show("使えませんでした: " + e);
             }
         }).start();
     }

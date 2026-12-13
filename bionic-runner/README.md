@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.69.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.69.0.README.txt`](dist/BionicRunner-1.69.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.70.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.70.0.README.txt`](dist/BionicRunner-1.70.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.69)
+## 最近の主な追加 (1.35〜1.70)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.70 | **権限の制限**: 設定からだけ外せる強い権限。外したアプリは作業領域の外 (端末全体・隠しファイル) に触れ、コマンド・実行ファイルの実行 (root でも)・アプリのアンインストールができる |
 | 1.69 | **作業領域へのアクセス**: Magisk のスーパーユーザーのように、ほかのアプリごとに作業領域 (files/home) の読み書きを許可する。許可したアプリはアプリの中から直接 作業領域に保存できる。見本のアプリ `samples/workspace-demo` |
 | 1.68 | **通信量: 使い方に応じて 1 日の量を調整**: 「残りを日数で分け直す」か「使わなかった分をそのまま足す」(1 日の上限を 1 か月から決めるときだけ) |
 | 1.67 | **通信量の設定**: SIM のデータ通信・Wi-Fi それぞれに 1 か月・1 日の上限 (1 日は「1 か月 ÷ 日数」にもできる)。超えたら root で止め、期間が変わったら戻す。例外のアプリは数えず、止めたあとも通信できる |
@@ -451,8 +452,21 @@ APK もインストールできるアプリ。
     `takePersistableUriPermission` して、ふつうの `DocumentsContract.createDocument`・`openOutputStream` で保存する。
     確認の画面の答えを待つあいだ (最大 20 秒) 呼び出しが止まるので、読み書きは画面のスレッド以外で行う。
     使い方は設定の画面にも出る。
+  - **権限の制限 (1.70.0〜)**: 許可したアプリにも、ふだんは「権限の制限」が付いている (作業領域の中・隠しファイル以外だけ)。
+    **設定の画面からだけ外せる** (確認の画面で許可しても外れない)。外すときは、危険をすべて書いた確認に
+    「理解しました」の印を付け、10 秒待ってから押す。外したアプリは一覧に「🔥 制限なし」と出て、いつでも戻せる
+    (読み書き以外にすると自動で戻る)。制限を外したアプリは:
+    - 作業領域の外も読み書き・削除できる: ファイルを選ぶ画面の「Bionic Runner (制限なし)」(端末全体。制限なしの
+      アプリがあるときだけ出る) と、作業領域の隠しファイル。このアプリの権限で読める範囲
+    - 強い機能の入り口 `content://site.springcat.bionicrunner.control` を `ContentResolver.call` で使える:
+      `exec` (シェルのコマンド。Bionic Runner のシェルと同じ PATH・HOME。`root` を true にすると su で) /
+      `run` (実行ファイル・スクリプトに実行できる印を付けて実行。`wait` を false にすると待たない) /
+      `uninstall` (アプリのアンインストール。root があれば確認なし、無ければ Android の確認の画面。Bionic Runner 自身は不可) /
+      `files` (端末全体のツリーの URI を権限付きで渡す) / `status` (状態。これだけはだれでも呼べる)
+    - 使うたびに記録し、画面の下に「Bionic Runner: ○○ がコマンドを実行しました」のように短く知らせる
+    - 制限のあるアプリが呼ぶと SecurityException
   - 見本のアプリ: `samples/workspace-demo` (「作業領域の見本」。`./gradlew assembleRelease` で一緒にできる。
-    ビルド済み: `dist/WorkspaceDemo-1.0.apk`)。「許可をもらう」→「作業領域に保存する」で、書いた文が
+    ビルド済み: `dist/WorkspaceDemo-1.1.apk`)。「許可をもらう」→「作業領域に保存する」で、書いた文が
     `files/home/memo-日時.txt` に保存される。
 - **通信量の設定 (1.67.0〜)** (`DataLimit`・`DataLimitActivity`)
   - 設定 → システムの「通信量の設定を開く」。SIM のデータ通信と Wi-Fi のそれぞれに、「1 か月 ○ GB まで」と

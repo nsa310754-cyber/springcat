@@ -138,10 +138,13 @@ public class WorkspaceAccessActivity extends Activity {
         if (gs.isEmpty()) col.addView(body("まだありません", 0xFF94A3B8, 14));
         for (Map.Entry<String, String> e : gs.entrySet()) {
             final String pkg = e.getKey();
-            Button b = button(WorkspaceAccess.label(this, pkg) + "  " + what(e.getValue()), v -> change(pkg));
-            b.setTextColor(WorkspaceAccess.DENY.equals(e.getValue()) ? 0xFFFCA5A5 : 0xFF86EFAC);
+            boolean full = WorkspaceAccess.unrestricted(this, pkg);
+            Button b = button(WorkspaceAccess.label(this, pkg) + "  " + (full ? "🔥 制限なし" : what(e.getValue())), v -> change(pkg));
+            b.setTextColor(full ? 0xFFFB923C : WorkspaceAccess.DENY.equals(e.getValue()) ? 0xFFFCA5A5 : 0xFF86EFAC);
             col.addView(b);
         }
+        col.addView(body("「権限の制限」は、ここ (設定) からしか外せません。確認の画面でアプリに許可しても、"
+                + "制限は付いたままです。", 0xFF94A3B8, 12));
         col.addView(button("＋ アプリを選んで先に決める", v -> addApp()));
 
         // 記録
@@ -191,17 +194,43 @@ public class WorkspaceAccessActivity extends Activity {
                 + "選んでもよい (読み書きのときに、同じ確認の画面が出る)\n"
                 + "・確認の画面の答えを待つあいだ (最大 20 秒) 呼び出しが止まるので、読み書きは画面のスレッド以外で\n"
                 + "・許可を取り消されると SecurityException になる\n"
-                + "・ツリーの URI: " + WorkspaceAccess.treeUri(), 0xFFE5E7EB, 12);
+                + "・ツリーの URI: " + WorkspaceAccess.treeUri() + "\n\n"
+                + "4. 権限の制限を外したアプリ (制限なし) だけが使える機能:\n\n"
+                + "// アプリの AndroidManifest.xml に <queries><package android:name=\"site.springcat.bionicrunner\" /></queries>\n"
+                + "Uri ctl = Uri.parse(\"content://" + WorkspaceControlProvider.AUTHORITY + "\");\n"
+                + "Bundle in = new Bundle();\n"
+                + "in.putString(\"command\", \"id; ls\");\n"
+                + "in.putBoolean(\"root\", false);  // true なら root で\n"
+                + "Bundle out = getContentResolver().call(ctl, \"exec\", null, in);\n"
+                + "int exit = out.getInt(\"exit\");\n"
+                + "String text = out.getString(\"output\");\n\n"
+                + "・method: status (状態) / exec (command・root・timeout 秒) / run (path・args・root・wait) /\n"
+                + "  uninstall (package) / files (端末全体のツリーの URI を \"uri\" で返す)\n"
+                + "・制限があるアプリが呼ぶと SecurityException。status だけはだれでも呼べる", 0xFFE5E7EB, 12);
         code.setTypeface(Typeface.MONOSPACE);
         code.setTextIsSelectable(true);
         col.addView(code);
     }
 
     private void change(final String pkg) {
-        String[] items = {"✅ 読み書きを許可", "👁 読み取りだけ許可", "⛔ 拒否", "🗑 決めたことを消す (次に使うときにまた聞く)"};
+        final boolean full = WorkspaceAccess.unrestricted(this, pkg);
+        String[] items = {"✅ 読み書きを許可", "👁 読み取りだけ許可", "⛔ 拒否", "🗑 決めたことを消す (次に使うときにまた聞く)",
+                full ? "🔒 権限の制限を戻す" : "🔥 権限の制限を外す (危険)"};
         new AlertDialog.Builder(this)
                 .setTitle(WorkspaceAccess.label(this, pkg) + "\n" + pkg)
                 .setItems(items, (d, which) -> {
+                    if (which == 4) {
+                        if (full) {
+                            WorkspaceAccess.setUnrestricted(this, pkg, false);
+                            revokeFull(pkg);
+                            Toast.makeText(this, "権限の制限を戻しました", Toast.LENGTH_SHORT).show();
+                            rebuild();
+                        } else {
+                            confirmUnrestricted(pkg);
+                        }
+                        return;
+                    }
+                    if (which != 0) revokeFull(pkg);
                     switch (which) {
                         case 0: WorkspaceAccess.setGrant(this, pkg, WorkspaceAccess.RW, 0); break;
                         case 1: WorkspaceAccess.setGrant(this, pkg, WorkspaceAccess.READ, 0); revoke(pkg, true); break;
@@ -212,6 +241,67 @@ public class WorkspaceAccessActivity extends Activity {
                 })
                 .setNegativeButton("閉じる", null)
                 .show();
+    }
+
+    /**
+     * 権限の制限を外す前の、強い確認。危険をすべて書き、「理解しました」に印を付けて、10 秒待たないと押せない
+     */
+    private void confirmUnrestricted(final String pkg) {
+        String label = WorkspaceAccess.label(this, pkg);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = dp(20);
+        box.setPadding(p, dp(8), p, 0);
+        TextView t = new TextView(this);
+        t.setText("「" + label + "」(" + pkg + ") の権限の制限を外すと、このアプリは次のことが確認なしでできるようになります:\n\n"
+                + "・作業領域の外 (端末のファイル全体・このアプリの中のファイル・隠しファイル) を読み書き・削除する\n"
+                + "・シェルのコマンドや実行ファイルを、自動で実行する (Bionic Runner が root を使えるなら root でも)\n"
+                + "・ほかのアプリを勝手にアンインストールする (root があれば確認の画面も出ない)\n\n"
+                + "悪いアプリに与えると、データを盗まれたり、消されたり、端末を壊されたりします。"
+                + "自分で作ったアプリなど、完全に信用できるアプリだけにしてください。\n"
+                + "したことはすべて記録し、使うたびに画面の下に知らせます。いつでもここで戻せます。");
+        t.setTextSize(14);
+        box.addView(t);
+        final android.widget.CheckBox ok = new android.widget.CheckBox(this);
+        ok.setText("危険を理解し、このアプリを完全に信用します");
+        box.addView(ok);
+        final AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("⚠ 権限の制限を外しますか?")
+                .setView(box)
+                .setPositiveButton("外す (10)", (dd, w) -> {
+                    WorkspaceAccess.setUnrestricted(this, pkg, true);
+                    Toast.makeText(this, label + " の権限の制限を外しました", Toast.LENGTH_LONG).show();
+                    rebuild();
+                })
+                .setNegativeButton("やめる", null)
+                .show();
+        final Button go = d.getButton(AlertDialog.BUTTON_POSITIVE);
+        go.setEnabled(false);
+        final int[] left = {10};
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                if (!d.isShowing()) return;
+                left[0]--;
+                go.setText(left[0] > 0 ? "外す (" + left[0] + ")" : "外す");
+                go.setEnabled(left[0] <= 0 && ok.isChecked());
+                if (left[0] > 0) h.postDelayed(this, 1000);
+            }
+        };
+        h.postDelayed(tick, 1000);
+        ok.setOnCheckedChangeListener((b, c) -> go.setEnabled(left[0] <= 0 && c));
+    }
+
+    /** 端末全体のファイルの URI の権限を取り消す */
+    private void revokeFull(String pkg) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        try {
+            revokeUriPermission(pkg, WorkspaceAccess.fullTreeUri(),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (RuntimeException ignored) {
+            // 渡していなかった
+        }
     }
 
     /** 渡してあった URI の権限も取り消す (keepRead なら読み取りは残す) */

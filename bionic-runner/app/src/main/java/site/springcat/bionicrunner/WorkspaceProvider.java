@@ -44,8 +44,11 @@ public class WorkspaceProvider extends DocumentsProvider {
 
     // ------------------------------------------------------------------ 許可
 
-    /** 呼んだアプリを確かめる。だめなら SecurityException */
-    private void check(String op, String docId, boolean write) {
+    /**
+     * 呼んだアプリを確かめる。だめなら SecurityException。
+     * 戻り値: 作業領域の外・隠しファイルにも触れてよいか (権限の制限を外したアプリ・利用者自身の操作)
+     */
+    private boolean check(String op, String docId, boolean write) {
         Context c = ctx();
         if (!WorkspaceAccess.enabled(c)) throw new SecurityException("Bionic Runner の作業領域は公開していません");
         String pkg;
@@ -54,7 +57,20 @@ public class WorkspaceProvider extends DocumentsProvider {
         } catch (SecurityException e) {
             pkg = null;
         }
-        if (pkg == null || pkg.equals(c.getPackageName()) || Arrays.asList(SYSTEM_UI).contains(pkg)) return;
+        boolean outside = docId != null && docId.startsWith(WorkspaceAccess.FULL_ROOT + ":");
+        if (pkg == null || pkg.equals(c.getPackageName())) return true;
+        if (Arrays.asList(SYSTEM_UI).contains(pkg)) {
+            // 利用者が「ファイル」アプリで操作している。作業領域の外は、制限なしのアプリがあるときだけ見せる
+            if (outside && !anyUnrestricted(c)) throw new SecurityException("権限の制限を外したアプリがありません");
+            return outside;
+        }
+        if (outside || hidden(docId)) {
+            boolean full = WorkspaceAccess.unrestricted(c, pkg);
+            WorkspaceAccess.log(c, pkg, op, path(docId), full ? "許可 (制限なし)" : "拒否 (権限の制限)");
+            if (!full) throw new SecurityException("Bionic Runner: 作業領域の外・隠しファイルには、"
+                    + "設定で「権限の制限」を外したアプリだけが触れます");
+            return true;
+        }
         String g = WorkspaceAccess.grant(c, pkg);
         if (g == null) {
             // 初めてのアプリ: 確認の画面で聞く (答えを待つ)
@@ -67,10 +83,27 @@ public class WorkspaceProvider extends DocumentsProvider {
                     ? "Bionic Runner: このアプリには読み取りだけが許可されています"
                     : "Bionic Runner: 作業領域へのアクセスが許可されていません");
         }
+        return false;
+    }
+
+    private static boolean anyUnrestricted(Context c) {
+        for (String p : WorkspaceAccess.grants(c).keySet()) if (WorkspaceAccess.unrestricted(c, p)) return true;
+        return false;
+    }
+
+    /** 作業領域の中の、隠しファイル・フォルダを指しているか */
+    private static boolean hidden(String docId) {
+        if (docId == null || !docId.startsWith(WorkspaceAccess.ROOT + ":")) return false;
+        for (String part : docId.substring(WorkspaceAccess.ROOT.length() + 1).split("/")) {
+            if (part.startsWith(".")) return true;
+        }
+        return false;
     }
 
     private static String path(String docId) {
-        return docId == null ? "" : "~/" + docId.substring(docId.indexOf(':') + 1);
+        if (docId == null) return "";
+        if (docId.startsWith(WorkspaceAccess.FULL_ROOT + ":")) return docId.substring(docId.indexOf(':') + 1);
+        return "~/" + docId.substring(docId.indexOf(':') + 1);
     }
 
     // ------------------------------------------------------------------ 場所
@@ -79,13 +112,22 @@ public class WorkspaceProvider extends DocumentsProvider {
         return WorkspaceAccess.home(ctx());
     }
 
-    /** 文書の ID → ファイル。files/home の外や、隠しファイルなら FileNotFoundException */
-    private File file(String docId) throws FileNotFoundException {
+    /**
+     * 文書の ID → ファイル。files/home の外や、隠しファイルなら FileNotFoundException
+     * (full なら、隠しファイルと「all:」の端末全体も使える)
+     */
+    private File file(String docId, boolean full) throws FileNotFoundException {
+        if (docId != null && docId.startsWith(WorkspaceAccess.FULL_ROOT + ":")) {
+            if (!full) throw new FileNotFoundException("権限の制限があります");
+            String abs = docId.substring(WorkspaceAccess.FULL_ROOT.length() + 1);
+            if (!abs.startsWith("/")) throw new FileNotFoundException(docId);
+            return new File(abs);
+        }
         if (docId == null || !docId.startsWith(WorkspaceAccess.ROOT + ":")) throw new FileNotFoundException(docId);
         String rel = docId.substring(WorkspaceAccess.ROOT.length() + 1);
         for (String part : rel.split("/")) {
             if (part.isEmpty()) continue;
-            if (part.startsWith(".")) throw new FileNotFoundException("隠しファイルは使えません");
+            if (part.startsWith(".") && !full) throw new FileNotFoundException("隠しファイルは使えません");
         }
         File home = home();
         home.mkdirs();
@@ -99,6 +141,14 @@ public class WorkspaceProvider extends DocumentsProvider {
             throw new FileNotFoundException(e.getMessage());
         }
         return f;
+    }
+
+    /** full の場所 (「all:」) のファイルなら、その形の ID にする */
+    private String docId(File f, String like) {
+        if (like != null && like.startsWith(WorkspaceAccess.FULL_ROOT + ":")) {
+            return WorkspaceAccess.FULL_ROOT + ":" + f.getAbsolutePath();
+        }
+        return docId(f);
     }
 
     private String docId(File f) {
@@ -118,17 +168,21 @@ public class WorkspaceProvider extends DocumentsProvider {
         return "application/octet-stream";
     }
 
-    private void row(MatrixCursor c, File f) {
+    private void row(MatrixCursor c, File f, String id) {
+        boolean top = f.equals(home()) || id.equals(WorkspaceAccess.FULL_ROOT + ":/");
         int flags = 0;
         if (f.isDirectory()) {
-            flags |= Document.FLAG_DIR_SUPPORTS_CREATE;
-        } else {
+            if (f.canWrite()) flags |= Document.FLAG_DIR_SUPPORTS_CREATE;
+        } else if (f.canWrite()) {
             flags |= Document.FLAG_SUPPORTS_WRITE;
         }
-        if (!f.equals(home())) flags |= Document.FLAG_SUPPORTS_DELETE | Document.FLAG_SUPPORTS_RENAME;
+        if (!top && f.getParentFile() != null && f.getParentFile().canWrite()) {
+            flags |= Document.FLAG_SUPPORTS_DELETE | Document.FLAG_SUPPORTS_RENAME;
+        }
         MatrixCursor.RowBuilder r = c.newRow();
-        r.add(Document.COLUMN_DOCUMENT_ID, docId(f));
-        r.add(Document.COLUMN_DISPLAY_NAME, f.equals(home()) ? "Bionic Runner の作業領域" : f.getName());
+        r.add(Document.COLUMN_DOCUMENT_ID, id);
+        r.add(Document.COLUMN_DISPLAY_NAME, f.equals(home()) && id.startsWith(WorkspaceAccess.ROOT + ":")
+                ? "Bionic Runner の作業領域" : top ? "端末全体 (制限なし)" : f.getName());
         r.add(Document.COLUMN_MIME_TYPE, mime(f));
         r.add(Document.COLUMN_FLAGS, flags);
         r.add(Document.COLUMN_SIZE, f.isFile() ? f.length() : null);
@@ -136,9 +190,10 @@ public class WorkspaceProvider extends DocumentsProvider {
     }
 
     /** 新しく作る名前として使えるか */
-    private static String safeName(String name) throws FileNotFoundException {
+    private static String safeName(String name, boolean full) throws FileNotFoundException {
         String n = name == null ? "" : name.trim();
-        if (n.isEmpty() || n.contains("/") || n.contains("\0") || n.startsWith(".")) {
+        if (n.isEmpty() || n.contains("/") || n.contains("\0") || n.equals(".") || n.equals("..")
+                || (n.startsWith(".") && !full)) {
             throw new FileNotFoundException("使えない名前です (「/」を含む・「.」で始まる名前は使えません)");
         }
         return n;
@@ -158,30 +213,40 @@ public class WorkspaceProvider extends DocumentsProvider {
         r.add(Root.COLUMN_DOCUMENT_ID, WorkspaceAccess.ROOT + ":");
         r.add(Root.COLUMN_ICON, R.drawable.ic_launcher);
         r.add(Root.COLUMN_AVAILABLE_BYTES, home().getUsableSpace());
+        // 権限の制限を外したアプリがあるときだけ、端末全体も出す
+        if (anyUnrestricted(ctx())) {
+            MatrixCursor.RowBuilder f = c.newRow();
+            f.add(Root.COLUMN_ROOT_ID, WorkspaceAccess.FULL_ROOT);
+            f.add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE | Root.FLAG_SUPPORTS_IS_CHILD | Root.FLAG_LOCAL_ONLY);
+            f.add(Root.COLUMN_TITLE, "Bionic Runner (制限なし)");
+            f.add(Root.COLUMN_SUMMARY, "端末全体 (権限の制限を外したアプリだけ)");
+            f.add(Root.COLUMN_DOCUMENT_ID, WorkspaceAccess.FULL_ROOT + ":/");
+            f.add(Root.COLUMN_ICON, R.drawable.ic_launcher);
+        }
         return c;
     }
 
     @Override
     public Cursor queryDocument(String documentId, String[] projection) throws FileNotFoundException {
-        check("情報", documentId, false);
+        boolean full = check("情報", documentId, false);
         MatrixCursor c = new MatrixCursor(projection != null ? projection : DOC_COLUMNS);
-        File f = file(documentId);
+        File f = file(documentId, full);
         if (!f.exists()) throw new FileNotFoundException(documentId);
-        row(c, f);
+        row(c, f, documentId);
         return c;
     }
 
     @Override
     public Cursor queryChildDocuments(String parentDocumentId, String[] projection, String sortOrder)
             throws FileNotFoundException {
-        check("一覧", parentDocumentId, false);
+        boolean full = check("一覧", parentDocumentId, false);
         MatrixCursor c = new MatrixCursor(projection != null ? projection : DOC_COLUMNS);
-        File[] kids = file(parentDocumentId).listFiles();
+        File[] kids = file(parentDocumentId, full).listFiles();
         if (kids != null) {
             Arrays.sort(kids);
             for (File k : kids) {
-                if (k.getName().startsWith(".")) continue;
-                row(c, k);
+                if (k.getName().startsWith(".") && !full) continue;
+                row(c, k, docId(k, parentDocumentId));
             }
         }
         return c;
@@ -191,8 +256,8 @@ public class WorkspaceProvider extends DocumentsProvider {
     public ParcelFileDescriptor openDocument(String documentId, String mode, CancellationSignal signal)
             throws FileNotFoundException {
         boolean write = mode != null && (mode.contains("w") || mode.contains("a"));
-        check(write ? "書き込み" : "読み取り", documentId, write);
-        File f = file(documentId);
+        boolean full = check(write ? "書き込み" : "読み取り", documentId, write);
+        File f = file(documentId, full);
         if (f.isDirectory()) throw new FileNotFoundException("フォルダは開けません");
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.parseMode(mode == null ? "r" : mode));
     }
@@ -200,9 +265,9 @@ public class WorkspaceProvider extends DocumentsProvider {
     @Override
     public String createDocument(String parentDocumentId, String mimeType, String displayName)
             throws FileNotFoundException {
-        check("作成", parentDocumentId + "/" + displayName, true);
-        File dir = file(parentDocumentId);
-        String name = safeName(displayName);
+        boolean full = check("作成", parentDocumentId + "/" + displayName, true);
+        File dir = file(parentDocumentId, full);
+        String name = safeName(displayName, full);
         boolean folder = Document.MIME_TYPE_DIR.equals(mimeType);
         // 拡張子が無ければ、種類から付ける
         if (!folder && !name.contains(".") && mimeType != null) {
@@ -222,15 +287,16 @@ public class WorkspaceProvider extends DocumentsProvider {
         } catch (IOException e) {
             throw new FileNotFoundException(e.getMessage());
         }
-        file(docId(f)); // 作業領域の中に作れたかを確かめる
-        return docId(f);
+        String id = docId(f, parentDocumentId);
+        file(id, full); // 決まった場所の中に作れたかを確かめる
+        return id;
     }
 
     @Override
     public void deleteDocument(String documentId) throws FileNotFoundException {
-        check("削除", documentId, true);
-        File f = file(documentId);
-        if (f.equals(home())) throw new FileNotFoundException("作業領域そのものは消せません");
+        boolean full = check("削除", documentId, true);
+        File f = file(documentId, full);
+        if (f.equals(home()) || f.getPath().equals("/")) throw new FileNotFoundException("いちばん上は消せません");
         if (!deleteTree(f)) throw new FileNotFoundException("消せませんでした");
     }
 
@@ -244,21 +310,24 @@ public class WorkspaceProvider extends DocumentsProvider {
 
     @Override
     public String renameDocument(String documentId, String displayName) throws FileNotFoundException {
-        check("名前の変更", documentId, true);
-        File f = file(documentId);
-        if (f.equals(home())) throw new FileNotFoundException("作業領域そのものの名前は変えられません");
-        File to = new File(f.getParentFile(), safeName(displayName));
+        boolean full = check("名前の変更", documentId, true);
+        File f = file(documentId, full);
+        if (f.equals(home()) || f.getPath().equals("/")) throw new FileNotFoundException("いちばん上の名前は変えられません");
+        File to = new File(f.getParentFile(), safeName(displayName, full));
         if (to.exists()) throw new FileNotFoundException("同じ名前があります");
         if (!f.renameTo(to)) throw new FileNotFoundException("名前を変えられませんでした");
-        return docId(to);
+        return docId(to, documentId);
     }
 
     @Override
     public boolean isChildDocument(String parentDocumentId, String documentId) {
         try {
-            String p = file(parentDocumentId).getCanonicalPath();
-            String d = file(documentId).getCanonicalPath();
-            return d.equals(p) || d.startsWith(p + "/");
+            if (parentDocumentId.startsWith(WorkspaceAccess.FULL_ROOT + ":") != documentId.startsWith(WorkspaceAccess.FULL_ROOT + ":")) {
+                return false;
+            }
+            String p = file(parentDocumentId, true).getCanonicalPath();
+            String d = file(documentId, true).getCanonicalPath();
+            return d.equals(p) || d.startsWith(p.equals("/") ? "/" : p + "/");
         } catch (IOException e) {
             return false;
         }
@@ -266,6 +335,15 @@ public class WorkspaceProvider extends DocumentsProvider {
 
     @Override
     public String getDocumentType(String documentId) throws FileNotFoundException {
-        return mime(file(documentId));
+        // 種類を聞くだけでも、作業領域の外は制限なしのアプリ (と利用者の操作) にだけ答える
+        String pkg;
+        try {
+            pkg = getCallingPackage();
+        } catch (SecurityException e) {
+            pkg = null;
+        }
+        boolean full = pkg == null || pkg.equals(ctx().getPackageName()) || Arrays.asList(SYSTEM_UI).contains(pkg)
+                || WorkspaceAccess.unrestricted(ctx(), pkg);
+        return mime(file(documentId, full));
     }
 }

@@ -105,18 +105,51 @@ final class WorkspaceAccess {
             synchronized (temporary) {
                 temporary.remove(pkg);
             }
-            prefs(c).edit().putString("app." + pkg, what).apply();
+            SharedPreferences.Editor e = prefs(c).edit().putString("app." + pkg, what);
+            if (!RW.equals(what)) e.remove("full." + pkg); // 読み書きでなくなったら、制限も戻す
+            e.apply();
         }
         log(c, pkg, "許可の変更", what.equals(RW) ? "読み書き" : what.equals(READ) ? "読み取りだけ" : "拒否",
                 minutes > 0 ? minutes + " 分だけ" : "ずっと");
     }
+
+    // ------------------------------------------------------------------ 権限の制限 (設定からだけ外せる)
+
+    /**
+     * 権限の制限を外しているか (制限なし)。外すと、そのアプリは作業領域の外 (端末のファイル全体・隠しファイル) にも
+     * 触れ、コマンド・実行ファイルの実行や、アプリのアンインストールもできる (root があれば root で)。
+     * 確認の画面からは決して外さず、設定の画面で利用者が確かめたときだけ外す
+     */
+    static boolean unrestricted(Context c, String pkg) {
+        return enabled(c) && RW.equals(grant(c, pkg)) && prefs(c).getBoolean("full." + pkg, false);
+    }
+
+    /** 設定の画面からだけ呼ぶ */
+    static void setUnrestricted(Context c, String pkg, boolean full) {
+        if (full) {
+            // 制限なしは読み書きの許可 (ずっと) が前提
+            prefs(c).edit().putString("app." + pkg, RW).putBoolean("full." + pkg, true).apply();
+        } else {
+            prefs(c).edit().remove("full." + pkg).apply();
+        }
+        log(c, pkg, "権限の制限", full ? "外しました (制限なし)" : "戻しました", "設定から");
+        // 「端末全体」をファイルの画面に出す・消す
+        c.getContentResolver().notifyChange(DocumentsContract.buildRootsUri(AUTHORITY), null);
+    }
+
+    /** 制限なしの全体のツリーの URI */
+    static Uri fullTreeUri() {
+        return DocumentsContract.buildTreeDocumentUri(AUTHORITY, FULL_ROOT + ":/");
+    }
+
+    static final String FULL_ROOT = "all";
 
     /** 決めたことを消す (次に使うときにまた聞く) */
     static void forget(Context c, String pkg) {
         synchronized (temporary) {
             temporary.remove(pkg);
         }
-        prefs(c).edit().remove("app." + pkg).apply();
+        prefs(c).edit().remove("app." + pkg).remove("full." + pkg).apply();
         log(c, pkg, "許可の変更", "消しました", "");
     }
 

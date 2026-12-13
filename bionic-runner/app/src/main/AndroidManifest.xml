@@ -239,6 +239,12 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+        <!-- 権限の制限を外したアプリ (制限なし) だけが使える強い機能 (コマンド・実行・アンインストール)。
+             呼んだアプリの許可は、呼ばれるたびに中で確かめる -->
+        <provider
+            android:name=".WorkspaceControlProvider"
+            android:authorities="site.springcat.bionicrunner.control"
+            android:exported="true" />
         <!-- 作業領域へのアクセスの確認の画面 (Magisk のリクエストのような画面)。ほかのアプリからも開ける -->
         <activity
             android:name=".WorkspaceGrantActivity"
