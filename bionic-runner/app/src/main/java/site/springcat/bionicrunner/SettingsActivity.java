@@ -324,6 +324,11 @@ public class SettingsActivity extends Activity {
         col.addView(dataText);
         col.addView(boxButton("通信量の設定を開く", v -> startActivity(new Intent(this, DataLimitActivity.class))));
 
+        col.addView(heading("作業領域へのアクセス"));
+        col.addView(body("ほかのアプリが、このアプリの作業領域 (files/home) のファイルを直接 読み書きできるようにします。"
+                + "Magisk のように、アプリごとに許可します"));
+        col.addView(boxButton("作業領域へのアクセスを開く", v -> startActivity(new Intent(this, WorkspaceAccessActivity.class))));
+
         col.addView(heading("この端末"));
         infoText = body("");
         infoText.setTextIsSelectable(true);

@@ -15,3 +15,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "BionicRunner"
 include ":app"
+include ":workspace-demo"
+project(":workspace-demo").projectDir = file("samples/workspace-demo")

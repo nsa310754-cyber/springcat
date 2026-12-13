@@ -228,6 +228,36 @@
             </intent-filter>
         </receiver>
 
+        <!-- 作業領域へのアクセス: ほかのアプリに files/home を見せる (アプリごとに許可。WorkspaceAccess) -->
+        <provider
+            android:name=".WorkspaceProvider"
+            android:authorities="site.springcat.bionicrunner.workspace"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+        <!-- 作業領域へのアクセスの確認の画面 (Magisk のリクエストのような画面)。ほかのアプリからも開ける -->
+        <activity
+            android:name=".WorkspaceGrantActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="site.springcat.bionicrunner.grant"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="site.springcat.bionicrunner.action.REQUEST_WORKSPACE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".WorkspaceAccessActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:label="作業領域へのアクセス" />
+
         <!-- 通信量の制限 (設定 → 通信量) と、その定期の確認 -->
         <activity
             android:name=".DataLimitActivity"
