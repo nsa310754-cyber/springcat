@@ -20397,31 +20397,38 @@ function switchAchTab(tab){
 }
 
 // --- ゲームイベントへのフック ---
+// 🛠️ チートモード中は、累計・実績・図鑑・デイリー/週間などの記録に一切入れない
+function _isCheatNow(){ return typeof isCheatActive === 'function' && isCheatActive() }
 function onItemUsed(){
+  if(_isCheatNow()) return
   _itemsUsedTotal++
   _sessionItemsUsed++
   saveAchievements()
   checkAchievements()
 }
 function onSpecialItemUsed(){
+  if(_isCheatNow()) return
   _specialItemUsedTotal++
   _sessionItemsUsed++
   saveAchievements()
   checkAchievements()
 }
 function onBombOnlyItemUsed(){
+  if(_isCheatNow()) return
   _bombOnlyItemUsedTotal++
   _sessionItemsUsed++
   saveAchievements()
   checkAchievements()
 }
 function onTBlockItemUsed(){
+  if(_isCheatNow()) return
   _tblockItemUsedTotal++
   _sessionItemsUsed++
   saveAchievements()
   checkAchievements()
 }
 function onBombExploded(){
+  if(_isCheatNow()) return
   _sessionBombsExploded++
   _totalBombsExploded++
   if(currentMode === 'hardcore' && typeof window.wcAdd === 'function') window.wcAdd('hcBomb', 1)   // 📅 週間チャレンジ
@@ -20429,11 +20436,13 @@ function onBombExploded(){
   checkAchievements()
 }
 function onBoxBombSpawned(){
+  if(_isCheatNow()) return
   _boxBombSpawned++
   saveAchievements()
   checkAchievements()
 }
 function onBlocksRemoved(count){
+  if(_isCheatNow()) return
   if(count > _sessionMaxCombo) _sessionMaxCombo = count
   _totalBlocksDestroyed += count
   // 🗒️ デイリークエスト: ブロック破壊数 + digitScore(通常/20×20)をリアルタイム加算
@@ -20446,16 +20455,19 @@ function onBlocksRemoved(count){
   // タイムアタック: 普通のブロック消去では時間加算しない（時計ブロックのみ加算）
 }
 function onBigBombCreated(){
+  if(_isCheatNow()) return
   _bigbombCreatedTotal++
   saveAchievements()
   checkAchievements()
 }
 function onHintUsed(){
+  if(_isCheatNow()) return
   _hintUsedTotal++
   saveAchievements()
   checkAchievements()
 }
 function onAutoModeUsed(){
+  if(_isCheatNow()) return
   _autoModeUsedTotal++
   // 🧩 落ちものパズル中に自動を使ったら、このゲームは世界ランキング -250 ペナルティ対象
   if(typeof isDroppingActive === 'function' && isDroppingActive()){
@@ -20539,8 +20551,10 @@ function onScoreUpdate(){
     if(score > window._ch8PrevScore + 1) score = window._ch8PrevScore + 1
   }
   window._ch8PrevScore = score
-  if(score > _maxScoreEver) _maxScoreEver = score
-  if(digitScore > _maxDigitScoreEver) _maxDigitScoreEver = digitScore
+  if(!_isCheatNow()){
+    if(score > _maxScoreEver) _maxScoreEver = score
+    if(digitScore > _maxDigitScoreEver) _maxDigitScoreEver = digitScore
+  }
   // 🛠️ チートモード: 到達破壊数の最大を記録 (digitscore モードは破壊数50000で解禁)
   if(typeof isCheatActive==='function' && isCheatActive()){
     const _cs=Number(score)||0
@@ -24862,6 +24876,7 @@ function _dqEnsureToday(){
 function _dqLoggedIn(){ return !!(typeof window.isCloudSaveAvailable === 'function' && window.isCloudSaveAvailable()) }
 // 進捗更新(ログイン時のみ)
 window.dqAddBlocks = function(n){
+  if(typeof _isCheatNow === 'function' && _isCheatNow()) return   // 🛠️ チートモードはデイリーに数えない
   if(!_dqLoggedIn()) return
   _dqEnsureToday()
   if(_dq.blocks >= DQ_BREAK_GOAL) return
@@ -24869,6 +24884,7 @@ window.dqAddBlocks = function(n){
   _saveDailyQuest(); _dqCheckFullClear(); _dqRenderIfOpen()
 }
 window.dqAddDigit = function(score){
+  if(typeof _isCheatNow === 'function' && _isCheatNow()) return   // 🛠️ チートモードはデイリーに数えない
   if(!_dqLoggedIn()) return
   _dqEnsureToday()
   if(_dq.digit >= DQ_DIGIT_GOAL) return
@@ -24884,6 +24900,7 @@ window.dqAddDigit = function(score){
 let _dqDigitAnchor = 0
 window.dqResetDigitAnchor = function(){ _dqDigitAnchor = 0 }
 window.dqTrackDigit = function(){
+  if(typeof _isCheatNow === 'function' && _isCheatNow()) return   // 🛠️ チートモードはデイリーに数えない
   if(!_dqLoggedIn()) return
   if(typeof currentMode === 'undefined' || (currentMode !== 'standard' && currentMode !== 'hardcore')) return
   if(typeof digitScore === 'undefined') return
@@ -25023,6 +25040,7 @@ function _wcProg(id){ return id === 'login' ? _wc.days.length : (Number(_wc.p[id
 function _wcDone(id){ return _wcProg(id) >= _wcGoal(id) }
 // 進捗を足す (ログイン中のみ・目標で止める)
 function wcAdd(id, n){
+  if(typeof _isCheatNow === 'function' && _isCheatNow()) return   // 🛠️ チートモードは週間チャレンジに数えない
   if(!_wcOn()) return
   _wcEnsureWeek()
   const g = _wcGoal(id), cur = Number(_wc.p[id]) || 0
@@ -25040,6 +25058,7 @@ function _wcMarkLogin(){
 }
 // 1ゲームの記録 (破壊数がその数に届いたら1回) と、累計カウンタの増えた分を見る
 function wcSync(){
+  if(typeof _isCheatNow === 'function' && _isCheatNow()) return   // 🛠️ チートモードは週間チャレンジに数えない
   if(!_wcOn()) return
   _wcEnsureWeek(); _wcMarkLogin()
   const sc = Number(score) || 0, m = (typeof currentMode !== 'undefined') ? currentMode : ''
@@ -25643,25 +25662,32 @@ function _othActiveAt(r,c){
 // 封鎖モードが解禁済みか (解放モードの自己ベスト1000以上)
 function isBlockadeUnlocked(){ return (typeof _relMaxScore!=='undefined') && _relMaxScore >= 1000 }
 // バリアント選択肢(封鎖)の表示切替
+// 🔁 解放されていないバリアントから「解放」に強制で戻した時は、新しいゲームにする
+//   (前のバリアントの破壊数が解放モードの記録・実績に混ざらないように)
+function _othForcedRestart(){
+  if(typeof currentMode === 'undefined' || currentMode !== 'othmode') return
+  if(typeof score !== 'undefined'){ score = 0; digitScore = 0 }
+  setTimeout(function(){ try { if(currentMode === 'othmode' && typeof initGame === 'function') initGame() } catch(e){} }, 0)
+}
 function updateOthmodeVariantVisibility(){
   const sel=document.getElementById('othmodeVariantSel')
   // 🔒 封鎖 (解放1000破壊で解禁)
   const opt=document.getElementById('othmodeBlockadeOpt')
   const bUnlocked=isBlockadeUnlocked()
   if(opt) opt.style.display = bUnlocked ? '' : 'none'
-  if(!bUnlocked && sel && sel.value==='blockade'){ sel.value='release'; _othmodeVariant='release' }
+  if(!bUnlocked && sel && sel.value==='blockade'){ sel.value='release'; _othmodeVariant='release'; _othForcedRestart() }
   // 🛠️ チート (全ティア制覇で解禁)
   const copt=document.getElementById('othmodeCheatOpt')
   const cUnlocked=(typeof isCheatUnlocked==='function') && isCheatUnlocked()
   if(copt) copt.style.display = cUnlocked ? '' : 'none'
-  if(!cUnlocked && sel && sel.value==='cheat'){ sel.value='release'; _othmodeVariant='release' }
+  if(!cUnlocked && sel && sel.value==='cheat'){ sel.value='release'; _othmodeVariant='release'; _othForcedRestart() }
   // 🔢 digitscore (チートで破壊数50000到達で解禁)
   if(typeof updateDigitscoreVariantVisibility==='function') updateDigitscoreVariantVisibility()
   // 🌟 プレステージ (ヘキサで破壊数1000で解禁)
   const popt=document.getElementById('othmodePrestigeOpt')
   const pU=(typeof prestigeUnlocked!=='undefined') && prestigeUnlocked
   if(popt) popt.style.display = pU ? '' : 'none'
-  if(!pU && sel && sel.value==='prestige'){ sel.value='release'; _othmodeVariant='release' }
+  if(!pU && sel && sel.value==='prestige'){ sel.value='release'; _othmodeVariant='release'; _othForcedRestart() }
 }
 // 🎖️ 全ティア(簡単/普通/20×20/難しい/激ムズ/ウルトラ)の実績を1つ以上達成したか
 const CHEAT_UNLOCK_TIERS = ['easy','normal','hardcore20','hard','extreme','ultra']
@@ -26129,7 +26155,7 @@ function updateDigitscoreVariantVisibility(){
   const opt=document.getElementById('othmodeDigitOpt')
   const un=isDigitscoreUnlocked()
   if(opt) opt.style.display = un ? '' : 'none'
-  if(!un && sel && sel.value==='digit'){ sel.value='release'; _othmodeVariant='release' }
+  if(!un && sel && sel.value==='digit'){ sel.value='release'; _othmodeVariant='release'; _othForcedRestart() }
 }
 
 // ============================================================
@@ -33868,11 +33894,18 @@ window._cubeSetMode = function(m){ _cubeMode = (m==='move')?'move':'clear'; cube
 window._cubeSetSize = function(n){
   const nn = (n===7)?7:5
   if(nn===CUBE_N) return
-  CUBE_N = nn
-  if(typeof numRows!=='undefined') numRows = CUBE_N
-  if(typeof numCols!=='undefined') numCols = CUBE_N
-  cubeInit()
-  cubeRender()
+  // 🔳 サイズを変えたら新しいゲーム (破壊数もリセット)。続きのまま盤面だけ作り直せないようにする
+  const go = function(){
+    CUBE_N = nn
+    if(typeof numRows!=='undefined') numRows = CUBE_N
+    if(typeof numCols!=='undefined') numCols = CUBE_N
+    if(typeof initGame === 'function') initGame(); else { cubeInit(); cubeRender() }
+  }
+  if((Number(score)||0) > 0 && typeof appConfirm === 'function'){
+    const L = (typeof currentLang !== 'undefined') ? currentLang : 'ja'
+    const m = { ja:'サイズを変えると新しいゲームになります (破壊数は0に戻ります)。変えますか？', en:'Changing the size starts a new game (blocks destroyed go back to 0). Change it?', ko:'크기를 바꾸면 새 게임이 됩니다 (파괴 수가 0으로 돌아갑니다). 바꿀까요?', zh:'更改尺寸会开始新游戏（破坏数归零）。要更改吗？' }
+    appConfirm(m[L] || m.ja, go, { icon:'🧊' })
+  } else go()
 }
 // セルタップ: 消去モードのときだけ消す
 window._cubeCellTap = function(f,r,c){ if(_cubeMode==='clear') cubeClick(f,r,c) }
@@ -40370,11 +40403,13 @@ function _dexSave(){
 // ブロックを1つ記録
 function _dexMark(type){
   if(!type) return
+  if(typeof _isCheatNow === 'function' && _isCheatNow()) return   // 🛠️ チートのコードで出したブロックは図鑑に載せない
   if(!_blockDex[type]){ _blockDex[type] = true; _dexSave() }
 }
 // 盤面をスキャンして見たブロックを記録 (render から呼ばれる)
 function _dexScanGrid(){
   try {
+    if(typeof _isCheatNow === 'function' && _isCheatNow()) return
     if(typeof grid === 'undefined' || !grid) return
     let changed = false
     // 🚧 お邪魔ブロックはセルの type ではなく座標(obstacleBlock)で管理されるため個別に判定
