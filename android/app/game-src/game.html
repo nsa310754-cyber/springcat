@@ -3578,7 +3578,7 @@ Tブロック専用: 1</div>
   <!-- Header -->
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;border-bottom:2px solid #f0f0f0;padding-bottom:10px;">
     <span style="font-size:18px;">💬</span>
-    <span style="font-weight:bold;font-size:15px;color:#333;">Comments</span>
+    <span data-i18n="commentsTitle" style="font-weight:bold;font-size:15px;color:#333;">コメント</span>
     <span id="commentCount" style="margin-left:auto;font-size:11px;color:#999;background:#f5f5f5;padding:2px 8px;border-radius:10px;">0</span>
   </div>
 
@@ -3594,33 +3594,33 @@ Tブロック専用: 1</div>
   <!-- Sort tabs -->
   <div style="display:flex;gap:4px;margin-bottom:12px;">
     <button id="sortTop" onclick="setCommentSort('top')" style="flex:1;padding:5px 4px;border-radius:6px;border:none;cursor:pointer;font-size:11px;font-weight:bold;
-             background:linear-gradient(135deg,#667eea,#764ba2);color:white;transition:all 0.2s;">🔥 Top</button>
+             background:linear-gradient(135deg,#667eea,#764ba2);color:white;transition:all 0.2s;" data-i18n="commentSortTop">🔥 人気</button>
     <button id="sortNew" onclick="setCommentSort('new')" style="flex:1;padding:5px 4px;border-radius:6px;border:none;cursor:pointer;font-size:11px;font-weight:bold;
-             background:#f0f0f0;color:#666;transition:all 0.2s;">🕐 New</button>
+             background:#f0f0f0;color:#666;transition:all 0.2s;" data-i18n="commentSortNew">🕐 新着</button>
     <button id="sortRandom" onclick="setCommentSort('random')" style="flex:1;padding:5px 4px;border-radius:6px;border:none;cursor:pointer;font-size:11px;font-weight:bold;
-             background:#f0f0f0;color:#666;transition:all 0.2s;">🎲 Random</button>
+             background:#f0f0f0;color:#666;transition:all 0.2s;" data-i18n="commentSortRandom">🎲 ランダム</button>
     <button id="sortClip" onclick="setCommentSort('clip')" style="flex:1;padding:5px 4px;border-radius:6px;border:none;cursor:pointer;font-size:11px;font-weight:bold;
-             background:#f0f0f0;color:#666;transition:all 0.2s;">📎 Clip</button>
+             background:#f0f0f0;color:#666;transition:all 0.2s;" data-i18n="commentSortClip">📎 固定</button>
   </div>
 
   <!-- Post form -->
   <div style="margin-bottom:14px;background:#f9f9ff;border-radius:9px;padding:10px 12px;border:1px solid #ececff;">
     <input id="commentName" type="text" maxlength="20" placeholder="Your name (max 20)" style="display:none;">
     <div id="commentUserInfo" style="font-size:12px;color:#667eea;margin-bottom:7px;font-weight:bold;"></div>
-    <textarea id="commentText" maxlength="150" placeholder="Write a comment... (max 150 chars)" rows="3" style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #ddd;border-radius:6px;
+    <textarea id="commentText" maxlength="150" placeholder="コメントを書く…(150文字まで)" rows="3" style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #ddd;border-radius:6px;
              font-size:13px;resize:vertical;outline:none;transition:border 0.2s;font-family:inherit;" onfocus="this.style.border='1px solid #667eea'" onblur="this.style.border='1px solid #ddd'"></textarea>
     <div style="display:flex;align-items:center;gap:8px;margin-top:7px;">
       <button id="commentSubmitBtn" onclick="submitComment()" style="flex:1;padding:8px;border-radius:6px;border:none;cursor:pointer;font-weight:bold;font-size:13px;
                background:linear-gradient(135deg,#667eea,#764ba2);color:white;transition:all 0.2s;">
         Post
       </button>
-      <span id="commentSendMsg" style="font-size:11px;color:#68d391;display:none;font-weight:bold;">✓ Posted!</span>
+      <span id="commentSendMsg" style="font-size:11px;color:#68d391;display:none;font-weight:bold;" data-i18n="commentPosted">✓ 投稿しました！</span>
     </div>
   </div>
 
   <!-- Comment list -->
   <div id="commentList" style="display:flex;flex-direction:column;gap:8px;">
-    <div style="text-align:center;color:#bbb;font-size:12px;padding:20px 0;">Loading...</div>
+    <div style="text-align:center;color:#bbb;font-size:12px;padding:20px 0;">読み込み中…</div>
   </div>
 
   <!-- Show more -->
@@ -4099,15 +4099,25 @@ Tブロック専用: 1</div>
   }
 
   // --- Time format ---
+  // 💬 コメント欄の文言 (4言語)。現在の言語が無ければ日本語。
+  const _CMSG = {
+    justNow:  { ja:'たった今', en:'just now', ko:'방금', zh:'刚刚' },
+    minAgo:   { ja:'{n}分前', en:'{n}m ago', ko:'{n}분 전', zh:'{n}分钟前' },
+    hourAgo:  { ja:'{n}時間前', en:'{n}h ago', ko:'{n}시간 전', zh:'{n}小时前' },
+    dayAgo:   { ja:'{n}日前', en:'{n}d ago', ko:'{n}일 전', zh:'{n}天前' },
+    postFail: { ja:'投稿に失敗しました。通信状態を確認して、もう一度お試しください。', en:'Failed to post. Please try again.', ko:'게시에 실패했습니다. 다시 시도해 주세요.', zh:'发布失败，请重试。' }
+  };
+  function _cm(k, n){ const lg = (typeof currentLang !== 'undefined' && currentLang) ? currentLang : 'ja'; const d = _CMSG[k] || {}; return String(d[lg] || d.ja || '').replace('{n}', n); }
+  function _cAlert(msg, icon, title){ try { if(typeof window.appAlert === 'function'){ window.appAlert(msg, title ? { icon: icon || '💬', title: title } : { icon: icon || '💬' }); return; } } catch(e){} try { console.warn('[comment]', msg); } catch(e){} }
   function fmtTime(ts){
     if(!ts) return '';
     const diffM = Math.floor((Date.now()-ts)/60000);
-    if(diffM < 1)  return 'just now';
-    if(diffM < 60) return diffM + 'm ago';
+    if(diffM < 1)  return _cm('justNow');
+    if(diffM < 60) return _cm('minAgo', diffM);
     const diffH = Math.floor(diffM/60);
-    if(diffH < 24) return diffH + 'h ago';
+    if(diffH < 24) return _cm('hourAgo', diffH);
     const diffD = Math.floor(diffH/24);
-    if(diffD < 7)  return diffD + 'd ago';
+    if(diffD < 7)  return _cm('dayAgo', diffD);
     const d = new Date(ts);
     return (d.getMonth()+1)+'/'+d.getDate();
   }
@@ -4148,7 +4158,7 @@ Tブロック専用: 1</div>
   }
   window._isCommentModerator = _isCommentModerator;
   // 🔔 独自アラート (モデレーター/コード系。ネイティブ alert の置き換え)
-  function _mAlert(msg, title){ try { if(typeof window.appAlert==='function'){ window.appAlert(msg, { icon:'🛡️', title: title || '🛡️ お知らせ' }); return; } } catch(e){} alert(msg); }
+  function _mAlert(msg, title){ try { if(typeof window.appAlert==='function'){ window.appAlert(msg, { icon:'🛡️', title: title || '🛡️ お知らせ' }); return; } } catch(e){} try { console.warn('[mod]', msg); } catch(e){} }
   // moderators をリアルタイム購読
   try {
     onValue(ref(_cDb, 'moderators'), function(snap){
@@ -4178,7 +4188,7 @@ Tブロック専用: 1</div>
       catch(err){ _mAlert('変更に失敗しました(権限/通信)'); }
     };
     const msg = on ? 'すべてのモデレーターの権限 (固定コメント・ギフト・ブロック申請) を停止しますか？\n不明な動きや荒らしがある時に使います。いつでも再開できます。' : 'モデレーターの権限を再開しますか？';
-    if(typeof window.appConfirm === 'function') window.appConfirm(msg, go, { icon: on ? '⏸' : '▶', title:'🛡️ モデレーター停止' }); else if(confirm(msg)) go();
+    if(typeof window.appConfirm === 'function') window.appConfirm(msg, go, { icon: on ? '⏸' : '▶', title:'🛡️ モデレーター停止' });
   };
   // 管理者: 1人だけ停止/再開 (削除と違い、ギフトコード等は消さない)
   window.modAdminSuspend = function(key, on){
@@ -4192,6 +4202,13 @@ Tブロック専用: 1</div>
     if(on && typeof window.appConfirm === 'function') window.appConfirm(em + ' のモデレーター権限を停止しますか？', go, { icon:'⏸', title:'🛡️ モデレーター停止' }); else go();
   };
   function _thisMonth(){ const d = new Date(); return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2); }
+  // 🔒 今月の開始(端末の暦月の1日 を UTC 0時として表した ms)。サーバールールで月の切り替えを検証する値。
+  function _thisMonthStart(){ const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), 1); }
+  // 今月すでに使ったギフト回数 (giftStart が今月のものだけ有効)
+  function _modGiftUsedNow(m){ m = m || {}; return (Number(m.giftStart) === _thisMonthStart()) ? (Number(m.giftUsed)||0) : 0; }
+  // 次のリセット日 (来月1日)
+  function _modGiftResetLabel(){ const d = new Date(); const n = new Date(d.getFullYear(), d.getMonth()+1, 1); return (n.getMonth()+1) + '/' + n.getDate(); }
+  window._modGiftUsedNow = _modGiftUsedNow; window._modGiftResetLabel = _modGiftResetLabel; window._MOD_GIFT_PER_MONTH = _MOD_GIFT_PER_MONTH;
 
   // ============================================================
   // 🚫 ブロック機能
@@ -4241,7 +4258,7 @@ Tブロック専用: 1</div>
     return out;
   };
   const _esc = function(v){ return String(v==null?'':v).replace(/[<>&"']/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'})[c]; }); };
-  function _bAlert(msg, icon){ try { if(typeof window.appAlert === 'function'){ window.appAlert(msg, { icon: icon || '🚫', title: 'ブロック管理' }); return; } } catch(e){} alert(msg); }
+  function _bAlert(msg, icon){ try { if(typeof window.appAlert === 'function'){ window.appAlert(msg, { icon: icon || '🚫', title: 'ブロック管理' }); return; } } catch(e){} try { console.warn('[block]', msg); } catch(e){} }
 
   // 管理者: メールでブロック
   window.blockAdminAdd = function(email, note, done){
@@ -4259,7 +4276,6 @@ Tブロック専用: 1</div>
       } catch(err){ _bAlert('ブロックに失敗しました (権限/通信)\n' + (err && err.message ? err.message : ''), '❌'); }
     };
     if(typeof window.appConfirm === 'function') window.appConfirm(e + ' をブロックしますか？\n\n世界ランキング・イベント・VSの一部機能が使えなくなります。(あとで解除できます)', go, { icon:'🚫', title:'ブロック' });
-    else if(confirm(e + ' をブロックしますか？')) go();
   };
   // 管理者: ブロック解除
   window.blockAdminRemove = function(key, email){
@@ -4269,7 +4285,6 @@ Tブロック専用: 1</div>
       catch(err){ _bAlert('解除に失敗しました (権限/通信)', '❌'); }
     };
     if(typeof window.appConfirm === 'function') window.appConfirm((email || key) + ' のブロックを解除しますか？', go, { icon:'🔓', title:'ブロック解除' });
-    else if(confirm('解除しますか？')) go();
   };
   // 管理者: 申請を却下 (削除)
   window.blockRequestDismiss = async function(id){
@@ -4468,7 +4483,6 @@ Tブロック専用: 1</div>
     };
     const label = (isEv ? 'イベント' : (mode + ' の世界')) + 'ランキングから「' + (name || uid) + '」を削除しますか？';
     if(typeof window.appConfirm === 'function') window.appConfirm(label, go, { icon:'🗑', title:'ランキング削除' });
-    else if(confirm(label)) go();
   };
   // 🗑 管理者: モードの世界ランキングを全削除
   window.adminClearWorldMode = function(mode){
@@ -4486,7 +4500,6 @@ Tブロック専用: 1</div>
       } catch(err){ _bAlert('削除に失敗しました', '❌'); }
     };
     if(typeof window.appConfirm === 'function') window.appConfirm(mode + ' の世界ランキングを全件削除しますか？(元に戻せません)', go, { icon:'🗑', title:'世界ランキング全削除' });
-    else if(confirm('全削除しますか？')) go();
   };
   // 🗑 管理者: イベントランキングを全削除
   window.adminClearEventRankings = function(){
@@ -4496,7 +4509,6 @@ Tブロック専用: 1</div>
       catch(err){ _bAlert('削除に失敗しました', '❌'); }
     };
     if(typeof window.appConfirm === 'function') window.appConfirm('イベントランキングを全件削除しますか？(元に戻せません)', go, { icon:'🗑', title:'イベントランキング全削除' });
-    else if(confirm('全削除しますか？')) go();
   };
 
   // 管理者: モデレーター追加/削除/一覧
@@ -4548,6 +4560,30 @@ Tブロック専用: 1</div>
     } catch(err){ _mAlert('削除に失敗しました'); }
   };
   window.modAdminGetList = function(){ return _moderators || {}; };
+  // 📊 管理者用: 各モデレーターの発行コードの使用状況 (mod_codes/<uid> → gift_codes を読む)
+  const _modAdmUsedCache = {};   // uid → { total, used, at }
+  function _modAdmUsedText(m){
+    const uid = m && m.uid; if(!uid) return ' · 使用状況: uid未登録';
+    const c = _modAdmUsedCache[uid];
+    if(!c || Date.now() - c.at > 60000){ _modAdmLoadUsed(uid); }
+    return c ? (' · 発行コード合計 ' + c.total + ' (使用済み ' + c.used + ' / 未使用 ' + (c.total - c.used) + ')') : ' · 使用状況: 読み込み中…';
+  }
+  const _modAdmLoading = {};
+  async function _modAdmLoadUsed(uid){
+    if(_modAdmLoading[uid] || !_isCommentAdmin()) return;
+    _modAdmLoading[uid] = true;
+    try {
+      const idx = await get(ref(_cDb, 'mod_codes/' + uid));
+      const codes = []; if(idx && idx.exists()) idx.forEach(ch=>{ codes.push(ch.key); });
+      let total = 0, used = 0;
+      await Promise.all(codes.map(async function(c){
+        try { const g = await get(ref(_cDb, 'gift_codes/' + c)); if(g && g.exists()){ total++; if((g.val()||{}).used) used++; } } catch(e){}
+      }));
+      _modAdmUsedCache[uid] = { total: total, used: used, at: Date.now() };
+    } catch(e){ _modAdmUsedCache[uid] = { total: 0, used: 0, at: Date.now() }; }
+    finally { _modAdmLoading[uid] = false; }
+    try { if(typeof window.modAdminRender === 'function') window.modAdminRender(); } catch(e){}
+  }
   // 管理者モーダル内: モデレーター一覧を描画
   window.modAdminRender = function(){
     const keys = Object.keys(_moderators || {});
@@ -4556,7 +4592,10 @@ Tブロック専用: 1</div>
       const em = String(m.email || k).replace(/[<>&"]/g, '');
       const sus = m.suspended === true;
       return '<div style="display:flex;align-items:center;gap:6px;padding:6px 8px;background:#141033;border:1px solid ' + (sus ? '#92400e' : '#2c2f52') + ';border-radius:8px;margin-bottom:6px;">'
-        + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' + (sus ? 'color:#fbbf24;' : '') + '">' + (sus ? '⏸ ' : '🛡️ ') + em + (sus ? ' (停止中)' : '') + '</span>'
+        + '<div style="flex:1;min-width:0;">'
+        + '<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' + (sus ? 'color:#fbbf24;' : '') + '">' + (sus ? '⏸ ' : '🛡️ ') + em + (sus ? ' (停止中)' : '') + '</div>'
+        + '<div class="modAdmStat" data-k="' + k + '" style="font-size:11px;color:#94a3b8;margin-top:2px;">🎁 今月の発行 ' + _modGiftUsedNow(m) + '/' + _MOD_GIFT_PER_MONTH + _modAdmUsedText(m) + '</div>'
+        + '</div>'
         + '<button onclick="modAdminSuspend(\'' + k + '\',' + (!sus) + ')" style="flex:0 0 auto;padding:4px 10px;border:none;border-radius:6px;cursor:pointer;font-weight:bold;font-size:12px;background:' + (sus ? '#065f46' : '#92400e') + ';color:#fff;">' + (sus ? '▶ 再開' : '⏸ 停止') + '</button>'
         + '<button onclick="modAdminRemove(\'' + k + '\')" style="flex:0 0 auto;padding:4px 10px;border:none;border-radius:6px;cursor:pointer;font-weight:bold;font-size:12px;background:#7f1d1d;color:#fff;">削除</button>'
         + '</div>';
@@ -4576,7 +4615,7 @@ Tブロック専用: 1</div>
     try {
       const isMod = _isCommentModerator();
       const m = isMod ? (_moderators[_emailKey(_myEmail())] || {}) : {};
-      const used = (m.giftMonth === _thisMonth()) ? (Number(m.giftUsed)||0) : 0;
+      const used = _modGiftUsedNow(m);
       const rest = Math.max(0, _MOD_GIFT_PER_MONTH - used);
       // コメント欄のクイックギフトボタン
       const b = document.getElementById('modGiftBtn');
@@ -4589,6 +4628,7 @@ Tブロック専用: 1</div>
         }
       }
       // コメント欄: モデレーター用「管理パネルを開く」ボタン
+      try { if(typeof window.updateAdminLoginBtn === 'function') window.updateAdminLoginBtn(); } catch(e){}
       const op = document.getElementById('modOpenPanelBtn');
       if(op) op.style.display = isMod ? 'block' : 'none';
       // 🎁 コード発行・管理モーダル内のモデレーター100💎ギフト欄
@@ -4667,7 +4707,8 @@ Tブロック専用: 1</div>
     const key = _emailKey(_myEmail());
     const m = _moderators[key] || {};
     const month = _thisMonth();
-    let used = (m.giftMonth === month) ? (Number(m.giftUsed)||0) : 0;
+    const mStart = _thisMonthStart();
+    let used = _modGiftUsedNow(m);
     if(used >= _MOD_GIFT_PER_MONTH){ _mAlert('今月のギフトは上限(' + _MOD_GIFT_PER_MONTH + '回)に達しています'); return; }
     try {
       // 🔢 7桁の数字コードを発行 (promo_codes / gift_codes と重複しないものを探す)
@@ -4682,10 +4723,17 @@ Tブロック専用: 1</div>
       if(!ok){ _mAlert('空きコードが見つかりませんでした。もう一度お試しください。'); return; }
       const now = Date.now();
       const uid = (_cAuth.currentUser && _cAuth.currentUser.uid) ? _cAuth.currentUser.uid : '';
-      await set(ref(_cDb, 'gift_codes/' + code), { gems: _MOD_GIFT_GEMS, by: _myEmail(), createdAt: now, used: false });
-      // 🛡️ 自分(uid)の発行コード索引に登録 (本人と管理者のみ閲覧・剥奪時に削除)
-      if(uid){ try { await set(ref(_cDb, 'mod_codes/' + uid + '/' + code), now); } catch(e){} }
-      await update(ref(_cDb, 'moderators/' + key), { giftMonth: month, giftUsed: used + 1 });
+      // 🔒 コード作成と回数+1 を1回の書き込みでまとめて行う。サーバールールが
+      //    「回数が1つ増えて lastCode がこのコード」の時だけ作成を許可する(月3回をサーバーで担保)。
+      const upd = {};
+      upd['gift_codes/' + code] = { gems: _MOD_GIFT_GEMS, by: _myEmail(), createdAt: now, used: false };
+      upd['moderators/' + key + '/giftStart'] = mStart;
+      upd['moderators/' + key + '/giftMonth'] = month;
+      upd['moderators/' + key + '/giftUsed'] = used + 1;
+      upd['moderators/' + key + '/lastCode'] = code;
+      // 🛡️ 自分(uid)の発行コード索引 (本人と管理者のみ閲覧・剥奪時に削除)
+      if(uid) upd['mod_codes/' + uid + '/' + code] = now;
+      await update(ref(_cDb), upd);
       const rest = _MOD_GIFT_PER_MONTH - (used + 1);
       try { if(navigator.clipboard) navigator.clipboard.writeText(code); } catch(e){}
       _mAlert('🎁 100💎 ギフトコードを発行しました！\n\n' + code + '\n\n(コピー済み) 配布してください。受け取った人は「🎁 コード入力」に7桁を入れると 100💎 もらえます。\n今月の残り: ' + rest + '回');
@@ -4749,7 +4797,6 @@ Tブロック専用: 1</div>
       if(typeof appAlert === 'function') appAlert('🚫「' + nm + '」をブロックしました。この人のコメントは表示されません。\n(コメント欄下部の「ブロック解除」で戻せます)', { icon:'🚫' });
     };
     if(typeof appConfirm === 'function') appConfirm('「' + nm + '」をブロックしますか？\nこの端末ではこの人のコメントが表示されなくなります。', go, { icon:'🚫', title:'ブロック' });
-    else if(confirm('Block ' + nm + '?')) go();
   };
   window.unblockAllCommenters = function(){
     try{ localStorage.removeItem(_UGC_BLOCK_KEY); }catch(e){}
@@ -4771,7 +4818,6 @@ Tブロック専用: 1</div>
       }
     };
     if(typeof appConfirm === 'function') appConfirm('このコメントを不適切として通報しますか？\n(運営が確認し、規約違反なら削除します)', go, { icon:'🚩', title:'通報' });
-    else if(confirm('Report this comment?')) go();
   };
 
   function renderComments(){
@@ -4782,7 +4828,7 @@ Tブロック専用: 1</div>
     // 🔠 入力欄の最大文字数を権限で切替 (管理者=300 / それ以外=150)
     try {
       const _ta = document.getElementById('commentText');
-      if(_ta){ const _mx = _isCommentAdmin() ? 300 : 150; _ta.maxLength = _mx; if(_ta.placeholder && /max \d+/.test(_ta.placeholder)) _ta.placeholder = _ta.placeholder.replace(/max \d+/, 'max ' + _mx); }
+      if(_ta){ const _mx = _isCommentAdmin() ? 300 : 150; _ta.maxLength = _mx; _ta.placeholder = ((typeof t === 'function') ? t('commentPlaceholder') : 'コメントを書く…({n}文字まで)').replace('{n}', _mx); }
       // 🛡️ モデレーターパネル/ギフト受取UIの表示更新
       if(typeof window.updateModPanelVisibility === 'function') window.updateModPanelVisibility();
     } catch(e){}
@@ -4959,9 +5005,9 @@ Tブロック専用: 1</div>
     // 🔒 制限1: ユーザー名を設定した人のみコメント可能
     const savedName = (typeof window.getLocalUsername === 'function') ? window.getLocalUsername() : '';
     if(!savedName){
-      alert((typeof t === 'function' && t('commentNeedUsername'))
+      _cAlert((typeof t === 'function' && t('commentNeedUsername'))
         ? t('commentNeedUsername')
-        : 'コメントするにはユーザー名の設定が必要です。先にユーザー名を設定してください。');
+        : 'コメントするにはユーザー名の設定が必要です。先にユーザー名を設定してください。', '💬');
       return;
     }
 
@@ -4970,9 +5016,9 @@ Tブロック専用: 1</div>
     try { _setDate = localStorage.getItem('blockdestory_username_setdate') || ''; } catch(e){}
     const _todayForReg = new Date().toISOString().slice(0, 10);
     if(_setDate && _setDate === _todayForReg){
-      alert((typeof t === 'function' && t('commentFirstDayLocked'))
+      _cAlert((typeof t === 'function' && t('commentFirstDayLocked'))
         ? t('commentFirstDayLocked')
-        : 'ユーザー名を登録した当日はコメントできません。明日以降にお願いします。');
+        : 'ユーザー名を登録した当日はコメントできません。明日以降にお願いします。', '💬');
       return;
     }
 
@@ -4981,9 +5027,9 @@ Tブロック専用: 1</div>
     let _lastDay = '';
     try { _lastDay = localStorage.getItem('_lastCommentDay') || ''; } catch(e){}
     if(_lastDay === _todayStr){
-      alert((typeof t === 'function' && t('commentOncePerDay'))
+      _cAlert((typeof t === 'function' && t('commentOncePerDay'))
         ? t('commentOncePerDay')
-        : 'コメントは1日1件までです。また明日お願いします。');
+        : 'コメントは1日1件までです。また明日お願いします。', '💬');
       return;
     }
 
@@ -4994,7 +5040,7 @@ Tブロック専用: 1</div>
     if(text.length > _maxLen){
       const m = { ja:'コメントは'+_maxLen+'文字までです。', en:'Comments are limited to '+_maxLen+' characters.', ko:'댓글은 '+_maxLen+'자까지입니다.', zh:'评论限制为'+_maxLen+'个字符。' }
       const _lg = (typeof currentLang !== 'undefined') ? currentLang : 'ja'
-      if(typeof appAlert === 'function') appAlert(m[_lg] || m.ja, { icon:'✂️' }); else alert(m[_lg]||m.ja)
+      _cAlert(m[_lg] || m.ja, '✂️')
       textEl.focus(); textEl.style.border='1px solid #dc3545'
       return;
     }
@@ -5004,7 +5050,7 @@ Tブロック専用: 1</div>
     const _ng = _ugcHasNg(text);
     if(_ng){
       const _m = _ng === 'url' ? 'コメントにURL・リンクは書けません。' : '不適切な言葉が含まれているため投稿できません。';
-      if(typeof appAlert === 'function') appAlert('⚠ ' + _m, { icon:'🛡️' }); else alert(_m);
+      _cAlert('⚠ ' + _m, '🛡️');
       textEl.focus(); textEl.style.border='1px solid #dc3545';
       return;
     }
@@ -5015,7 +5061,6 @@ Tブロック専用: 1</div>
       const _ok = function(){ try{ localStorage.setItem('blockdestory_ugcTermsAgreed','1'); }catch(e){} window.submitComment(); };
       const _msg = 'コメントを投稿するには利用規約への同意が必要です。\n\n・他人を傷つける発言、個人情報、宣伝・URLの投稿は禁止です\n・不適切なコメントは🚩通報でき、運営が削除します\n・悪質な場合は投稿できなくなることがあります\n\n利用規約: ' + _UGC_TERMS_URL + '\n\n同意して投稿しますか？';
       if(typeof appConfirm === 'function') appConfirm(_msg, _ok, { icon:'📜', title:'利用規約への同意' });
-      else if(confirm(_msg)) _ok();
       return;
     }
 
@@ -5051,7 +5096,7 @@ Tブロック専用: 1</div>
       msg.style.display = 'inline';
       setTimeout(() => msg.style.display='none', 2500);
     } catch(e){
-      alert('Failed to post. Please try again.');
+      _cAlert('❌ ' + _cm('postFail'), '❌');
     } finally {
       btn.disabled = false; btn.style.opacity = '1';
     }
@@ -5067,7 +5112,7 @@ Tブロック専用: 1</div>
     const isAdm = _isCommentAdmin();
     const isMod = (typeof _isCommentModerator === 'function') && _isCommentModerator();
     if(!isAdm && !isMod){
-      alert('コメントの固定は管理者/モデレーターのみ可能です。');
+      _cAlert('コメントの固定は管理者/モデレーターのみ可能です。', '📌', '📌 固定');
       return;
     }
     const myEmail = _myEmail();
@@ -5076,7 +5121,7 @@ Tブロック専用: 1</div>
       // 🔐 1人1個: 既に自分の固定コメントがあるなら拒否 (先に外す必要あり)
       const mine = (_allComments || []).find(x => x && x.pinned && x.pinBy === myEmail);
       if(mine && mine.id !== id){
-        alert('固定できるコメントは1人1個までです。\n新しく固定するには、先に今の固定コメントを解除してください。');
+        _cAlert('固定できるコメントは1人1個までです。\n新しく固定するには、先に今の固定コメントを解除してください。', '📌', '📌 固定');
         return;
       }
       try {
@@ -5084,20 +5129,20 @@ Tブロック専用: 1</div>
         const c = _allComments.find(x => x.id === id);
         if(c){ c.pinned = true; c.pinTs = Date.now(); c.pinRole = pinRole; c.pinBy = myEmail; }
         renderComments();
-      } catch(e){ alert('固定に失敗しました。ログイン状態/権限を確認してください。'); }
+      } catch(e){ _cAlert('固定に失敗しました。ログイン状態/権限を確認してください。', '❌', '📌 固定'); }
     } else {
       // 🔓 解除: 管理者は誰の固定でも解除可 / モデレーターは自分の固定のみ
       const c = _allComments.find(x => x.id === id);
       const owner = c ? c.pinBy : '';
       if(!isAdm && owner !== myEmail){
-        alert('自分が固定したコメントのみ解除できます。');
+        _cAlert('自分が固定したコメントのみ解除できます。', '📌', '📌 固定解除');
         return;
       }
       try {
         await update(ref(_cDb, 'comments/'+id), { pinned: null, pinTs: null, pinRole: null, pinBy: null });
         if(c){ delete c.pinned; delete c.pinTs; delete c.pinRole; delete c.pinBy; }
         renderComments();
-      } catch(e){ alert('固定解除に失敗しました。'); }
+      } catch(e){ _cAlert('固定解除に失敗しました。', '❌', '📌 固定解除'); }
     }
   };
 
@@ -46769,6 +46814,14 @@ const I18N = {
     othersSupport:        '💖 支援する',
     othersSupportOffline: '💖 支援する（オフライン）',
     othersAdmin:     '🔑 管理者ログイン',
+    othersMod:       '🛡️ モデレーターログイン',
+    commentsTitle:   'コメント',
+    commentSortTop: '🔥 人気',
+    commentSortNew: '🕐 新着',
+    commentSortRandom: '🎲 ランダム',
+    commentSortClip: '📎 固定',
+    commentPosted: '✓ 投稿しました！',
+    commentPlaceholder: 'コメントを書く…({n}文字まで)',
     panelHide:       '▲ 操作パネルを隠す',
     panelShow:       '▼ 操作パネルを表示',
     obstacleAlert:   'このブロックは絶対に消せません！',
@@ -49344,6 +49397,14 @@ const I18N = {
     othersSupport:        '💖 Support Us',
     othersSupportOffline: '💖 Support (Offline)',
     othersAdmin:     '🔑 Admin Login',
+    othersMod:       '🛡️ Moderator Login',
+    commentsTitle:   'Comments',
+    commentSortTop: '🔥 Top',
+    commentSortNew: '🕐 New',
+    commentSortRandom: '🎲 Random',
+    commentSortClip: '📎 Clip',
+    commentPosted: '✓ Posted!',
+    commentPlaceholder: 'Write a comment... (max {n} chars)',
     panelHide:       '▲ Hide Controls',
     panelShow:       '▼ Show Controls',
     obstacleAlert:   'This block cannot be destroyed!',
@@ -51828,6 +51889,14 @@ const I18N = {
     othersSupport:        '💖 후원하기',
     othersSupportOffline: '💖 후원하기 (오프라인)',
     othersAdmin:     '🔑 관리자 로그인',
+    othersMod:       '🛡️ 모더레이터 로그인',
+    commentsTitle:   '댓글',
+    commentSortTop: '🔥 인기',
+    commentSortNew: '🕐 최신',
+    commentSortRandom: '🎲 랜덤',
+    commentSortClip: '📎 고정',
+    commentPosted: '✓ 게시했습니다!',
+    commentPlaceholder: '댓글 쓰기… ({n}자까지)',
     panelHide:       '▲ 조작 패널 숨기기',
     panelShow:       '▼ 조작 패널 표시',
     obstacleAlert:   '이 블록은 절대 지울 수 없습니다!',
@@ -54306,6 +54375,14 @@ const I18N = {
     othersSupport:        '💖 支持我们',
     othersSupportOffline: '💖 支持我们（离线）',
     othersAdmin:     '🔑 管理员登录',
+    othersMod:       '🛡️ 版主登录',
+    commentsTitle:   '评论',
+    commentSortTop: '🔥 热门',
+    commentSortNew: '🕐 最新',
+    commentSortRandom: '🎲 随机',
+    commentSortClip: '📎 置顶',
+    commentPosted: '✓ 已发布！',
+    commentPlaceholder: '写评论…（最多{n}字）',
     panelHide:       '▲ 隐藏操作面板',
     panelShow:       '▼ 显示操作面板',
     obstacleAlert:   '这个方块绝对无法消除！',
@@ -56787,6 +56864,9 @@ function applyI18n(){
   // placeholder は textContent では設定できないため個別対応
   const importTa = document.getElementById('importTextarea');
   if(importTa) importTa.placeholder = t('importPlaceholder');
+  // 💬 コメント入力欄 (管理者は300字・それ以外は150字)
+  const cmtTa = document.getElementById('commentText');
+  if(cmtTa) cmtTa.placeholder = t('commentPlaceholder').replace('{n}', cmtTa.maxLength > 0 ? cmtTa.maxLength : 150);
 
   // ---- data-i18n-title (title属性) ----
   document.querySelectorAll('[data-i18n-title]').forEach(el => {
@@ -58564,6 +58644,11 @@ window.addEventListener('load', function(){
                background:linear-gradient(135deg,#2d2d2d,#1a1a1a);color:#aaa;transition:all 0.2s;border:1px solid rgba(255,255,255,0.08);">
         🔑 管理者ログイン
       </button>
+      <!-- 🛡️ モデレーターログイン: モデレーター登録済みのアカウントでログイン中の時だけ表示 -->
+      <button id="othersModBtn" data-i18n="othersMod" onclick="closeOthersModal();openPromoAdminModal();" style="display:none;padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;
+               background:linear-gradient(135deg,#1e3a8a,#0d1b33);color:#93c5fd;transition:all 0.2s;border:1px solid rgba(147,197,253,0.25);">
+        🛡️ モデレーターログイン
+      </button>
     </div>
     <span class="modal-close" onclick="closeOthersModal()" style="background:rgba(255,255,255,0.1);color:white;border-color:rgba(255,255,255,0.2);" data-i18n="apkModalClose">閉じる</span>
   </div>
@@ -59949,8 +60034,11 @@ window._isAdminAccountNow = function(){
 };
 // 🔑 「管理者ログイン」ボタンは、管理者メールのアカウントでログインしている時だけ表示
 window.updateAdminLoginBtn = function(){
-  const b = document.getElementById('othersAdminBtn'); if(!b) return
-  b.style.display = window._isAdminAccountNow() ? '' : 'none'
+  const b = document.getElementById('othersAdminBtn');
+  if(b) b.style.display = window._isAdminAccountNow() ? '' : 'none'
+  // 🛡️ モデレーターログイン: 登録済み・停止中でないモデレーターの時だけ表示
+  const mb = document.getElementById('othersModBtn');
+  if(mb){ let isMod = false; try { isMod = (typeof window._isCommentModerator === 'function') && window._isCommentModerator() } catch(e){} mb.style.display = isMod ? '' : 'none' }
 };
 
 // ===== 📜 ログ確認 (⚙️設定「ログ出力」ON の時だけ その他 に表示) =====
@@ -61040,6 +61128,7 @@ window.submitPromoCode = async function(){
         offline:     'オフラインではコードを使用できません。通信できる状態でお試しください。',
         notLoggedIn: 'コードを使うには、設定からメールアドレスでログインしてください。',
         used:        'このコードは既に使用されています（一人様1回限りです）。',
+        ownGift:     '自分が発行したギフトコードは使えません。ほかの人に配ってください。',
         error:       '通信エラーが発生しました。時間をおいてお試しください。'
       };
       setMsg('❌ ' + (map[reason] || map.error), '#ff8a8a');
@@ -61741,6 +61830,8 @@ function _doResetAllSaveData(){
         if(gs && gs.exists()){
           const gv = gs.val() || {};
           if(gv.used) return { ok:false, reason:'used' };
+          // 🔒 発行したモデレーター本人は使えない (ルールでも拒否)
+          if(user.email && String(gv.by||'').toLowerCase() === String(user.email).trim().toLowerCase()) return { ok:false, reason:'ownGift' };
           await update(giftRef, { used: true, usedBy: user.uid, usedAt: Date.now() });
           return { ok:true, sku:'gems_100', label:'🛡️ モデレーターギフト' };
         }
