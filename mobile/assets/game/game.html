@@ -69115,7 +69115,7 @@ select, input[type="time"]{ pointer-events:none !important; }
       if(!isDondon()) return 0
       if(!(typeof isChallengeCompleted === 'function' && isChallengeCompleted(9))) return 0
       const n = (typeof _lastHopeAvailable === 'function') ? _lastHopeAvailable() : (Number(_lastHopeCount) || 0)
-      return Math.max(0, Math.min(9, Math.floor(Number(n) || 0)))
+      return Math.max(0, Math.min(1, Math.floor(Number(n) || 0)))   // 答えで使う最後の希望は最大1個
     } catch(e){ return 0 }
   }
   window._mgGuOnNewBoard = function(){
