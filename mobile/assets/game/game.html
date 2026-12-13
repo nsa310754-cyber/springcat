@@ -69059,6 +69059,7 @@ select, input[type="time"]{ pointer-events:none !important; }
 .mggu-nav button:disabled{ opacity:.35; }
 .mggu-n{ min-width:70px; text-align:center; font-variant-numeric:tabular-nums; font-size:13px; }
 .mggu-close{ display:block; width:100%; margin-top:10px; background:#334155 !important; color:#fff !important; border:1px solid rgba(255,255,255,0.3) !important; }
+.mggu-c.hope{ outline:3px solid #fbbf24; outline-offset:-2px; box-shadow:0 0 10px 3px #fbbf24; animation:mgguP .9s infinite; }
 .mggu-bar{ height:8px; background:rgba(255,255,255,0.12); border-radius:4px; overflow:hidden; margin:10px 0; }
 .mggu-bar > div{ height:100%; width:0; background:linear-gradient(90deg,#22d3ee,#a78bfa); transition:width .2s; }
 </style>
@@ -69081,6 +69082,10 @@ select, input[type="time"]{ pointer-events:none !important; }
     cleared:  { ja:'🎉 全消し！', en:'🎉 All cleared!', ko:'🎉 전부 지움!', zh:'🎉 全部消除！' },
     partial:  { ja:'全消しの手順は見つかりませんでした (この盤面は全消しできないかもしれません)。いちばん多く消せた手順です。最後に{r}個残ります。', en:'No full clear was found (this board may be unclearable). This is the best line found: {r} blocks remain.', ko:'전부 지우는 순서를 찾지 못했습니다 (이 판은 전부 지울 수 없을 수도 있습니다). 가장 많이 지운 순서입니다. 마지막에 {r}개가 남습니다.', zh:'未找到全部消除的步骤（此盘面可能无法全部消除）。这是消除最多的步骤，最后剩{r}个。' },
     left:     { ja:'残り{r}個 (これ以上消せません)', en:'{r} left (no more moves)', ko:'{r}개 남음 (더 이상 못 지움)', zh:'剩{r}个（无法再消除）' },
+    hopeStep: { ja:'{n}手目：🌟 最後の希望で {c} を1個消す', en:'Move {n}: 🌟 Last Hope removes one {c}', ko:'{n}번째: 🌟 마지막 희망으로 {c} 1개 제거', zh:'第{n}步：🌟 用最后的希望消除1个{c}' },
+    hopeHave: { ja:'(🌟 最後の希望 {h}個 を使う前提の答えです)', en:'(This answer assumes {h} 🌟 Last Hope)', ko:'(🌟 마지막 희망 {h}개를 쓰는 전제의 정답입니다)', zh:'（此答案以使用 {h} 个🌟最后的希望为前提）' },
+    hopeUsed: { ja:'🌟 最後の希望を {u}個 使います', en:'Uses {u} 🌟 Last Hope', ko:'🌟 마지막 희망을 {u}개 사용합니다', zh:'使用 {u} 个🌟最后的希望' },
+    hopeNone: { ja:'🌟 最後の希望を使わずに全消しできます', en:'Clearable without 🌟 Last Hope', ko:'🌟 마지막 희망 없이 전부 지울 수 있습니다', zh:'不用🌟最后的希望也能全部消除' },
     close:    { ja:'閉じる', en:'Close', ko:'닫기', zh:'关闭' },
   }
   const tx = (k, v) => { let s = (TX[k][L()] || TX[k].ja); if(v) for(const x in v) s = s.split('{' + x + '}').join(v[x]); return s }
@@ -69103,11 +69108,20 @@ select, input[type="time"]{ pointer-events:none !important; }
     for(let c = 0; c < numCols; c++){ const col = []; for(let r = numRows - 1; r >= 0; r--){ const v = grid[r] && grid[r][c]; if(v != null) col.push(v) } if(col.length) cols.push(col) }
     return cols
   }
-  let snap = null   // { cols, hist }
+  let snap = null   // { cols, hist, hope }
+  // 🌟 最後の希望: どんどん消そうでは チャレンジ9達成済みの時だけ使える。今使える個数
+  function hopeNow(){
+    try {
+      if(!isDondon()) return 0
+      if(!(typeof isChallengeCompleted === 'function' && isChallengeCompleted(9))) return 0
+      const n = (typeof _lastHopeAvailable === 'function') ? _lastHopeAvailable() : (Number(_lastHopeCount) || 0)
+      return Math.max(0, Math.min(9, Math.floor(Number(n) || 0)))
+    } catch(e){ return 0 }
+  }
   window._mgGuOnNewBoard = function(){
     const h = window._mgGuPendingHist; window._mgGuPendingHist = null
     snap = null
-    if(isDondon()){ try { snap = { cols: gridCols(), hist: h || null, ac: availableColors.slice() } } catch(e){ snap = null } }
+    if(isDondon()){ try { snap = { cols: gridCols(), hist: h || null, ac: availableColors.slice(), hope: hopeNow() } } catch(e){ snap = null } }
     syncBtn()
   }
 
@@ -69129,7 +69143,9 @@ select, input[type="time"]{ pointer-events:none !important; }
   // 手順 (クリック位置の列) から、各手の盤面とかたまりを作る。途中で消せない手があれば null
   function buildFrames(start, path){
     const frames = []; let g = start.map(c => c.slice())
-    for(const p of path){ const grp = groupAt(g, p[0], p[1]); if(grp.length < 2) return null; frames.push({ g, grp }); g = removeCells(g, grp) }
+    for(const p of path){
+      if(p[2] === 'h'){ if(!g[p[0]] || p[1] >= g[p[0]].length) return null; const grp = [[p[0], p[1]]]; frames.push({ g, grp, hope: true }); g = removeCells(g, grp); continue }
+      const grp = groupAt(g, p[0], p[1]); if(grp.length < 2) return null; frames.push({ g, grp }); g = removeCells(g, grp) }
     frames.push({ g, grp: [] })
     return frames
   }
@@ -69148,7 +69164,8 @@ select, input[type="time"]{ pointer-events:none !important; }
   }
 
   // ---- 探索 (保証OFFの盤面など) ----
-  function makeBeam(cols, W, H, seed){
+  function makeBeam(cols, W, H, seed, HOPE){
+    HOPE = HOPE || 0
     let s = seed || 1; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff }
     const ids = {}; let nid = 0
     const start = cols.map(c => c.map(v => (v in ids) ? ids[v] : (ids[v] = ++nid)))
@@ -69163,28 +69180,35 @@ select, input[type="time"]{ pointer-events:none !important; }
       return out }
     function apply(g, cells){ const rm = {}; for(let i = 0; i < cells.length; i += 2){ (rm[cells[i]] = rm[cells[i]] || {})[cells[i+1]] = 1 }
       const n = []; for(let x = 0; x < g.length; x++){ const col = rm[x] ? g[x].filter((_, i) => !rm[x][i]) : g[x]; if(col.length) n.push(col) } return n }
-    function evalB(g){ const gs = groups(g), cc = {}; let mov = 0, s1 = 0, left = 0
+    // hp = 残りの最後の希望。色が1個だけ残る数が hp を超えたら全消し不可
+    function evalB(g, hp){ const gs = groups(g), cc = {}; let mov = 0, s1 = 0, left = 0
       for(const q of gs){ const n = q.cells.length / 2; left += n; cc[q.v] = (cc[q.v] || 0) + n; if(n === 1) s1++; else mov++ }
-      for(const k in cc) if(cc[k] === 1) return { dead: true, left }
-      if(left && !mov) return { dead: true, left }
-      return { v: H === 1 ? (left + 2 * s1 - mov) : (gs.length - 0.5 * mov + s1), left } }
+      let ones = 0; for(const k in cc) if(cc[k] === 1) ones++
+      if(ones > hp) return { dead: true, left }
+      if(left && !mov && left > hp && hp === 0) return { dead: true, left }
+      const base = H === 1 ? (left + 2 * s1 - mov) : (gs.length - 0.5 * mov + s1)
+      return { v: base + (HOPE - hp) * 4, left } }
     const key = g => g.map(c => c.join(',')).join('|')
-    let beam = [{ g: start, path: [] }], best = { left: start.reduce((a, c) => a + c.length, 0), path: [] }, done = false
+    let beam = [{ g: start, path: [], hp: HOPE }], best = { left: start.reduce((a, c) => a + c.length, 0), path: [] }, done = false
     return {
       step(){ if(done) return true
         const next = new Map()
-        for(const st of beam) for(const q of groups(st.g)){ if(q.cells.length < 4) continue
-          const ng = apply(st.g, q.cells), k = key(ng); if(next.has(k)) continue
-          const path = st.path.concat([[q.cells[0], q.cells[1]]]), e = evalB(ng)
+        for(const st of beam) for(const q of groups(st.g)){
+          // 2個以上のかたまり = ふつうに消す / 1個だけ = 最後の希望が残っていれば消せる
+          const single = q.cells.length < 4
+          if(single && st.hp <= 0) continue
+          const hp = single ? st.hp - 1 : st.hp
+          const ng = apply(st.g, q.cells), k = key(ng) + '#' + hp; if(next.has(k)) continue
+          const path = st.path.concat([single ? [q.cells[0], q.cells[1], 'h'] : [q.cells[0], q.cells[1]]]), e = evalB(ng, hp)
           if(e.left < best.left) best = { left: e.left, path }
           if(!ng.length){ done = true; return true }
           if(e.dead) continue
-          next.set(k, { g: ng, path, sc: e.v + rnd() * 0.4 }) }
+          next.set(k, { g: ng, path, hp, sc: e.v + rnd() * 0.4 }) }
         if(!next.size){ done = true; return true }
         beam = [...next.values()].sort((a, b) => a.sc - b.sc).slice(0, W); return false },
       best(){ return best } }
   }
-  function search(cols, done){
+  function search(cols, hope, done){
     const total = cols.reduce((a, c) => a + c.length, 0)
     const ov = document.createElement('div'); ov.className = 'mggu-ov'
     ov.innerHTML = '<div class="mggu-box"><div class="mggu-title">' + tx('title') + '</div><div class="mggu-info">' + tx('search') + '</div><div class="mggu-bar"><div></div></div><button class="mggu-close">' + tx('stop') + '</button></div>'
@@ -69197,7 +69221,7 @@ select, input[type="time"]{ pointer-events:none !important; }
     function finish(){ ov.remove(); done(best || { left: total, path: [] }) }
     function tick(){
       if(stopped || Date.now() - t0 > BUDGET){ if(beam){ const b = beam.best(); if(!best || b.left < best.left) best = b } return finish() }
-      if(!beam){ if(pi >= plans.length){ pi = 0; seed += 7 } beam = makeBeam(cols, plans[pi][0], plans[pi][1], seed + pi); pi++ }
+      if(!beam){ if(pi >= plans.length){ pi = 0; seed += 7 } beam = makeBeam(cols, plans[pi][0], plans[pi][1], seed + pi, hope); pi++ }
       const t1 = Date.now(); let fin = false
       while(Date.now() - t1 < 40){ if(beam.step()){ fin = true; break } }
       const b = beam.best()
@@ -69229,17 +69253,23 @@ select, input[type="time"]{ pointer-events:none !important; }
     let i = 0
     function draw(){
       const f = frames[i], hs = {}; f.grp.forEach(p => { hs[p[0] + ',' + p[1]] = 1 })
+      const hcls = f.hope ? ' hope' : ' h'
       for(let r = 0; r < N; r++) for(let c = 0; c < N; c++){
         const d = cells[r * N + c], z = N - 1 - r, v = f.g[c] && f.g[c][z]
         if(v == null){ d.className = 'mggu-c e'; d.style.background = ''; d.textContent = ''; continue }
-        d.className = 'mggu-c' + (hs[c + ',' + z] ? ' h' : '')
+        d.className = 'mggu-c' + (hs[c + ',' + z] ? hcls : '')
         d.style.background = String(v)
         const idx = (typeof ALL_COLORS !== 'undefined') ? ALL_COLORS.indexOf(v) : -1
         d.textContent = idx >= 0 ? String(idx + 1) : ''
         d.style.color = LIGHT[v] ? '#222' : '#fff'; d.style.textShadow = LIGHT[v] ? 'none' : ''
       }
       let msg
-      if(i < moves){ const g0 = f.grp[0]; msg = tx('step', { n: i + 1, c: colorLabel(f.g[g0[0]][g0[1]]), k: f.grp.length }); if(i === 0) msg = tx('start', { m: moves }) + '<br>' + msg }
+      if(i < moves){ const g0 = f.grp[0], cl = colorLabel(f.g[g0[0]][g0[1]])
+        msg = f.hope ? tx('hopeStep', { n: i + 1, c: cl }) : tx('step', { n: i + 1, c: cl, k: f.grp.length })
+        if(i === 0){
+          msg = tx('start', { m: moves }) + '<br>' + msg
+          if(opts.hope > 0){ const u = frames.filter(x => x.hope).length; msg += '<br><span style="color:#fde047;font-size:12px">' + (u ? tx('hopeUsed', { u }) + ' ' + tx('hopeHave', { h: opts.hope }) : tx('hopeNone')) + '</span>' }
+        } }
       else msg = left === 0 ? tx('cleared') : tx('left', { r: left })
       if(i === 0 && opts.fromNow) msg += '<br><span style="color:#fca5a5;font-size:12px">' + tx('fromNow') + '</span>'
       if(i === 0 && left > 0) msg += '<br><span style="color:#fca5a5;font-size:12px">' + tx('partial', { r: left }) + '</span>'
@@ -69255,15 +69285,15 @@ select, input[type="time"]{ pointer-events:none !important; }
 
   function giveUp(){
     // 答えの元になる盤面は、ゲーム終了 (新しい盤面になることもある) の前に確保する
-    let start, path = null, fromNow = false
+    let start, path = null, fromNow = false, hope = 0
     if(snapValid()){
-      start = snap.cols.map(c => c.slice())
+      start = snap.cols.map(c => c.slice()); hope = snap.hope || 0
       if(snap.hist && snap.hist.length){ const p = pathFromHist(snap.hist), f = buildFrames(start, p); if(f && f[f.length - 1].g.length === 0) path = p }
-    } else { start = gridCols(); fromNow = true }
+    } else { start = gridCols(); fromNow = true; hope = hopeNow() }
     const n = Math.max(numRows || 15, numCols || 15)
     try { if(typeof window.endGame === 'function') window.endGame() } catch(e){ console.warn('[giveup endGame]', e) }
-    const show = p => { const f = buildFrames(start, p); if(f) showViewer(f, { n, fromNow }) }
-    setTimeout(() => { if(path) show(path); else search(start, r => show(r.path)) }, 250)
+    const show = p => { window._mgGuLastAnswer = { start, path: p, hope }; const f = buildFrames(start, p); if(f) showViewer(f, { n, fromNow, hope }) }
+    setTimeout(() => { if(path) show(path); else search(start, hope, r => show(r.path)) }, 250)
   }
   window.mgGiveUp = giveUp
 
