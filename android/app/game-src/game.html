@@ -69100,6 +69100,15 @@ select, input[type="time"]{ pointer-events:none !important; }
     const b = document.getElementById('endGameBtn'); if(!b) return
     b.textContent = isDondon() ? tx('btn') : ((typeof t === 'function' && t('endGame')) || 'ゲーム終了')
   }
+  // 🧩 全消し保証ボタン: モード選択から入った時など applyMinigameVariant を通らない経路でも
+  //   どんどん消そうなら必ず出す (新しい盤面ごとに同期)
+  function syncSolvableBtn(){
+    const sb = document.getElementById('minigameSolvableBtn'); if(!sb) return
+    const want = isDondon() ? '' : 'none'
+    if(sb.style.display !== want) sb.style.display = want
+    if(want === '' && typeof _syncMinigameSolvableBtn === 'function') _syncMinigameSolvableBtn()
+  }
+  window._mgGuSyncSolvableBtn = syncSolvableBtn
   window._mgGuSyncBtn = syncBtn
 
   // 盤面 (grid[行][列], 上→下) → 列 (左詰め・下→上)
@@ -69122,7 +69131,7 @@ select, input[type="time"]{ pointer-events:none !important; }
     const h = window._mgGuPendingHist; window._mgGuPendingHist = null
     snap = null
     if(isDondon()){ try { snap = { cols: gridCols(), hist: h || null, ac: availableColors.slice(), hope: hopeNow() } } catch(e){ snap = null } }
-    syncBtn()
+    syncBtn(); syncSolvableBtn()
   }
 
   // ---- 盤面操作 (列は左詰め・下→上) ----
@@ -69306,7 +69315,7 @@ select, input[type="time"]{ pointer-events:none !important; }
     const go = () => giveUp()
     if(typeof appConfirm === 'function') appConfirm(tx('confirm'), go, { icon:'🏳️', title: tx('confirmT') })
   }, true)
-  setTimeout(syncBtn, 0)
+  setTimeout(function(){ syncBtn(); syncSolvableBtn() }, 0)
 })()
 </script>
 
