@@ -206,7 +206,30 @@ public class WorkspaceAccessActivity extends Activity {
                 + "String text = out.getString(\"output\");\n\n"
                 + "・method: status (状態) / exec (command・root・timeout 秒) / run (path・args・root・wait) /\n"
                 + "  uninstall (package) / files (端末全体のツリーの URI を \"uri\" で返す)\n"
-                + "・制限があるアプリが呼ぶと SecurityException。status だけはだれでも呼べる", 0xFFE5E7EB, 12);
+                + "・制限があるアプリが呼ぶと SecurityException。status だけはだれでも呼べる\n\n"
+                + "5. AI に作らせる (APK・Belf・Gelf・EXE):\n\n"
+                + "// 指示の文を作る (だれでも呼べる)。type は apk / belf / gelf / exe\n"
+                + "Bundle q = new Bundle();\n"
+                + "q.putString(\"type\", \"apk\");\n"
+                + "q.putString(\"name\", \"memo\");\n"
+                + "q.putString(\"request\", \"買い物リスト。チェックを付けられる\");\n"
+                + "String prompt = getContentResolver().call(ctl, \"aiprompt\", null, q).getString(\"prompt\");\n"
+                + "// → prompt を AI に渡し、答えをもらう\n\n"
+                + "// 答え (かソース) から作る。作業領域の「読み書き」の許可が要る。時間がかかるので別のスレッドで\n"
+                + "Bundle m = new Bundle();\n"
+                + "m.putString(\"type\", \"apk\");\n"
+                + "m.putString(\"name\", \"memo\");\n"
+                + "m.putString(\"label\", \"メモ帳\");      // APK のときのアプリの名前\n"
+                + "m.putString(\"answer\", aiAnswer);    // AI の答えそのまま (``` の中を使う)。source ならそのまま使う\n"
+                + "Bundle r = getContentResolver().call(ctl, \"aimake\", null, m);\n"
+                + "if (r.getInt(\"exit\") == 0) {\n"
+                + "  String path = r.getString(\"path\");  // 例: ai/memo/memo.apk (作業領域の中)\n"
+                + "  Uri doc = r.getParcelable(\"uri\");   // 作業領域のツリーの document URI (3. の許可で読める)\n"
+                + "}\n"
+                + "String log = r.getString(\"output\");  // ビルドの記録 (失敗したらこれを AI に見せる)\n\n"
+                + "・APK は WebView の 1 枚の HTML のアプリ (この端末だけの鍵で署名)。Belf・Gelf は C を mkexe で、\n"
+                + "  EXE は C を amd64 の環境の mingw-w64 でビルドする (先にこのアプリの「AI に作らせる」で道具を入れておく)\n"
+                + "・許可の無いアプリが aimake を呼ぶと SecurityException", 0xFFE5E7EB, 12);
         code.setTypeface(Typeface.MONOSPACE);
         code.setTextIsSelectable(true);
         col.addView(code);

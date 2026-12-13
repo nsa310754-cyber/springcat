@@ -1002,7 +1002,7 @@ public class DesktopActivity extends Activity {
                 openTerminal(MainActivity.ACTION_PICK_APK, null, null);
                 break;
             case KIND_AI:
-                openTerminal(MainActivity.ACTION_AI, null, null);
+                startActivity(new Intent(this, AiMakeActivity.class));
                 break;
             case KIND_FOLDER:
                 openFolder(items.indexOf(it));

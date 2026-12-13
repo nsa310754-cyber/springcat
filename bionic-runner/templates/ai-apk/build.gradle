@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+}
+
+// 「AI に作らせる」の APK のひな形。AI が書いた index.html を入れ、名前・パッケージ名を書き換えて、
+// 端末の上で署名する (AiApk)。ここでビルドしたものを app/src/main/assets/aimake/template.apk に置く
+// (tools/build-ai-template.sh)。リソースは使わない (名前は AndroidManifest.xml に直接書く)
+android {
+    namespace 'site.springcat.aitemplate'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "site.springcat.aiapp.template"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

@@ -17,3 +17,5 @@ rootProject.name = "BionicRunner"
 include ":app"
 include ":workspace-demo"
 project(":workspace-demo").projectDir = file("samples/workspace-demo")
+include ":ai-apk-template"
+project(":ai-apk-template").projectDir = file("templates/ai-apk")

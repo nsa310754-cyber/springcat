@@ -263,6 +263,19 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
             android:exported="false"
             android:label="作業領域へのアクセス" />
+        <!-- 標準アプリ「AI に作らせる」(APK・Belf・Gelf・EXE) -->
+        <activity
+            android:name=".AiMakeActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:label="AI に作らせる"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- AI に作らせたもの (作業領域の ai/) を、インストーラーや共有先へ読ませるだけの窓口 -->
+        <provider
+            android:name=".AiOutputProvider"
+            android:authorities="site.springcat.bionicrunner.aiout"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <!-- 通信量の制限 (設定 → 通信量) と、その定期の確認 -->
         <activity

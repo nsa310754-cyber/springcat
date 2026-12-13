@@ -32,6 +32,12 @@ import java.util.concurrent.TimeUnit;
  * - uninstall: アプリをアンインストールする (package)。root があれば確認なしで、無ければ Android の確認の画面
  * - files: 端末全体のファイルを読み書きできる URI をもらう (Storage Access Framework のツリーの URI)
  *
+ * 「AI に作らせる」(権限の制限を外していなくても使える):
+ * - aiprompt: AI へ渡す指示の文を作る (type・name・request)。だれでも呼べる
+ * - aimake: ソース (または AI の答え) から APK・Belf・Gelf・EXE を作る (type・name・label・source / answer)。
+ *   作業領域へのアクセスを「読み書き」で許可されたアプリだけ。できたものは作業領域の ai/ に置き、
+ *   その document URI (path・uri) を返す。数秒〜数分かかるので、UI のスレッドから呼ばないこと
+ *
  * どれも、設定で「権限の制限」を外したアプリだけが使える (確認の画面からは外せない)。
  * 使うたびに記録し、画面の下に短く知らせる (Magisk のトーストのように)。
  */
@@ -67,6 +73,16 @@ public class WorkspaceControlProvider extends ContentProvider {
             out.putInt("version", 1);
             return out;
         }
+        if ("aiprompt".equals(method)) {
+            AiMake.Kind k = AiMake.Kind.of(in.getString("type", arg));
+            if (k == null) return error(out, "type は apk・belf・gelf・exe のどれかです");
+            out.putString("prompt", AiMake.prompt(c, k, in.getString("name", "app"), in.getString("request", "")));
+            String why = AiMake.unavailable(c, k);
+            if (why != null) out.putString("warning", why);
+            out.putInt("exit", 0);
+            return out;
+        }
+        if ("aimake".equals(method)) return aiMake(c, pkg, arg, in, out);
         if (!pkg.equals(c.getPackageName()) && !WorkspaceAccess.unrestricted(c, pkg)) {
             WorkspaceAccess.log(c, pkg, method == null ? "?" : method, "", "拒否 (権限の制限)");
             throw new SecurityException("Bionic Runner: この機能は、設定で「権限の制限」を外したアプリだけが使えます");
@@ -135,6 +151,44 @@ public class WorkspaceControlProvider extends ContentProvider {
             default:
                 return error(out, "知らない method です: " + method + " (status・exec・run・uninstall・files)");
         }
+    }
+
+    /** aimake: 作業領域の読み書きを許可されたアプリ (か、制限なしのアプリ) だけ */
+    private static Bundle aiMake(Context c, String pkg, String arg, Bundle in, Bundle out) {
+        boolean self = pkg.equals(c.getPackageName());
+        if (!self && !(WorkspaceAccess.enabled(c) && WorkspaceAccess.allows(WorkspaceAccess.grant(c, pkg), true))
+                && !WorkspaceAccess.unrestricted(c, pkg)) {
+            WorkspaceAccess.log(c, pkg, "AI に作らせる", "", "拒否 (作業領域の読み書きの許可がありません)");
+            throw new SecurityException("Bionic Runner: aimake は、作業領域へのアクセスを「読み書き」で許可されたアプリだけが使えます");
+        }
+        AiMake.Kind k = AiMake.Kind.of(in.getString("type", arg));
+        if (k == null) return error(out, "type は apk・belf・gelf・exe のどれかです");
+        String source = in.getString("source");
+        if (source == null && in.getString("answer") != null) source = AiMake.extract(k, in.getString("answer"));
+        if (source == null || source.trim().isEmpty()) return error(out, "source (または answer) がありません");
+        if (source.length() > 4 * 1024 * 1024) return error(out, "source が大きすぎます (4MB まで)");
+        String name = in.getString("name", "app");
+        String n = AiMake.safeName(name);
+        String label = WorkspaceAccess.label(c, pkg);
+        WorkspaceAccess.log(c, pkg, "AI に作らせる (" + k.ext + ")", "ai/" + n, "作成");
+        toast(c, label + " が " + n + "." + k.ext + " を作っています");
+        StringBuilder log = new StringBuilder();
+        try {
+            File f = AiMake.make(c, k, name, in.getString("label"), source, s -> {
+                if (log.length() < MAX_OUTPUT) log.append(s).append('\n');
+            });
+            String rel = WorkspaceAccess.home(c).toPath().relativize(f.toPath()).toString();
+            out.putString("path", rel);
+            out.putParcelable("uri", android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                    WorkspaceAccess.treeUri(), WorkspaceAccess.ROOT + ":" + rel));
+            out.putInt("exit", 0);
+        } catch (Exception e) {
+            log.append("✖ ").append(e.getMessage()).append('\n');
+            out.putInt("exit", 1);
+            out.putString("error", e.getMessage());
+        }
+        out.putString("output", log.toString());
+        return out;
     }
 
     private static int clamp(int sec) {

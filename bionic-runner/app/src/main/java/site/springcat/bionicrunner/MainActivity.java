@@ -49,6 +49,8 @@ public class MainActivity extends Activity {
     static final String ACTION_PICK_EXEC = "pickExec";
     static final String ACTION_PICK_APK = "pickApk";
     static final String ACTION_AI = "ai";
+    /** content:// の URI を、ファイルを開いたときと同じ流れ (検査 → インストール・登録) で開く */
+    static final String ACTION_OPEN_URI = "openUri";
     /** ソースのファイルを実行する (エクスプローラーの「実行」から)。名前 = ファイルの場所、引数 = モード */
     static final String ACTION_RUN_FILE = "runFile";
     /** Windows のプログラム (exe) を Wine で動かす (エクスプローラーの「Wine で実行」から)。名前 = ファイルの場所 */
@@ -300,7 +302,10 @@ public class MainActivity extends Activity {
                 pick(REQ_PICK_APK, "application/vnd.android.package-archive");
                 break;
             case ACTION_AI:
-                showAiPrompt();
+                startActivity(new Intent(this, AiMakeActivity.class));
+                break;
+            case ACTION_OPEN_URI:
+                if (p.length > 1 && p[1] != null) openUri(Uri.parse(p[1]));
                 break;
             case ACTION_RUN_FILE:
                 sendLine("__br_run " + sq(p[2] == null ? "" : p[2]) + " " + sq(p[1]));
@@ -399,7 +404,7 @@ public class MainActivity extends Activity {
         bar.addView(barButton("実行ファイル", v -> pick(REQ_PICK_EXEC, "*/*")));
         bar.addView(barButton("APKインストール",
                 v -> pick(REQ_PICK_APK, "application/vnd.android.package-archive")));
-        bar.addView(barButton("AIに作らせる", v -> showAiPrompt()));
+        bar.addView(barButton("AIに作らせる", v -> startActivity(new Intent(this, AiMakeActivity.class))));
         bar.addView(barButton("登録済み", v -> showRegistered()));
         bar.addView(barButton("中断 ^C", v -> {
             cancelPasted();

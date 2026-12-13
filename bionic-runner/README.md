@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.70.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.70.0.README.txt`](dist/BionicRunner-1.70.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.71.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.71.0.README.txt`](dist/BionicRunner-1.71.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.70)
+## 最近の主な追加 (1.35〜1.71)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.71 | **AI に作らせる: APK・Belf・Gelf・EXE**: 標準アプリになった。AI の答えを貼ると、この端末の上で APK (WebView・端末の鍵で署名)・Belf・Gelf (mkexe)・EXE (amd64 の環境の mingw-w64) を作る。ほかのアプリからも `aiprompt`・`aimake` で使える |
 | 1.70 | **権限の制限**: 設定からだけ外せる強い権限。外したアプリは作業領域の外 (端末全体・隠しファイル) に触れ、コマンド・実行ファイルの実行 (root でも)・アプリのアンインストールができる |
 | 1.69 | **作業領域へのアクセス**: Magisk のスーパーユーザーのように、ほかのアプリごとに作業領域 (files/home) の読み書きを許可する。許可したアプリはアプリの中から直接 作業領域に保存できる。見本のアプリ `samples/workspace-demo` |
 | 1.68 | **通信量: 使い方に応じて 1 日の量を調整**: 「残りを日数で分け直す」か「使わなかった分をそのまま足す」(1 日の上限を 1 か月から決めるときだけ) |
@@ -400,9 +401,46 @@ APK もインストールできるアプリ。
   - それでも出力にこの文言が出たら、名前の挙がったファイルを調べて「見つからない」「CPU が違う」
     「ローダが無い」「SD カード上にあって実行できない」「1 行目の処理系が無い」などの本当の原因と
     直し方を [診断] として表示する。
-- **AI に作らせる** — 作りたいものを書くと、この端末で動く形式で作るための条件
-  (CPU、Android のバージョン、使えるファイル形式とビルドコマンド、入出力の制約) を付けた
-  指示文をコピーできる。ChatGPT や Claude などに貼り付けて使う。
+- **AI に作らせる (1.71.0〜 標準アプリ)** (`AiMakeActivity`・`AiMake`・`AiApk`) — デスクトップの「AI に作らせる」・
+  コマンドプロンプトの「AIに作らせる」。**APK・Belf・Gelf・EXE** を選び、作りたいものを書いて「指示をコピー」
+  (か「AI アプリへ送る」) → ChatGPT・Claude・Gemini などに貼る → 答えを「貼り付け」て「作る」と、この端末の上で作る。
+  AI はこのアプリに入っていない (コピーと貼り付けで使う) ので、**API キーは要らない**。書いた文は保存しない。
+  - **APK**: AI が書いた 1 つの HTML を、同梱の WebView のひな形 (`templates/ai-apk`。`tools/build-ai-template.sh` で
+    作り直す) に入れ、パッケージ名 (`site.springcat.aiapp.名前`) とアプリの名前を書き換えて、この端末だけの鍵
+    (AndroidKeyStore) で APK 署名 v2 を付ける。「インストールする」で、ふだんの APK と同じ検査 → インストールへ。
+    同じ名前で作り直すと上書きで更新できる。
+  - **Belf / Gelf**: AI が書いた C を、同梱の `mkexe` (`-t bionic` / `-t glibc`) で作る。「登録して実行する」で
+    デスクトップに登録できる。
+  - **EXE**: AI が書いた C (Win32 API) を、amd64 の環境の mingw-w64 の gcc でビルドする (`WinMain` があれば画面のある
+    プログラム)。先に「EXE を作る道具を入れる」(amd64 の環境に `mingw-w64-gcc`、約 230MB) が要る。Wine で動かす。
+  - できたものはソースと一緒に作業領域の `ai/名前/` に置く。失敗したら、記録を AI に見せて直してもらう。
+  - 今までの指示 (シェルスクリプト・静的リンクの ELF などを PC で作ってもらう) も「ほかの形で作ってもらう指示をコピー」で使える。
+  - **ほかのアプリから使う**: `content://site.springcat.bionicrunner.control` を `ContentResolver.call` で
+    (アプリの AndroidManifest.xml に `<queries><package android:name="site.springcat.bionicrunner" /></queries>`):
+    - `aiprompt` (だれでも呼べる): `type` (`apk`・`belf`・`gelf`・`exe`)・`name`・`request` → `prompt` (指示の文)。
+      作れない状態なら `warning` も。
+    - `aimake` (作業領域へのアクセスを **読み書き** で許可されたアプリ、または制限なしのアプリだけ): `type`・`name`・
+      `label` (APK のアプリの名前)・`source` (ソース) か `answer` (AI の答えそのまま。``` の中を使う) →
+      `exit` (0 なら成功)・`path` (作業領域の中の場所。例 `ai/memo/memo.apk`)・`uri` (作業領域のツリーの document URI。
+      作業領域の許可で読める)・`output` (ビルドの記録)・`error`。時間がかかるので UI のスレッド以外で呼ぶ。
+      使うたびに記録し、画面の下に短く知らせる。許可が無ければ SecurityException。
+
+    ```java
+    Uri ctl = Uri.parse("content://site.springcat.bionicrunner.control");
+    Bundle q = new Bundle();
+    q.putString("type", "exe");
+    q.putString("name", "hello");
+    q.putString("request", "ボタンを押すとメッセージを出すウィンドウ");
+    String prompt = getContentResolver().call(ctl, "aiprompt", null, q).getString("prompt");
+    // prompt を AI に渡して答えをもらったら (別のスレッドで):
+    Bundle m = new Bundle();
+    m.putString("type", "exe");
+    m.putString("name", "hello");
+    m.putString("answer", aiAnswer);
+    Bundle r = getContentResolver().call(ctl, "aimake", null, m);
+    if (r.getInt("exit") == 0) Log.i("demo", "できた: " + r.getString("path"));
+    else Log.w("demo", r.getString("output"));
+    ```
 - **APK のインストール** — root の `pm install` で確認画面なしに導入 (上書き更新可)。
   「APK を入れる」のほか、「実行ファイル」で APK を選んでもインストールできる。どちらの入り口でも、
   インストールの前に APK を調べる (`ApkCheck`。端末の中だけで行い、どこにも送らない):
@@ -462,7 +500,8 @@ APK もインストールできるアプリ。
       `exec` (シェルのコマンド。Bionic Runner のシェルと同じ PATH・HOME。`root` を true にすると su で) /
       `run` (実行ファイル・スクリプトに実行できる印を付けて実行。`wait` を false にすると待たない) /
       `uninstall` (アプリのアンインストール。root があれば確認なし、無ければ Android の確認の画面。Bionic Runner 自身は不可) /
-      `files` (端末全体のツリーの URI を権限付きで渡す) / `status` (状態。これだけはだれでも呼べる)
+      `files` (端末全体のツリーの URI を権限付きで渡す) / `status` (状態。これだけはだれでも呼べる)。
+      AI に作らせる `aiprompt`・`aimake` は制限があっても使える (上の「AI に作らせる」)
     - 使うたびに記録し、画面の下に「Bionic Runner: ○○ がコマンドを実行しました」のように短く知らせる
     - 制限のあるアプリが呼ぶと SecurityException
   - 見本のアプリ: `samples/workspace-demo` (「作業領域の見本」。`./gradlew assembleRelease` で一緒にできる。
