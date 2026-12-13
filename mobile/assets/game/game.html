@@ -5573,6 +5573,7 @@ Tブロック専用: 1</div>
   // ログイン状態の変化を監視
   onAuthStateChanged(_cAuth, (user) => {
     _currentGoogleUser = user || null;
+    try { if(typeof window.updateAdminLoginBtn === 'function') window.updateAdminLoginBtn(); } catch(e){}
     try { if(typeof window.renderProfileId === 'function') window.renderProfileId(); } catch(e){}
     if(user && user.uid) setTimeout(function(){ try { if(typeof window._pidSyncAccount === 'function') window._pidSyncAccount(); } catch(e){} }, 1000);
     if(user && user.uid) setTimeout(function(){ try { if(typeof window._acctFirstSeenSync === 'function') window._acctFirstSeenSync(); } catch(e){} }, 1200);   // 🔞 課金の1か月判定をアカウントで引き継ぐ
@@ -58559,7 +58560,7 @@ window.addEventListener('load', function(){
                background:linear-gradient(135deg,#ff6a88,#ff99ac);color:#5c1a2e;transition:all 0.2s;box-shadow:0 0 12px rgba(255,106,136,0.35);">
         💖 支援する
       </button>
-      <button data-i18n="othersAdmin" onclick="closeOthersModal();openAdminLogin();" style="padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;
+      <button id="othersAdminBtn" data-i18n="othersAdmin" onclick="closeOthersModal();openAdminLogin();" style="display:none;padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;
                background:linear-gradient(135deg,#2d2d2d,#1a1a1a);color:#aaa;transition:all 0.2s;border:1px solid rgba(255,255,255,0.08);">
         🔑 管理者ログイン
       </button>
@@ -59940,6 +59941,16 @@ window.openOthersModal = function(){
   if(m){ m.classList.add('open'); m.setAttribute('aria-hidden','false'); }
   if(typeof updateSupportBtnState === 'function') updateSupportBtnState();
   if(typeof window.updateLogViewerBtn === 'function') window.updateLogViewerBtn();
+  if(typeof window.updateAdminLoginBtn === 'function') window.updateAdminLoginBtn();
+};
+// 🔑 管理者メールのアカウント (⚙️設定のログイン) でログイン中か
+window._isAdminAccountNow = function(){
+  try { const u = (typeof window.getGoogleUser === 'function') ? window.getGoogleUser() : null; return !!(u && String(u.email || '').toLowerCase() === 'nsa310754@gmail.com') } catch(e){ return false }
+};
+// 🔑 「管理者ログイン」ボタンは、管理者メールのアカウントでログインしている時だけ表示
+window.updateAdminLoginBtn = function(){
+  const b = document.getElementById('othersAdminBtn'); if(!b) return
+  b.style.display = window._isAdminAccountNow() ? '' : 'none'
 };
 
 // ===== 📜 ログ確認 (⚙️設定「ログ出力」ON の時だけ その他 に表示) =====
@@ -64772,6 +64783,12 @@ function renderRefinedNodePanel(){
     if(!_verify()) return;
     const container = document.getElementById('adminPanelContent');
     let html = '';
+    { const _old = document.getElementById('adminAcctStatus'); if(_old) _old.remove(); }
+    // ✅/⚠️ 管理者メールのアカウントでログイン中か (サーバーへの操作はこのログインが必要)
+    const _acctOk = (typeof window._isAdminAccountNow === 'function') && window._isAdminAccountNow();
+    html += _acctOk
+      ? '<div id="adminAcctStatus" data-ok="1" style="margin-bottom:16px;padding:10px 12px;border-radius:10px;background:rgba(34,197,94,0.15);border:1px solid rgba(34,197,94,0.5);color:#86efac;font-size:13px;font-weight:bold;">✅ 管理者メールでログイン中（操作できます）</div>'
+      : '<div id="adminAcctStatus" data-ok="0" style="margin-bottom:16px;padding:10px 12px;border-radius:10px;background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.6);color:#fcd34d;font-size:13px;font-weight:bold;line-height:1.5;">⚠️ ⚙️設定で管理者メールのアカウントにログインしていないので、ブロックやイベント開始などはできません</div>';
 
     // ===== 🚫 ブロック管理 =====
     html += '<div id="adminBlockSection" style="margin-bottom:20px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.35);border-radius:10px;padding:14px;">';
@@ -64896,6 +64913,11 @@ function renderRefinedNodePanel(){
 
     // (この端末のランキング一覧は管理に使えないため撤去)
     container.innerHTML = html;
+    // ✅/⚠️ ログイン状態は見出しのすぐ下 (いちばん上) に出す
+    try {
+      const _st = document.getElementById('adminAcctStatus'), _box = container.closest('.modal-content')
+      if(_st && _box && _box.firstElementChild) _box.insertBefore(_st, _box.firstElementChild.nextSibling)
+    } catch(e){}
     try { if(typeof window.modAdminRender === 'function') window.modAdminRender(); } catch(e){}
     // 🎛 ランキング削除モードピッカーのラベルを初期同期 (毎回再描画されるため)
     try { if(typeof window._syncSelectPickerLabel === 'function') window._syncSelectPickerLabel('adminRankDelMode'); } catch(e){}
