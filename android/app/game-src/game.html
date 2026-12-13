@@ -6678,7 +6678,7 @@ Tブロック専用: 1</div>
       <div class="settings-row">
         <div class="settings-label">
           <span data-i18n="cfgRestrictSize">🎯 制限モードの盤面サイズ</span>
-          <small data-i18n="cfgRestrictSizeDesc">制限モードのグリッドの大きさ (変更で盤面リセット)</small>
+          <small data-i18n="cfgRestrictSizeDesc">制限モードのグリッドの大きさ (変更すると破壊数・アイテムも最初からやり直し)</small>
         </div>
         <div class="seg-group" id="seg_restrictSize">
           <button class="seg-btn" data-val="8" onclick="segSelect('restrictSize',this)">8</button>
@@ -21777,8 +21777,14 @@ function applySettings(){
   // 🪵 ログ出力 ON/OFF (即時反映・次回起動時も有効)
   try { if(typeof window.setConsoleLogEnabled === 'function') window.setConsoleLogEnabled((getSegValue('consoleLog')||'on') !== 'off') } catch(e){}
   cfg.restrictSize = parseInt(getSegValue('restrictSize'))||15
-  // 🎯 制限モードをプレイ中にサイズ変更したら盤面を作り直す
-  try { if(typeof isRestrictActive==='function' && isRestrictActive()){ _restrictApplySize(); restrictInit(); } } catch(e){}
+  // 🎯 制限モードをプレイ中に「盤面サイズ」を変えたら最初からやり直し (破壊数・アイテムもリセット)。
+  //   以前は設定を何か変えるたびに盤面だけ作り直し、破壊数とアイテムが残る抜け道になっていた。
+  try {
+    if(typeof isRestrictActive==='function' && isRestrictActive()){
+      const _rsOld = RESTRICT_N; _restrictApplySize()
+      if(RESTRICT_N !== _rsOld && typeof restrictRestart === 'function') restrictRestart()
+    }
+  } catch(e){}
   cfg.textSize    = getSegValue('textSize')||'medium'
   cfg.btnSize     = getSegValue('btnSize')||'medium'
   cfg.cooldown    = parseInt(getSegValue('cooldown'))||0
@@ -34436,7 +34442,21 @@ function _restrictColors(){ return (typeof getUnlockedColorCount==='function') ?
 function _restrictRand(){ return 1 + Math.floor(Math.random()*_restrictColors()) }
 // 通常モードと同じ配色 (ALL_COLORS) を使う
 function _restrictCss(idx){ return (typeof ALL_COLORS!=='undefined' && ALL_COLORS[idx-1]) ? ALL_COLORS[idx-1] : (typeof dropColorFor==='function'?dropColorFor(idx):'#888') }
-function _restrictColorName(idx){ const nm={1:'🔴 赤',2:'🔵 青',3:'🟢 緑',4:'🟡 黄',5:'🟣 紫',6:'🟠 橙',7:'🩵 水',8:'🩷 桃'}[idx]; return nm||('色 '+idx) }
+// 色の名前 (ALL_COLORS と同じ順・25色・4言語)。マスに書かれた数字も一緒に出す (例: 🔴 赤 (1))
+const _RS_COLOR_EMOJI = ['🔴','🔵','🟢','🟡','🟣','🟠','🩵','🩷']
+const _RS_COLOR_NAMES = {
+  ja:['赤','青','緑','黄','紫','橙','水色','桃','黄緑','赤紫','茶','青緑','藍','珊瑚','紺','オリーブ','えんじ','アクア','チョコ','深紅','深緑','明るい青','濃い桃','青紫','黒'],
+  en:['Red','Blue','Green','Yellow','Purple','Orange','Cyan','Pink','Lime','Magenta','Brown','Teal','Indigo','Coral','Navy','Olive','Maroon','Aqua','Chocolate','Crimson','Dark green','Dodger blue','Deep pink','Slate blue','Black'],
+  ko:['빨강','파랑','초록','노랑','보라','주황','하늘','분홍','연두','자홍','갈색','청록','남색','산호','감색','올리브','적갈','아쿠아','초콜릿','진홍','진초록','밝은 파랑','진분홍','청보라','검정'],
+  zh:['红','蓝','绿','黄','紫','橙','青','粉','黄绿','品红','棕','蓝绿','靛蓝','珊瑚','藏青','橄榄','栗色','水蓝','巧克力','深红','深绿','道奇蓝','深粉','石板蓝','黑'],
+}
+function _restrictColorName(idx){
+  const lang = (typeof currentLang !== 'undefined' && _RS_COLOR_NAMES[currentLang]) ? currentLang : 'ja'
+  const nm = _RS_COLOR_NAMES[lang][idx-1] || ((typeof t==='function' ? _rsT('rsColor','色') : '色') + ' ' + idx)
+  const em = _RS_COLOR_EMOJI[idx-1]
+  return (em ? em + ' ' : '') + nm + ' (' + idx + ')'
+}
+function _rsT(k, ja, vars){ try { const v = (typeof t === 'function') ? t(k, vars) : k; if(v && v !== k) return v } catch(e){} let s2 = ja; if(vars) Object.keys(vars).forEach(function(x){ s2 = s2.replace('{'+x+'}', vars[x]) }); return s2 }
 function _restrictIsColor(v){ return typeof v==='number' && v>0 }
 function restrictInit(){
   _restrictApplySize()
@@ -34522,7 +34542,7 @@ function restrictClick(r,c){
   if(!_restrictIsColor(cell)) return
   // 通常: 今回の対象色のみ消せる
   if(cell!==_restrictTarget){
-    try{ if(typeof appAlert==='function') appAlert('今回消せるのは「'+_restrictColorName(_restrictTarget)+'」だけです。\n他の色は隣り合っていても消せません。', {icon:'🎯'}) }catch(e){}
+    try{ if(typeof appAlert==='function') appAlert(_rsT('rsWrongColor','今回消せるのは「{c}」だけです。\n他の色は隣り合っていても消せません。',{ c:_restrictColorName(_restrictTarget) }), {icon:'🎯'}) }catch(e){}
     return
   }
   const grp=_restrictGroup(r,c)
@@ -34538,6 +34558,17 @@ function restrictClick(r,c){
   restrictRender()
 }
 window.restrictClick=restrictClick
+// 🎯 最初からやり直し (盤面サイズ変更時)。破壊数・レベル・アイテム・実績用カウンタをリセット
+function restrictRestart(){
+  score = 0; level = 1; digitScore = 0
+  if(typeof itemUses !== 'undefined') itemUses = 3
+  if(typeof specialUses !== 'undefined') specialUses = 1
+  numRows = numCols = RESTRICT_N
+  grid = []; for(let r=0;r<RESTRICT_N;r++){ const row=[]; for(let c=0;c<RESTRICT_N;c++) row.push(null); grid.push(row) }
+  restrictInit()
+  restrictRender()
+}
+window.restrictRestart=restrictRestart
 // 🎯 通常アイテム: 対象色を別の(消せる)色に変更
 function restrictItemChange(){
   if(!isRestrictActive()||!_restrictGrid) return
@@ -34602,13 +34633,14 @@ function restrictRender(){
   }
   try { if(typeof itemButtonsDiv!=='undefined' && itemButtonsDiv) itemButtonsDiv.innerHTML='' } catch(e){}
   try {
-    let html='<div style="text-align:center;margin-bottom:4px;font-size:14px;font-weight:bold;color:#fff;">🎯 今回消せる色: '
+    let html='<div style="text-align:center;margin-bottom:4px;font-size:14px;font-weight:bold;color:#fff;">'+_rsT('rsTarget','🎯 今回消せる色')+': '
       + '<span style="display:inline-block;width:16px;height:16px;border-radius:4px;background:'+_restrictCss(_restrictTarget)+';vertical-align:middle;box-shadow:0 0 0 2px rgba(255,255,255,0.6);"></span> '
       + _restrictColorName(_restrictTarget)+'</div>'
-      + '<div style="text-align:center;font-size:11px;color:#a5b4fc;margin-bottom:6px;">一度に7個以上で💣、10個以上で💥が発生 (タップで起爆)</div>'
+      + '<div style="text-align:center;font-size:11px;color:#a5b4fc;margin-bottom:2px;">'+_rsT('rsBombHint','一度に7個以上で💣、10個以上で💥が発生 (タップで起爆)')+'</div>'
+      + '<div style="text-align:center;font-size:10px;color:#94a3b8;margin-bottom:6px;">'+_rsT('rsNoRank','📝 このモードはランキングに記録されません')+'</div>'
     const _iu=(typeof itemUses!=='undefined')?(itemUses===9999?'∞':itemUses):0
     const _su=(typeof specialUses!=='undefined')?(specialUses===9999?'∞':specialUses):0
-    const _s=['破壊数: '+score,'Lv: '+_restrictLevel(),'色数: '+_restrictColors()+'/'+_restrictMaxColors(),'🎯通常: '+_iu,'💥特殊: '+_su]
+    const _s=[_rsT('rsDestroy','破壊数')+': '+score,'Lv: '+_restrictLevel(),_rsT('rsColors','色数')+': '+_restrictColors()+'/'+_restrictMaxColors(),_rsT('rsItemN','🎯通常')+': '+_iu,_rsT('rsItemS','💥特殊')+': '+_su]
     html+='<div id="score-main">'+_withTurn(_s).map(s=>'<span class="sc-item">'+s+'</span>').join('')+'</div>'
     scoreDiv.innerHTML=html
   } catch(e){}
@@ -41310,7 +41342,7 @@ function render(){
 // ============================================================
 function saveScore(mode, scoreToSave){
   // これらのモードはランキングに保存しない
-  const NO_SAVE_MODES = ['allblock','free','pointshop','point','streaming','infinite','chaos']
+  const NO_SAVE_MODES = ['allblock','free','pointshop','point','streaming','infinite','chaos','restrict']   // 🎯 制限: 盤面サイズで有利不利が出るためランキングなし
   if(NO_SAVE_MODES.indexOf(mode) !== -1) return
   // 🛠️ チートモードはランキングに保存しない (不正スコア防止)
   if(typeof isCheatActive==='function' && isCheatActive()) return
@@ -41413,7 +41445,7 @@ function saveScore(mode, scoreToSave){
 }
 
 function renderRanking(){
-  const NO_RANK_MODES = ['allblock','free','pointshop','point','streaming','infinite','chaos']
+  const NO_RANK_MODES = ['allblock','free','pointshop','point','streaming','infinite','chaos','restrict']
   if(NO_RANK_MODES.indexOf(currentMode) !== -1){
     rankingDiv.textContent=''
     return
@@ -47754,7 +47786,7 @@ const I18N = {
     cfgScrollBoardDesc:                '盤面が画面からはみ出しても、盤面の中を上下左右にスクロールして見られます',
     cfgStreamerTitle:                  '配信者向け設定',
     cfgBlockSize:                  'ブロックサイズ',
-    cfgBlockDisplay:'🧱 ブロックの表示', cfgBlockDisplayDesc:'ブロックを文字と色/文字のみ/色のみで表示', cfgBlockDisplayBoth:'文字と色', cfgBlockDisplayText:'文字のみ', cfgBlockDisplayColor:'色のみ', cfgConsoleLog:'🪵 ログ出力', cfgConsoleLogDesc:'開発者コンソールへのログ(動作記録)を出すか', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 ログ確認', logViewerTitle:'ログ確認', logViewerAll:'すべて', logViewerWarn:'警告以上', logViewerError:'エラーのみ', logViewerCopy:'コピー', logViewerClear:'消去', logViewerCopied:'📋 ログをコピーしました', logViewerClearConfirm:'記録したログをすべて消去しますか？', logViewerEmpty:'ログはまだありません', logViewerInfo:'新しい順に表示 (最新500件まで記録)', cfgRestrictSize:'🎯 制限モードの盤面サイズ', cfgRestrictSizeDesc:'制限モードのグリッドの大きさ (変更で盤面リセット)',
+    cfgBlockDisplay:'🧱 ブロックの表示', cfgBlockDisplayDesc:'ブロックを文字と色/文字のみ/色のみで表示', cfgBlockDisplayBoth:'文字と色', cfgBlockDisplayText:'文字のみ', cfgBlockDisplayColor:'色のみ', cfgConsoleLog:'🪵 ログ出力', cfgConsoleLogDesc:'開発者コンソールへのログ(動作記録)を出すか', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 ログ確認', logViewerTitle:'ログ確認', logViewerAll:'すべて', logViewerWarn:'警告以上', logViewerError:'エラーのみ', logViewerCopy:'コピー', logViewerClear:'消去', logViewerCopied:'📋 ログをコピーしました', logViewerClearConfirm:'記録したログをすべて消去しますか？', logViewerEmpty:'ログはまだありません', logViewerInfo:'新しい順に表示 (最新500件まで記録)', cfgRestrictSize:'🎯 制限モードの盤面サイズ', cfgRestrictSizeDesc:'制限モードのグリッドの大きさ (変更すると破壊数・アイテムも最初からやり直し)',
     cfgBlockSizeDesc:                  '固定サイズ基準OFFの場合に適用 (ミニゲームの盤面にも反映)',
     cfgTextSize:                   '文字サイズ',
     cfgTextSizeDesc:               'スコア・ランキング表示の文字サイズ',
@@ -47783,6 +47815,7 @@ const I18N = {
     cfgFallAnim: '⬇️ ブロックが落ちるアニメーション', cfgFallAnimDesc: '消したあとブロックが上から落ちてきます。オンの間は自動モードの「さらに速い」が使えず、落ちている途中のタップ (連打) は効きません',
     cfgSeasonPick: '🌸 季節', cfgSeasonPickDesc: '「自動」なら月によって変わります (3〜5月 春 / 6〜8月 夏 / 9〜11月 秋 / 12〜2月 冬)', cfgSeasonAuto: '自動',
     pickTitle: '選んでください', pickCancel: 'キャンセル', pickTimeTitle: '時刻を選ぶ', pickOk: 'OK',
+    rsTarget: '🎯 今回消せる色', rsBombHint: '一度に7個以上で💣、10個以上で💥が発生 (タップで起爆)', rsNoRank: '📝 このモードはランキングに記録されません', rsWrongColor: '今回消せるのは「{c}」だけです。\n他の色は隣り合っていても消せません。', rsDestroy: '破壊数', rsColors: '色数', rsItemN: '🎯通常', rsItemS: '💥特殊', rsColor: '色',
     cfgSfxDesc:                  'ブロック消去・爆弾などの効果音',
     cfgCooldown:                  '連打防止クールダウン',
     cfgCooldownDesc:                  'クリック間の最低待ち時間(ms)',
@@ -50327,7 +50360,7 @@ const I18N = {
     cfgScrollBoardDesc:                'If the board is bigger than the screen, scroll inside it up/down/left/right to see all of it',
     cfgStreamerTitle:                  'Streamer Settings',
     cfgBlockSize:                  'Block Size',
-    cfgBlockDisplay:'🧱 Block Display', cfgBlockDisplayDesc:'Show blocks as text+color / text only / color only', cfgBlockDisplayBoth:'Text+Color', cfgBlockDisplayText:'Text only', cfgBlockDisplayColor:'Color only', cfgConsoleLog:'🪵 Logging', cfgConsoleLogDesc:'Write logs (activity records) to the developer console', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 View Logs', logViewerTitle:'Logs', logViewerAll:'All', logViewerWarn:'Warnings+', logViewerError:'Errors only', logViewerCopy:'Copy', logViewerClear:'Clear', logViewerCopied:'📋 Logs copied', logViewerClearConfirm:'Clear all recorded logs?', logViewerEmpty:'No logs yet', logViewerInfo:'Newest first (last 500 entries kept)', cfgRestrictSize:'🎯 Restriction board size', cfgRestrictSizeDesc:'Grid size for Restriction mode (changing resets the board)',
+    cfgBlockDisplay:'🧱 Block Display', cfgBlockDisplayDesc:'Show blocks as text+color / text only / color only', cfgBlockDisplayBoth:'Text+Color', cfgBlockDisplayText:'Text only', cfgBlockDisplayColor:'Color only', cfgConsoleLog:'🪵 Logging', cfgConsoleLogDesc:'Write logs (activity records) to the developer console', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 View Logs', logViewerTitle:'Logs', logViewerAll:'All', logViewerWarn:'Warnings+', logViewerError:'Errors only', logViewerCopy:'Copy', logViewerClear:'Clear', logViewerCopied:'📋 Logs copied', logViewerClearConfirm:'Clear all recorded logs?', logViewerEmpty:'No logs yet', logViewerInfo:'Newest first (last 500 entries kept)', cfgRestrictSize:'🎯 Restriction board size', cfgRestrictSizeDesc:'Grid size for Restriction mode (changing restarts the game, including destroys and items)',
     cfgBlockSizeDesc:                  'Applied when Fixed Size Reference is OFF (also used for mini game boards)',
     cfgTextSize:                   'Text Size',
     cfgTextSizeDesc:               'Font size for score & ranking display',
@@ -50356,6 +50389,7 @@ const I18N = {
     cfgFallAnim: '⬇️ Falling block animation', cfgFallAnimDesc: 'Blocks fall in from above after a clear. While on, Auto "Super fast" is unavailable and taps during the fall (rapid tapping) are ignored',
     cfgSeasonPick: '🌸 Season', cfgSeasonPickDesc: '"Auto" follows the month (Mar–May spring / Jun–Aug summer / Sep–Nov autumn / Dec–Feb winter)', cfgSeasonAuto: 'Auto',
     pickTitle: 'Choose one', pickCancel: 'Cancel', pickTimeTitle: 'Pick a time', pickOk: 'OK',
+    rsTarget: '🎯 Clearable color', rsBombHint: 'Clear 7+ at once for 💣, 10+ for 💥 (tap to detonate)', rsNoRank: '📝 This mode is not recorded in rankings', rsWrongColor: 'Only "{c}" can be cleared this turn.\nOther colors cannot be cleared even if they touch.', rsDestroy: 'Destroyed', rsColors: 'Colors', rsItemN: '🎯Normal', rsItemS: '💥Special', rsColor: 'Color',
     cfgSfxDesc:                  'Sounds for clearing, bombs, etc.',
     cfgCooldown:                  'Click Cooldown',
     cfgCooldownDesc:                  'Min. time between clicks (ms)',
@@ -53388,7 +53422,7 @@ const I18N = {
     cfgScrollBoardDesc:                '보드가 화면 밖으로 나가도 보드 안을 상하좌우로 스크롤해서 볼 수 있습니다',
     cfgStreamerTitle:                  '스트리머 설정',
     cfgBlockSize:                  '블록 크기',
-    cfgBlockDisplay:'🧱 블록 표시', cfgBlockDisplayDesc:'블록을 문자+색/문자만/색만으로 표시', cfgBlockDisplayBoth:'문자+색', cfgBlockDisplayText:'문자만', cfgBlockDisplayColor:'색만', cfgConsoleLog:'🪵 로그 출력', cfgConsoleLogDesc:'개발자 콘솔에 로그(동작 기록)를 출력할지', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 로그 확인', logViewerTitle:'로그 확인', logViewerAll:'전체', logViewerWarn:'경고 이상', logViewerError:'오류만', logViewerCopy:'복사', logViewerClear:'지우기', logViewerCopied:'📋 로그를 복사했습니다', logViewerClearConfirm:'기록된 로그를 모두 지울까요?', logViewerEmpty:'아직 로그가 없습니다', logViewerInfo:'최신순 표시 (최근 500건까지 기록)', cfgRestrictSize:'🎯 제한 모드 판 크기', cfgRestrictSizeDesc:'제한 모드의 그리드 크기 (변경 시 판 리셋)',
+    cfgBlockDisplay:'🧱 블록 표시', cfgBlockDisplayDesc:'블록을 문자+색/문자만/색만으로 표시', cfgBlockDisplayBoth:'문자+색', cfgBlockDisplayText:'문자만', cfgBlockDisplayColor:'색만', cfgConsoleLog:'🪵 로그 출력', cfgConsoleLogDesc:'개발자 콘솔에 로그(동작 기록)를 출력할지', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 로그 확인', logViewerTitle:'로그 확인', logViewerAll:'전체', logViewerWarn:'경고 이상', logViewerError:'오류만', logViewerCopy:'복사', logViewerClear:'지우기', logViewerCopied:'📋 로그를 복사했습니다', logViewerClearConfirm:'기록된 로그를 모두 지울까요?', logViewerEmpty:'아직 로그가 없습니다', logViewerInfo:'최신순 표시 (최근 500건까지 기록)', cfgRestrictSize:'🎯 제한 모드 판 크기', cfgRestrictSizeDesc:'제한 모드의 그리드 크기 (변경하면 파괴수·아이템도 처음부터 다시 시작)',
     cfgBlockSizeDesc:                  '고정 크기 기준 OFF일 때 적용 (미니게임 판에도 반영)',
     cfgTextSize:                   '글자 크기',
     cfgTextSizeDesc:               '점수 및 랭킹 표시의 글자 크기',
@@ -53417,6 +53451,7 @@ const I18N = {
     cfgFallAnim: '⬇️ 블록 낙하 애니메이션', cfgFallAnimDesc: '지운 뒤 블록이 위에서 떨어집니다. 켜져 있는 동안 자동 모드의 「더 빠르게」는 쓸 수 없고, 떨어지는 중의 탭(연타)은 무시됩니다',
     cfgSeasonPick: '🌸 계절', cfgSeasonPickDesc: '「자동」이면 달에 따라 바뀝니다 (3~5월 봄 / 6~8월 여름 / 9~11월 가을 / 12~2월 겨울)', cfgSeasonAuto: '자동',
     pickTitle: '선택하세요', pickCancel: '취소', pickTimeTitle: '시간 선택', pickOk: 'OK',
+    rsTarget: '🎯 이번에 지울 수 있는 색', rsBombHint: '한 번에 7개 이상이면 💣, 10개 이상이면 💥 생성 (탭해서 폭발)', rsNoRank: '📝 이 모드는 랭킹에 기록되지 않습니다', rsWrongColor: '이번에 지울 수 있는 것은 「{c}」뿐입니다.\n다른 색은 붙어 있어도 지울 수 없습니다.', rsDestroy: '파괴수', rsColors: '색 수', rsItemN: '🎯일반', rsItemS: '💥특수', rsColor: '색',
     cfgSfxDesc:                  '블록 제거·폭탄 등의 효과음',
     cfgCooldown:                  '연타 방지 쿨다운',
     cfgCooldownDesc:                  '클릭 간 최소 대기 시간(ms)',
@@ -55865,7 +55900,7 @@ const I18N = {
     cfgScrollBoardDesc:                '棋盘超出屏幕时，可以在棋盘内上下左右滚动查看',
     cfgStreamerTitle:                  '直播者设置',
     cfgBlockSize:                  '方块大小',
-    cfgBlockDisplay:'🧱 方块显示', cfgBlockDisplayDesc:'以文字+颜色/仅文字/仅颜色显示方块', cfgBlockDisplayBoth:'文字+颜色', cfgBlockDisplayText:'仅文字', cfgBlockDisplayColor:'仅颜色', cfgConsoleLog:'🪵 日志输出', cfgConsoleLogDesc:'是否向开发者控制台输出日志(运行记录)', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 查看日志', logViewerTitle:'查看日志', logViewerAll:'全部', logViewerWarn:'警告以上', logViewerError:'仅错误', logViewerCopy:'复制', logViewerClear:'清除', logViewerCopied:'📋 已复制日志', logViewerClearConfirm:'要清除所有记录的日志吗？', logViewerEmpty:'暂无日志', logViewerInfo:'按时间倒序显示 (最多记录最新500条)', cfgRestrictSize:'🎯 限制模式棋盘大小', cfgRestrictSizeDesc:'限制模式的网格大小 (更改会重置棋盘)',
+    cfgBlockDisplay:'🧱 方块显示', cfgBlockDisplayDesc:'以文字+颜色/仅文字/仅颜色显示方块', cfgBlockDisplayBoth:'文字+颜色', cfgBlockDisplayText:'仅文字', cfgBlockDisplayColor:'仅颜色', cfgConsoleLog:'🪵 日志输出', cfgConsoleLogDesc:'是否向开发者控制台输出日志(运行记录)', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 查看日志', logViewerTitle:'查看日志', logViewerAll:'全部', logViewerWarn:'警告以上', logViewerError:'仅错误', logViewerCopy:'复制', logViewerClear:'清除', logViewerCopied:'📋 已复制日志', logViewerClearConfirm:'要清除所有记录的日志吗？', logViewerEmpty:'暂无日志', logViewerInfo:'按时间倒序显示 (最多记录最新500条)', cfgRestrictSize:'🎯 限制模式棋盘大小', cfgRestrictSizeDesc:'限制模式的网格大小 (更改后破坏数和道具也会从头开始)',
     cfgBlockSizeDesc:                  '固定尺寸基准关闭时适用 (也适用于小游戏棋盘)',
     cfgTextSize:                   '文字大小',
     cfgTextSizeDesc:               '得分和排行榜显示的文字大小',
@@ -55894,6 +55929,7 @@ const I18N = {
     cfgFallAnim: '⬇️ 方块下落动画', cfgFallAnimDesc: '消除后方块从上方落下。开启期间无法使用自动模式的「更快」，下落中的点击（连点）无效',
     cfgSeasonPick: '🌸 季节', cfgSeasonPickDesc: '「自动」时按月份变化（3~5月 春 / 6~8月 夏 / 9~11月 秋 / 12~2月 冬）', cfgSeasonAuto: '自动',
     pickTitle: '请选择', pickCancel: '取消', pickTimeTitle: '选择时间', pickOk: '确定',
+    rsTarget: '🎯 本回合可消除的颜色', rsBombHint: '一次消除7个以上产生💣，10个以上产生💥（点击引爆）', rsNoRank: '📝 本模式不计入排行榜', rsWrongColor: '本回合只能消除「{c}」。\n其他颜色即使相邻也无法消除。', rsDestroy: '破坏数', rsColors: '颜色数', rsItemN: '🎯普通', rsItemS: '💥特殊', rsColor: '颜色',
     cfgSfxDesc:                  '消除·炸弹等音效',
     cfgCooldown:                  '防连点冷却',
     cfgCooldownDesc:                  '点击间的最短等待时间(ms)',
@@ -56882,7 +56918,7 @@ window.renderItems = function(){
 // renderRanking
 const _origRenderRanking = renderRanking;
 window.renderRanking = function(){
-  const NO_RANK_MODES = ['allblock','free','pointshop','point','streaming','infinite','chaos'];
+  const NO_RANK_MODES = ['allblock','free','pointshop','point','streaming','infinite','chaos','restrict'];
   if(NO_RANK_MODES.indexOf(currentMode) !== -1){
     rankingDiv.textContent='';
     return;
