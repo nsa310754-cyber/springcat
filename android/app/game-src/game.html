@@ -62523,6 +62523,20 @@ function _doResetAllSaveData(){
   window.getEventAutoStart = function(){
     try { return localStorage.getItem(EVENT_AUTOSTART_KEY) === '1'; } catch(e){ return false; }
   };
+  // 🎛 自動開始の ON/OFF ボタン (自作)
+  window._adminSyncAutoStartBtn = function(on){
+    const b = document.getElementById('adminEventAutoStart'); if(!b) return
+    b.setAttribute('data-on', on ? '1' : '0')
+    b.textContent = on ? 'ON' : 'OFF'
+    b.style.background = on ? 'linear-gradient(135deg,#16a34a,#15803d)' : '#334155'
+    b.style.color = on ? '#fff' : '#cbd5e1'
+  };
+  window.adminToggleEventAutoStart = function(){
+    const b = document.getElementById('adminEventAutoStart')
+    const on = !(b && b.getAttribute('data-on') === '1')
+    window._adminSyncAutoStartBtn(on)
+    window.adminSetEventAutoStart(on)
+  };
   window.adminSetEventAutoStart = function(on){
     try { localStorage.setItem(EVENT_AUTOSTART_KEY, on ? '1' : '0'); } catch(e){}
     const el = document.getElementById('adminEventStatus');
@@ -63230,8 +63244,7 @@ function _doResetAllSaveData(){
   window.renderAdminEventSection = async function(){
     // チェックボックスに現在の設定を反映
     try {
-      const cb = document.getElementById('adminEventAutoStart');
-      if(cb) cb.checked = window.getEventAutoStart();
+      if(typeof window._adminSyncAutoStartBtn === 'function') window._adminSyncAutoStartBtn(window.getEventAutoStart());
     } catch(e){}
     const el = document.getElementById('adminEventStatus');
     if(!el) return;
@@ -64818,10 +64831,11 @@ function renderRefinedNodePanel(){
     html += '<div style="font-size:11px;color:#94a3b8;margin-bottom:10px;">20×20モードの1週間ランキングイベント。開始から7日間が開催期間、8日目が集計日(送信不可)、9日目以降に💎報酬を配布します。終了後2ヶ月は再開始できません。</div>';
     html += '<div id="adminEventStatus" style="font-size:12px;color:#e2e8f0;margin-bottom:10px;">読み込み中...</div>';
     html += '<button onclick="adminStartEvent()" style="width:100%;padding:10px;border-radius:6px;border:none;cursor:pointer;background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff;font-size:13px;font-weight:bold;">🎉 イベント開始</button>';
-    html += '<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#e2e8f0;cursor:pointer;">';
-    html += '<input type="checkbox" id="adminEventAutoStart" onchange="adminSetEventAutoStart(this.checked)" style="width:16px;height:16px;cursor:pointer;">';
+    // 自作の ON/OFF ボタン (標準のチェックボックスは使わない)
+    html += '<div style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#e2e8f0;">';
+    html += '<button type="button" id="adminEventAutoStart" data-on="0" onclick="adminToggleEventAutoStart()" style="flex:0 0 auto;min-width:56px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,0.5);cursor:pointer;font-weight:bold;font-size:12px;background:#334155;color:#cbd5e1;">OFF</button>';
     html += '<span>開始できるようになったら自動で開始する</span>';
-    html += '</label>';
+    html += '</div>';
     html += '<div style="font-size:10px;color:#94a3b8;margin-top:4px;line-height:1.5;">※ この端末でゲームを開いた時に判定します（常時監視ではありません）</div>';
     html += '</div>';
     html += '<hr style="border:none;border-top:1px solid rgba(255,255,255,0.1);margin:0 0 18px;">';
@@ -64833,12 +64847,12 @@ function renderRefinedNodePanel(){
     // ===== Comments section =====
     html += '<div style="margin-bottom:20px;">';
     html += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">';
-    html += '<span style="font-weight:bold;font-size:15px;color:#0bc5ea;">💬 Comments</span>';
+    html += '<span style="font-weight:bold;font-size:15px;color:#0bc5ea;">💬 コメント</span>';
     html += '</div>';
     const comments = window._adminComments || [];
     if(comments.length === 0){
       html += '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:12px;">';
-      html += '<div style="color:#718096;font-size:12px;">No comments yet.</div></div>';
+      html += '<div style="color:#718096;font-size:12px;">コメントはまだありません。</div></div>';
     } else {
       // Sort by newest for admin view (最大5件)
       const sorted = [...comments].sort(function(a,b){ return (b.ts||0)-(a.ts||0); }).slice(0, 5);
@@ -64863,7 +64877,7 @@ function renderRefinedNodePanel(){
         html += '<div style="font-size:12px;color:#a0aec0;word-break:break-all;line-height:1.4;">'+text+'</div>';
         html += '</div>';
         html += '<button onclick="adminRemoveComment(\''+c.id+'\')" style="flex-shrink:0;padding:4px 10px;border-radius:6px;border:none;cursor:pointer;'
-              + 'background:rgba(255,80,80,0.2);color:#fc8181;font-size:11px;font-weight:bold;white-space:nowrap;">🗑 Delete</button>';
+              + 'background:rgba(255,80,80,0.2);color:#fc8181;font-size:11px;font-weight:bold;white-space:nowrap;">🗑 削除</button>';
         html += '</div>';
       });
     }
@@ -64880,46 +64894,7 @@ function renderRefinedNodePanel(){
     html += '</div>';
     html += '<hr style="border:none;border-top:1px solid rgba(255,255,255,0.1);margin:0 0 18px;">';
 
-    // ===== Ranking sections (アコーディオン式) =====
-    // 件数バッジと開閉矢印付きの折りたたみボタン
-    ALL_MODES.forEach(function(m, idx){
-      const arr = getRanking(m.key);
-      const count = arr.length;
-      const sectionId = 'adminModeSec_' + m.key;
-      html += '<div style="margin-bottom:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;overflow:hidden;">';
-      // ヘッダー行: モード名 + 件数 + ↑↓矢印 (行全体クリックで開閉)
-      html += '<div onclick="toggleAdminModeSection(\''+sectionId+'\',\''+m.key+'\')" '
-            + 'style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;cursor:pointer;user-select:none;'
-            + 'background:rgba(255,255,255,0.02);transition:background 0.15s;" '
-            + 'onmouseover="this.style.background=\'rgba(255,255,255,0.06)\'" onmouseout="this.style.background=\'rgba(255,255,255,0.02)\'">';
-      html += '<span style="font-weight:bold;font-size:14px;color:#f6d365;">'+m.label+'</span>';
-      html += '<span style="display:flex;align-items:center;gap:10px;">';
-      html += '<span style="font-size:11px;color:#a0aec0;background:rgba(0,0,0,0.25);padding:2px 7px;border-radius:10px;">'+count+'件</span>';
-      html += '<span id="'+sectionId+'_arrow" style="font-size:14px;color:#a0aec0;font-weight:bold;">↓</span>';
-      html += '</span>';
-      html += '</div>';
-      // コンテンツ領域 (初期は非表示)
-      html += '<div id="'+sectionId+'" style="display:none;padding:10px 12px;border-top:1px solid rgba(255,255,255,0.06);">';
-      html += '<div style="text-align:right;margin-bottom:8px;">';
-      html += '<button onclick="event.stopPropagation();adminClearMode(\''+m.key+'\')" style="padding:4px 12px;border-radius:6px;border:none;cursor:pointer;background:rgba(255,80,80,0.2);color:#fc8181;font-size:12px;font-weight:bold;">全削除</button>';
-      html += '</div>';
-      if(arr.length === 0){
-        html += '<div style="color:#718096;font-size:12px;">記録なし</div>';
-      } else {
-        html += '<table style="width:100%;border-collapse:collapse;font-size:13px;">';
-        arr.forEach(function(score, i){
-          html += '<tr style="border-bottom:1px solid rgba(255,255,255,0.05);">'
-                + '<td style="padding:4px 6px;color:#a0aec0;width:40px;">'+(i+1)+'位:</td>'
-                + '<td style="padding:4px 6px;color:#e2e8f0;font-weight:bold;">'+score.toLocaleString()+'</td>'
-                + '<td style="padding:4px 6px;text-align:right;">'
-                + '<button onclick="event.stopPropagation();adminDeleteScore(\''+m.key+'\','+i+')" style="padding:2px 8px;border-radius:4px;border:none;cursor:pointer;background:rgba(255,100,100,0.15);color:#fc8181;font-size:11px;">削除</button>'
-                + '</td></tr>';
-        });
-        html += '</table>';
-      }
-      html += '</div>'; // コンテンツ
-      html += '</div>'; // 枠
-    });
+    // (この端末のランキング一覧は管理に使えないため撤去)
     container.innerHTML = html;
     try { if(typeof window.modAdminRender === 'function') window.modAdminRender(); } catch(e){}
     // 🎛 ランキング削除モードピッカーのラベルを初期同期 (毎回再描画されるため)
@@ -64964,7 +64939,8 @@ function renderRefinedNodePanel(){
     try {
       const stats = await window.fetchSiteStats();
       if(stats.error){
-        body.innerHTML = '<span style="color:#fc8181;">取得エラー: '+stats.error+'</span>';
+        const _pd = /permission/i.test(String(stats.error))
+        body.innerHTML = '<span style="color:#fc8181;">' + (_pd ? '読み込めませんでした。⚙️設定から管理者メールのアカウントでログインしてください。' : '読み込めませんでした (' + String(stats.error).replace(/[<>&"]/g, '') + ')') + '</span>';
         return;
       }
       let h = '';
@@ -64994,7 +64970,7 @@ function renderRefinedNodePanel(){
 
       body.innerHTML = h;
     } catch(e){
-      body.innerHTML = '<span style="color:#fc8181;">エラー: '+e.message+'</span>';
+      body.innerHTML = '<span style="color:#fc8181;">' + (/permission/i.test(String(e && e.message)) ? '読み込めませんでした。⚙️設定から管理者メールのアカウントでログインしてください。' : '読み込めませんでした (' + String(e && e.message).replace(/[<>&"]/g, '') + ')') + '</span>';
     }
   };
 
@@ -65011,7 +64987,7 @@ function renderRefinedNodePanel(){
 
   window.adminRemoveComment = async function(id){
     if(!_verify()) return;
-    if(!_confirmGate('adminRmComment', 'Delete this comment?', function(){ window.adminRemoveComment(id) }, { icon:'🗑️' })) return;
+    if(!_confirmGate('adminRmComment', 'このコメントを削除しますか？', function(){ window.adminRemoveComment(id) }, { icon:'🗑️' })) return;
     if(typeof window.adminDeleteComment === 'function'){
       await window.adminDeleteComment(id);
       setTimeout(function(){ renderAdminPanel(); }, 600);
