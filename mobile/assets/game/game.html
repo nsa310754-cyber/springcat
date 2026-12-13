@@ -26999,7 +26999,9 @@ function _mgSolvableCols(N, K, maxMs, rnd, hist){
 function _mgApplySolvableBoard(){
   const N = numRows, K = availableColors.length
   if(N !== numCols || K < 2) return false
-  const cols = _mgSolvableCols(N, K, K <= 3 ? 2000 : 1500)
+  const _hist = []
+  const cols = _mgSolvableCols(N, K, K <= 3 ? 2000 : 1500, null, _hist)
+  if(cols) window._mgGuPendingHist = _hist   // 🏳️ 諦めた時の答え (差し込んだ順の逆に消す)
   if(!cols){
     const L = (typeof currentLang !== 'undefined') ? currentLang : 'ja'
     const m = { ja:'🧩 この色数・大きさでは全消し保証の盤面を作れませんでした。今回はふつうの盤面です。', en:'🧩 Could not build a guaranteed-clear board for this size and color count. This is a normal board.', ko:'🧩 이 색상 수·크기로는 전부 지우기 보장 판을 만들지 못했습니다. 이번에는 일반 판입니다.', zh:'🧩 此颜色数·尺寸无法生成保证可全部消除的盘面。本局为普通盘面。' }
@@ -39302,6 +39304,8 @@ function initGame(resetScore=true){
   if(currentMode === 'minigame' && _minigameVariant === 'normal' && minigameSolvable && typeof _mgApplySolvableBoard === 'function'){
     try { _mgApplySolvableBoard() } catch(e){ console.warn('[minigame solvable]', e) }
   }
+  // 🏳️ どんどん消そう: 諦めた時に答えを見せるため、最初の盤面を覚えておく / ボタン名を切り替える
+  try { if(typeof _mgGuOnNewBoard === 'function') _mgGuOnNewBoard() } catch(e){ console.warn('[giveup]', e) }
   // ⬛ 大きなブロックモード: 画面外バッファ/大玉状態を初期化 (新規時はプレイ回数も加算)
   if(currentMode==='bigblock'){
     if(resetScore){ _bbResetMode(); _bigBlockModePlays++; saveBigblockStats(); if(typeof checkAchievements==='function') try{ checkAchievements() }catch(e){} }
@@ -56720,7 +56724,7 @@ function applyI18n(){
   if(mostColorBtn) mostColorBtn.textContent = t('mostColor');
 
   const endGameBtn = document.querySelector('button[onclick="endGame()"]');
-  if(endGameBtn) endGameBtn.textContent = t('endGame');
+  if(endGameBtn) endGameBtn.textContent = (typeof _mgGuLabel === 'function' && _mgGuLabel()) || t('endGame');
 
   // ---- 操作パネルトグル ----
   const ctrlToggle = document.getElementById('controls-toggle-btn');
@@ -69040,4 +69044,240 @@ select, input[type="time"]{ pointer-events:none !important; }
 .bd-pick-col .bd-pick-opt.cur::after{ content:''; }
 .bd-pick-ok{ margin:0 12px 12px; padding:12px; border:none; border-radius:10px; font-weight:bold; font-size:15px; color:#fff; background:linear-gradient(135deg,#8b5cf6,#6366f1); cursor:pointer; }
 </style>
+<style>
+.mggu-ov{ position:fixed; inset:0; z-index:100010; background:rgba(0,0,0,0.7); display:flex; align-items:center; justify-content:center; padding:12px; }
+.mggu-box{ background:linear-gradient(135deg,#1e293b,#0f172a); color:#fff; border:2px solid rgba(250,204,21,0.55); border-radius:14px; padding:14px; width:100%; max-width:440px; max-height:96vh; overflow:auto; box-shadow:0 8px 32px rgba(0,0,0,0.6); box-sizing:border-box; }
+.mggu-title{ font-weight:bold; font-size:16px; color:#fde047; margin-bottom:6px; text-align:center; }
+.mggu-info{ font-size:13px; line-height:1.5; text-align:center; min-height:40px; margin-bottom:8px; }
+.mggu-grid{ display:grid; gap:2px; width:100%; aspect-ratio:1; background:rgba(255,255,255,0.05); border-radius:6px; padding:2px; box-sizing:border-box; }
+.mggu-c{ display:flex; align-items:center; justify-content:center; font-weight:bold; border-radius:3px; color:#fff; text-shadow:0 0 2px #000; font-size:clamp(7px,2.4vw,12px); overflow:hidden; }
+.mggu-c.e{ background:transparent; }
+.mggu-c.h{ outline:3px solid #fff; outline-offset:-2px; box-shadow:0 0 0 2px #000 inset; animation:mgguP .9s infinite; }
+@keyframes mgguP{ 50%{ filter:brightness(1.4); } }
+.mggu-nav{ display:flex; gap:6px; justify-content:center; align-items:center; margin-top:10px; flex-wrap:wrap; }
+.mggu-nav button, .mggu-close{ padding:9px 12px; border:none; border-radius:9px; font-weight:bold; font-size:14px; color:#fff; background:linear-gradient(135deg,#8b5cf6,#6366f1); cursor:pointer; }
+.mggu-nav button:disabled{ opacity:.35; }
+.mggu-n{ min-width:70px; text-align:center; font-variant-numeric:tabular-nums; font-size:13px; }
+.mggu-close{ display:block; width:100%; margin-top:10px; background:#334155 !important; color:#fff !important; border:1px solid rgba(255,255,255,0.3) !important; }
+.mggu-bar{ height:8px; background:rgba(255,255,255,0.12); border-radius:4px; overflow:hidden; margin:10px 0; }
+.mggu-bar > div{ height:100%; width:0; background:linear-gradient(90deg,#22d3ee,#a78bfa); transition:width .2s; }
+</style>
+<script>
+// 🏳️ どんどん消そう: 「ゲーム終了」→「諦める」。諦めると答え (全消しの手順) を見られる。
+//   全消し保証ONの盤面は、作った時の手順 (差し込んだ順の逆) がそのまま答え。
+//   それ以外はゲーム内で探す (見つからなければ一番多く消せた手順を見せる)。
+(function(){
+  const L = () => (typeof currentLang !== 'undefined' && currentLang) || 'ja'
+  const TX = {
+    btn:      { ja:'🏳️ 諦める', en:'🏳️ Give Up', ko:'🏳️ 포기', zh:'🏳️ 放弃' },
+    confirmT: { ja:'諦めますか？', en:'Give up?', ko:'포기할까요?', zh:'要放弃吗？' },
+    confirm:  { ja:'このゲームを終了して、この盤面の答え (全消しの手順) を見ます。', en:'End this game and see the answer (how to clear this board).', ko:'이 게임을 끝내고 이 판의 정답(전부 지우는 순서)을 봅니다.', zh:'结束本局并查看此盘面的答案（全部消除的步骤）。' },
+    search:   { ja:'答えを探しています…', en:'Searching for the answer…', ko:'정답을 찾는 중…', zh:'正在寻找答案…' },
+    stop:     { ja:'ここまでの結果を見る', en:'Show best so far', ko:'지금까지 결과 보기', zh:'查看目前结果' },
+    title:    { ja:'💡 答え', en:'💡 Answer', ko:'💡 정답', zh:'💡 答案' },
+    step:     { ja:'{n}手目：{c} {k}個 (光っているかたまり)', en:'Move {n}: {c} ×{k} (the glowing group)', ko:'{n}번째: {c} {k}개 (빛나는 덩어리)', zh:'第{n}步：{c} {k}个（发光的方块）' },
+    start:    { ja:'最初の盤面から、光っているかたまりを順番に消します。全{m}手。', en:'From the starting board, tap the glowing groups in order. {m} moves.', ko:'처음 판에서 빛나는 덩어리를 순서대로 지웁니다. 총 {m}수.', zh:'从初始盘面开始，按顺序消除发光的方块。共{m}步。' },
+    fromNow:  { ja:'(最初の盤面がわからないため、諦めた時の盤面からの答えです)', en:'(The starting board is unknown, so this starts from the board when you gave up.)', ko:'(처음 판을 알 수 없어서 포기한 시점의 판부터의 정답입니다)', zh:'（无法得知初始盘面，这是从放弃时盘面开始的答案）' },
+    cleared:  { ja:'🎉 全消し！', en:'🎉 All cleared!', ko:'🎉 전부 지움!', zh:'🎉 全部消除！' },
+    partial:  { ja:'全消しの手順は見つかりませんでした (この盤面は全消しできないかもしれません)。いちばん多く消せた手順です。最後に{r}個残ります。', en:'No full clear was found (this board may be unclearable). This is the best line found: {r} blocks remain.', ko:'전부 지우는 순서를 찾지 못했습니다 (이 판은 전부 지울 수 없을 수도 있습니다). 가장 많이 지운 순서입니다. 마지막에 {r}개가 남습니다.', zh:'未找到全部消除的步骤（此盘面可能无法全部消除）。这是消除最多的步骤，最后剩{r}个。' },
+    left:     { ja:'残り{r}個 (これ以上消せません)', en:'{r} left (no more moves)', ko:'{r}개 남음 (더 이상 못 지움)', zh:'剩{r}个（无法再消除）' },
+    close:    { ja:'閉じる', en:'Close', ko:'닫기', zh:'关闭' },
+  }
+  const tx = (k, v) => { let s = (TX[k][L()] || TX[k].ja); if(v) for(const x in v) s = s.split('{' + x + '}').join(v[x]); return s }
+  const CN = {
+    ja:['赤','青','緑','黄','紫','オレンジ','水色','ピンク'], en:['Red','Blue','Green','Yellow','Purple','Orange','Cyan','Pink'],
+    ko:['빨강','파랑','초록','노랑','보라','주황','하늘','분홍'], zh:['红','蓝','绿','黄','紫','橙','青','粉'] }
+  const LIGHT = { yellow:1, cyan:1, pink:1, lime:1, aqua:1, coral:1 }
+
+  function isDondon(){ return typeof currentMode !== 'undefined' && currentMode === 'minigame' && typeof _minigameVariant !== 'undefined' && _minigameVariant === 'normal' }
+  window._mgGuLabel = function(){ return isDondon() ? tx('btn') : '' }
+  function syncBtn(){
+    const b = document.getElementById('endGameBtn'); if(!b) return
+    b.textContent = isDondon() ? tx('btn') : ((typeof t === 'function' && t('endGame')) || 'ゲーム終了')
+  }
+  window._mgGuSyncBtn = syncBtn
+
+  // 盤面 (grid[行][列], 上→下) → 列 (左詰め・下→上)
+  function gridCols(){
+    const cols = []
+    for(let c = 0; c < numCols; c++){ const col = []; for(let r = numRows - 1; r >= 0; r--){ const v = grid[r] && grid[r][c]; if(v != null) col.push(v) } if(col.length) cols.push(col) }
+    return cols
+  }
+  let snap = null   // { cols, hist }
+  window._mgGuOnNewBoard = function(){
+    const h = window._mgGuPendingHist; window._mgGuPendingHist = null
+    snap = null
+    if(isDondon()){ try { snap = { cols: gridCols(), hist: h || null, ac: availableColors.slice() } } catch(e){ snap = null } }
+    syncBtn()
+  }
+
+  // ---- 盤面操作 (列は左詰め・下→上) ----
+  function groupAt(g, x, z){
+    if(!g[x] || z >= g[x].length) return []
+    const v = g[x][z], seen = {}, st = [[x, z]], out = []; seen[x + ',' + z] = 1
+    while(st.length){ const p = st.pop(); out.push(p)
+      for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){ const a = p[0] + d[0], b = p[1] + d[1]
+        if(a < 0 || a >= g.length || b < 0 || b >= g[a].length || seen[a + ',' + b] || g[a][b] !== v) continue
+        seen[a + ',' + b] = 1; st.push([a, b]) } }
+    return out
+  }
+  function removeCells(g, cells){
+    const rm = {}; cells.forEach(p => { (rm[p[0]] = rm[p[0]] || {})[p[1]] = 1 })
+    const n = []; for(let x = 0; x < g.length; x++){ const col = rm[x] ? g[x].filter((_, i) => !rm[x][i]) : g[x].slice(); if(col.length) n.push(col) }
+    return n
+  }
+  // 手順 (クリック位置の列) から、各手の盤面とかたまりを作る。途中で消せない手があれば null
+  function buildFrames(start, path){
+    const frames = []; let g = start.map(c => c.slice())
+    for(const p of path){ const grp = groupAt(g, p[0], p[1]); if(grp.length < 2) return null; frames.push({ g, grp }); g = removeCells(g, grp) }
+    frames.push({ g, grp: [] })
+    return frames
+  }
+  // 今の盤面が最初の盤面から消して来られる形か (色ごとの数が最初以下か) をざっくり確認
+  function snapValid(){
+    if(!snap) return false
+    const cnt = {}; snap.cols.forEach(c => c.forEach(v => { cnt[v] = (cnt[v] || 0) + 1 }))
+    const now = gridCols(); let n = 0
+    for(const c of now) for(const v of c){ n++; if(!cnt[v]) return false; cnt[v]-- }
+    if(typeof score !== 'undefined' && Number(score) === 0){ const a = snap.cols.map(c => c.join(',')).join('|'), b = now.map(c => c.join(',')).join('|'); if(a !== b) return false }
+    return true
+  }
+  // 全消し保証の盤面: 差し込んだ順の逆 = 答え
+  function pathFromHist(hist){
+    const path = []; for(let k = hist.length - 1; k >= 0; k--){ const c = hist[k].cells[0]; path.push([c[0], c[1]]) } return path
+  }
+
+  // ---- 探索 (保証OFFの盤面など) ----
+  function makeBeam(cols, W, H, seed){
+    let s = seed || 1; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff }
+    const ids = {}; let nid = 0
+    const start = cols.map(c => c.map(v => (v in ids) ? ids[v] : (ids[v] = ++nid)))
+    function groups(g){ const nc = g.length, mark = g.map(c => new Int16Array(c.length).fill(-1)), out = [], st = []
+      for(let c = 0; c < nc; c++) for(let y = 0; y < g[c].length; y++){ if(mark[c][y] >= 0) continue; const v = g[c][y], id = out.length, grp = []; mark[c][y] = id; st.push(c, y)
+        while(st.length){ const z = st.pop(), x = st.pop(); grp.push(x, z)
+          if(x > 0 && z < g[x-1].length && mark[x-1][z] < 0 && g[x-1][z] === v){ mark[x-1][z] = id; st.push(x-1, z) }
+          if(x < nc-1 && z < g[x+1].length && mark[x+1][z] < 0 && g[x+1][z] === v){ mark[x+1][z] = id; st.push(x+1, z) }
+          if(z > 0 && mark[x][z-1] < 0 && g[x][z-1] === v){ mark[x][z-1] = id; st.push(x, z-1) }
+          if(z < g[x].length-1 && mark[x][z+1] < 0 && g[x][z+1] === v){ mark[x][z+1] = id; st.push(x, z+1) } }
+        out.push({ v, cells: grp }) }
+      return out }
+    function apply(g, cells){ const rm = {}; for(let i = 0; i < cells.length; i += 2){ (rm[cells[i]] = rm[cells[i]] || {})[cells[i+1]] = 1 }
+      const n = []; for(let x = 0; x < g.length; x++){ const col = rm[x] ? g[x].filter((_, i) => !rm[x][i]) : g[x]; if(col.length) n.push(col) } return n }
+    function evalB(g){ const gs = groups(g), cc = {}; let mov = 0, s1 = 0, left = 0
+      for(const q of gs){ const n = q.cells.length / 2; left += n; cc[q.v] = (cc[q.v] || 0) + n; if(n === 1) s1++; else mov++ }
+      for(const k in cc) if(cc[k] === 1) return { dead: true, left }
+      if(left && !mov) return { dead: true, left }
+      return { v: H === 1 ? (left + 2 * s1 - mov) : (gs.length - 0.5 * mov + s1), left } }
+    const key = g => g.map(c => c.join(',')).join('|')
+    let beam = [{ g: start, path: [] }], best = { left: start.reduce((a, c) => a + c.length, 0), path: [] }, done = false
+    return {
+      step(){ if(done) return true
+        const next = new Map()
+        for(const st of beam) for(const q of groups(st.g)){ if(q.cells.length < 4) continue
+          const ng = apply(st.g, q.cells), k = key(ng); if(next.has(k)) continue
+          const path = st.path.concat([[q.cells[0], q.cells[1]]]), e = evalB(ng)
+          if(e.left < best.left) best = { left: e.left, path }
+          if(!ng.length){ done = true; return true }
+          if(e.dead) continue
+          next.set(k, { g: ng, path, sc: e.v + rnd() * 0.4 }) }
+        if(!next.size){ done = true; return true }
+        beam = [...next.values()].sort((a, b) => a.sc - b.sc).slice(0, W); return false },
+      best(){ return best } }
+  }
+  function search(cols, done){
+    const total = cols.reduce((a, c) => a + c.length, 0)
+    const ov = document.createElement('div'); ov.className = 'mggu-ov'
+    ov.innerHTML = '<div class="mggu-box"><div class="mggu-title">' + tx('title') + '</div><div class="mggu-info">' + tx('search') + '</div><div class="mggu-bar"><div></div></div><button class="mggu-close">' + tx('stop') + '</button></div>'
+    document.body.appendChild(ov)
+    const bar = ov.querySelector('.mggu-bar > div')
+    const plans = [[100,1],[100,0],[150,1],[150,0],[200,1],[200,0],[300,1],[300,0]]
+    let pi = 0, beam = null, best = null, stopped = false, seed = 1
+    const BUDGET = 20000, t0 = Date.now()
+    ov.querySelector('.mggu-close').onclick = () => { stopped = true }
+    function finish(){ ov.remove(); done(best || { left: total, path: [] }) }
+    function tick(){
+      if(stopped || Date.now() - t0 > BUDGET){ if(beam){ const b = beam.best(); if(!best || b.left < best.left) best = b } return finish() }
+      if(!beam){ if(pi >= plans.length){ pi = 0; seed += 7 } beam = makeBeam(cols, plans[pi][0], plans[pi][1], seed + pi); pi++ }
+      const t1 = Date.now(); let fin = false
+      while(Date.now() - t1 < 40){ if(beam.step()){ fin = true; break } }
+      const b = beam.best()
+      if(fin){ if(!best || b.left < best.left) best = b; beam = null; if(best.left === 0) return finish() }
+      const cur = Math.min(b.left, best ? best.left : total)
+      bar.style.width = Math.max(3, Math.min(100, Math.round((Date.now() - t0) / BUDGET * 100))) + '%'
+      ov.querySelector('.mggu-info').textContent = tx('search') + ' (' + tx('left', { r: cur }).replace(/\s*\(.*\)$/, '').replace(/（.*）$/, '') + ')'
+      setTimeout(tick, 0)
+    }
+    setTimeout(tick, 30)
+  }
+
+  // ---- 答えの表示 ----
+  function colorLabel(v){
+    const i = (typeof ALL_COLORS !== 'undefined') ? ALL_COLORS.indexOf(v) : -1
+    const names = CN[L()] || CN.ja
+    return (i >= 0 && i < names.length ? names[i] : String(v)) + (i >= 0 ? '(' + (i + 1) + ')' : '')
+  }
+  function showViewer(frames, opts){
+    const N = Math.max(opts.n || 15, 1), moves = frames.length - 1, left = frames[moves].g.reduce((a, c) => a + c.length, 0)
+    const ov = document.createElement('div'); ov.className = 'mggu-ov'
+    ov.innerHTML = '<div class="mggu-box"><div class="mggu-title">' + tx('title') + '</div>' +
+      '<div class="mggu-info"></div><div class="mggu-grid" style="grid-template-columns:repeat(' + N + ',1fr);grid-template-rows:repeat(' + N + ',1fr)"></div>' +
+      '<div class="mggu-nav"><button data-d="-999">⏮</button><button data-d="-1">◀</button><span class="mggu-n"></span><button data-d="1">▶</button><button data-d="999">⏭</button></div>' +
+      '<button class="mggu-close">' + tx('close') + '</button></div>'
+    document.body.appendChild(ov)
+    const info = ov.querySelector('.mggu-info'), gd = ov.querySelector('.mggu-grid'), nEl = ov.querySelector('.mggu-n')
+    const cells = []; for(let i = 0; i < N * N; i++){ const d = document.createElement('div'); d.className = 'mggu-c e'; gd.appendChild(d); cells.push(d) }
+    let i = 0
+    function draw(){
+      const f = frames[i], hs = {}; f.grp.forEach(p => { hs[p[0] + ',' + p[1]] = 1 })
+      for(let r = 0; r < N; r++) for(let c = 0; c < N; c++){
+        const d = cells[r * N + c], z = N - 1 - r, v = f.g[c] && f.g[c][z]
+        if(v == null){ d.className = 'mggu-c e'; d.style.background = ''; d.textContent = ''; continue }
+        d.className = 'mggu-c' + (hs[c + ',' + z] ? ' h' : '')
+        d.style.background = String(v)
+        const idx = (typeof ALL_COLORS !== 'undefined') ? ALL_COLORS.indexOf(v) : -1
+        d.textContent = idx >= 0 ? String(idx + 1) : ''
+        d.style.color = LIGHT[v] ? '#222' : '#fff'; d.style.textShadow = LIGHT[v] ? 'none' : ''
+      }
+      let msg
+      if(i < moves){ const g0 = f.grp[0]; msg = tx('step', { n: i + 1, c: colorLabel(f.g[g0[0]][g0[1]]), k: f.grp.length }); if(i === 0) msg = tx('start', { m: moves }) + '<br>' + msg }
+      else msg = left === 0 ? tx('cleared') : tx('left', { r: left })
+      if(i === 0 && opts.fromNow) msg += '<br><span style="color:#fca5a5;font-size:12px">' + tx('fromNow') + '</span>'
+      if(i === 0 && left > 0) msg += '<br><span style="color:#fca5a5;font-size:12px">' + tx('partial', { r: left }) + '</span>'
+      info.innerHTML = msg
+      nEl.textContent = i + ' / ' + moves
+      ov.querySelectorAll('.mggu-nav button').forEach(b => { const d = +b.dataset.d; b.disabled = d < 0 ? i === 0 : i === moves })
+    }
+    ov.querySelectorAll('.mggu-nav button').forEach(b => { b.onclick = () => { i = Math.max(0, Math.min(moves, i + (+b.dataset.d))); draw() } })
+    ov.querySelector('.mggu-close').onclick = () => ov.remove()
+    draw()
+  }
+  window._mgGuShowAnswer = showViewer
+
+  function giveUp(){
+    // 答えの元になる盤面は、ゲーム終了 (新しい盤面になることもある) の前に確保する
+    let start, path = null, fromNow = false
+    if(snapValid()){
+      start = snap.cols.map(c => c.slice())
+      if(snap.hist && snap.hist.length){ const p = pathFromHist(snap.hist), f = buildFrames(start, p); if(f && f[f.length - 1].g.length === 0) path = p }
+    } else { start = gridCols(); fromNow = true }
+    const n = Math.max(numRows || 15, numCols || 15)
+    try { if(typeof window.endGame === 'function') window.endGame() } catch(e){ console.warn('[giveup endGame]', e) }
+    const show = p => { const f = buildFrames(start, p); if(f) showViewer(f, { n, fromNow }) }
+    setTimeout(() => { if(path) show(path); else search(start, r => show(r.path)) }, 250)
+  }
+  window.mgGiveUp = giveUp
+
+  // 「ゲーム終了」ボタンを、どんどん消そうの時だけ「諦める」にする (元の onclick より先に横取り)
+  document.addEventListener('click', function(e){
+    const b = e.target && e.target.closest && e.target.closest('#endGameBtn')
+    if(!b || !isDondon()) return
+    e.preventDefault(); e.stopImmediatePropagation()
+    if(b.disabled || (typeof gameEnded !== 'undefined' && gameEnded)) return
+    const go = () => giveUp()
+    if(typeof appConfirm === 'function') appConfirm(tx('confirm'), go, { icon:'🏳️', title: tx('confirmT') })
+  }, true)
+  setTimeout(syncBtn, 0)
+})()
+</script>
+
 </body></html>
