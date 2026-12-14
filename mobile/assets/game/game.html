@@ -35385,7 +35385,7 @@ modeSelect.onchange=()=>{
   if(currentMode === 'vs'){
     const _localVs = window._p2pLocalStarting || (typeof window.p2pIsActive === 'function' && window.p2pIsActive())
     window._vsWaiting = true   // 破壊ロック
-    if(!_localVs && typeof window.openVsModal === 'function') window.openVsModal()
+    if(!_localVs && !window._vsResumeStarting && typeof window.openVsModal === 'function') window.openVsModal()
   } else {
     window._vsWaiting = false
   }
@@ -58644,6 +58644,7 @@ window.vsUiLeave = async function(){
 }
 // ⚔️ VS から通常モードへ戻す (退室・ロビーを閉じた時)
 function _vsExitToStandard(){
+  _vsResumeClear()
   window._vsWaiting = false
   window._vsAllowModeChange = true   // ⚔️ 正規の退出なのでモード変更を許可
   const sel = document.getElementById('modeSelect')
@@ -58679,12 +58680,27 @@ let _vsTickTimer = null
 let _vsEndAt = 0
 let _vsLastRoom = null
 
+// 🔁 復帰用の記録 (対戦中にアプリが落ちても、再起動後に同じ試合へ戻れるように)
+const VS_RESUME_KEY = 'blockdestory_vsResume_v1'
+function _vsResumeSave(code){
+  try { localStorage.setItem(VS_RESUME_KEY, JSON.stringify({ code: String(code||''), at: Date.now() })) } catch(e){}
+}
+function _vsResumeClear(){ try { localStorage.removeItem(VS_RESUME_KEY) } catch(e){} }
+function _vsResumeLoad(){
+  try { const o = JSON.parse(localStorage.getItem(VS_RESUME_KEY) || 'null'); if(o && o.code) return o } catch(e){}
+  return null
+}
+
 // 対戦を開始 (status='playing' 受信時に全員が呼ぶ)
 function _vsBeginMatch(room, ctx){
   if(_vsMatchState === 'playing' || _vsMatchState === 'countdown') return
+  const resuming = !!window._vsResumeStarting
+  window._vsResumeStarting = false
   _vsMatchState = 'countdown'
   _vsAmDead = false   // ⚔️ 脱落フラグをリセット
   _vsLastIceThreshold = 0   // ❄️ 500ごと氷送りの閾値リセット
+  if(ctx && ctx.code) _vsResumeSave(ctx.code)
+  if(resuming){ _vsBeginMatchAfterResume(room, ctx); return }
   // ⚔️ 1日2回制限: 対戦開始が確定したので各自1回消費
   if(typeof window.vsConsumeDaily === 'function'){ try{ window.vsConsumeDaily() }catch(e){} }
   // 💾 VSを1回消費したら自動クラウド保存(消費記録・進行状況の取りこぼし防止)。
@@ -58727,6 +58743,28 @@ function _vsBeginMatch(room, ctx){
       _vsShowOverlay('⚔️ 開始まで ' + sec, true)
     }
   }, 100)
+}
+
+// 🔁 復帰: 回数消費・実績加算はせず、サーバーに残っている自分の成績から続ける
+function _vsBeginMatchAfterResume(room, ctx){
+  _vsEndAt = room.endAt || (Date.now() + 120000)
+  vsUiClose_noReset()
+  window._vsWaiting = true
+  try { if(typeof initGame === 'function') initGame(true) } catch(e){}
+  const me = (ctx && room.players) ? room.players[ctx.myUid] : null
+  if(me){
+    // 破壊数はルール上「減らせない」ので、サーバーの値から再開する
+    try { score = Number(me.destroyed)||0 } catch(e){}
+    try { digitScore = Number(me.digitScore)||0 } catch(e){}
+    _vsLastIceThreshold = Math.floor((Number(me.destroyed)||0) / VS_ICE_MILESTONE) * VS_ICE_MILESTONE
+  }
+  try { if(typeof updateDisplay === 'function') updateDisplay(); else if(typeof render === 'function') render() } catch(e){}
+  _vsEnsureHud()
+  _vsShowOverlay('🔁 対戦に復帰しました', false)
+  setTimeout(_vsHideOverlay, 1200)
+  _vsMatchState = 'playing'
+  window._vsWaiting = false
+  _vsStartLoops()
 }
 
 let _vsLastIceThreshold = 0   // ❄️ 最後に氷を送った破壊数の閾値
@@ -59370,6 +59408,7 @@ function _vsStopLoops(){
 function _vsFinishMatch(room, ctx){
   if(_vsMatchState === 'ended') return
   _vsMatchState = 'ended'
+  _vsResumeClear()
   _vsStopLoops()
   window._vsWaiting = true   // 破壊ロック
   // 最終順位を作成 (digitScore降順、脱落者は下位)
@@ -59465,6 +59504,7 @@ function _vsShowResult(players, ctx){
   box.innerHTML = html
 }
 window.vsResultClose = function(){
+  _vsResumeClear()
   const box = document.getElementById('vsResultBox'); if(box) box.innerHTML = ''
   // 対戦終了後は通常モードへ戻す
   _vsMatchState = 'idle'
@@ -59473,6 +59513,51 @@ window.vsResultClose = function(){
   window._vsAllowModeChange = true   // ⚔️ 正規の退出なのでモード変更を許可
   const sel = document.getElementById('modeSelect')
   if(sel){ sel.value = 'standard'; if(typeof sel.onchange==='function') sel.onchange(); }
+}
+
+// 🔁 起動時: 前回の対戦がまだ続いていれば復帰を提案する
+let _vsResumeAsked = false
+window._vsTryResume = async function(){
+  if(_vsResumeAsked) return
+  const rec = _vsResumeLoad()
+  if(!rec) return
+  // 古すぎる記録 (対戦は最長3分+α) は捨てる
+  if(!rec.at || Date.now() - rec.at > 15*60*1000){ _vsResumeClear(); return }
+  if(_vsMatchState !== 'idle') return
+  if(typeof window.vsCheckResume !== 'function') return
+  _vsResumeAsked = true
+  // START画面の間は待つ
+  for(let i=0; i<120; i++){
+    const sp = document.getElementById('scSplash')
+    if(!(sp && sp.isConnected && !sp.classList.contains('sc-hide') && getComputedStyle(sp).display !== 'none')) break
+    await new Promise(function(r){ setTimeout(r, 500) })
+  }
+  const chk = await window.vsCheckResume(rec.code)
+  if(!chk.ok){ if(chk.reason !== 'error') _vsResumeClear(); else _vsResumeAsked = false; return }
+  const sec = Math.ceil(chk.remainMs/1000)
+  const go = function(){ _vsDoResume(rec.code) }
+  const no = function(){ _vsResumeClear() }
+  if(typeof appConfirm === 'function'){
+    appConfirm('前回のVS対戦がまだ続いています（残り約' + sec + '秒）。\n対戦に戻りますか？', go, { icon:'⚔️', title:'⚔️ 対戦に復帰', onNo: no })
+  }
+}
+async function _vsDoResume(code){
+  // もう一度確認 (確認ダイアログの間に終わっているかもしれない)
+  const chk = await window.vsCheckResume(code)
+  if(!chk.ok){
+    _vsResumeClear()
+    if(typeof appAlert === 'function') appAlert('対戦はすでに終了しています。', { icon:'⚔️', title:'⚔️ VSモード' })
+    return
+  }
+  window._vsResumeStarting = true
+  const sel = document.getElementById('modeSelect')
+  if(sel && currentMode !== 'vs'){
+    sel.value = 'vs'
+    if(typeof sel.onchange === 'function') sel.onchange()
+  }
+  if(currentMode !== 'vs'){ window._vsResumeStarting = false; return }
+  // 購読を始めると onVsRoomUpdate(status='playing') → _vsBeginMatch が復帰として動く
+  if(!window.vsResumeRoom(code, chk.room)){ window._vsResumeStarting = false }
 }
 
 // ロビーを閉じる (モードは戻さない = 対戦へ移行するため)
@@ -59500,12 +59585,30 @@ function _vsRemoveHud(){
 window.onVsRoomUpdate = function(room, ctx){
   _vsLastRoom = room
   // 部屋が消えた (ホスト退室など)
+  //   以前は画面だけメニューに戻し、参加中の部屋コードが残っていたため
+  //   「VS中」扱いのままモード変更もゲーム終了もできず、再起動するまで抜けられなかった。
   if(!room){
-    _vsShowScreen('menu')
-    const msg = document.getElementById('vsMenuMsg')
-    if(msg) msg.textContent = '部屋が閉じられました'
+    const prev = _vsMatchState
     _vsStopLoops(); _vsRemoveHud(); _vsHideOverlay()
+    _vsResumeClear()
+    if(typeof window.vsForgetRoom === 'function'){ try{ window.vsForgetRoom() }catch(e){} }
+    _vsLastRoom = null
+    // 結果画面を見ている途中なら、閉じる操作でそのまま通常モードへ戻るので触らない
+    if(prev === 'ended') return
     _vsMatchState = 'idle'
+    const m = document.getElementById('vsModal')
+    const lobbyOpen = m && m.classList.contains('open')
+    if(lobbyOpen && prev === 'idle'){
+      // ロビーで待っていた: メニュー画面に戻してお知らせ (閉じれば通常モードへ)
+      _vsShowScreen('menu')
+      const msg = document.getElementById('vsMenuMsg')
+      if(msg) msg.textContent = '部屋が閉じられました（ホストが退室しました）'
+      return
+    }
+    // 対戦中/開始直前だった: 通常モードへ戻してお知らせ
+    if(m){ m.classList.remove('open'); m.setAttribute('aria-hidden','true') }
+    _vsExitToStandard()
+    if(typeof appAlert === 'function') appAlert('ホストが退室したため、部屋が閉じられました。\n通常モードに戻ります。', { icon:'⚔️', title:'⚔️ VSモード' })
     return
   }
 
@@ -61240,7 +61343,7 @@ function _doResetAllSaveData(){
 </script>
 <script type="module">
   import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-  import { getDatabase, ref, push, onValue, query, orderByChild, limitToLast, set, get, child, runTransaction, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+  import { getDatabase, ref, push, onValue, query, orderByChild, limitToLast, set, get, child, runTransaction, update, remove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
   import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
   const firebaseConfig = {
@@ -63259,6 +63362,42 @@ function _doResetAllSaveData(){
     _vsRoomCode = null; _vsIsHost = false; _vsMyUid = null
   }
 
+  // 🧹 部屋が消えた時など: サーバーには何も書かず、手元の参加状態だけ消す
+  window.vsForgetRoom = function(){
+    if(_vsUnsub){ try{ _vsUnsub() }catch(e){} _vsUnsub = null }
+    if(typeof window.vsUnsubscribeAttacks === 'function'){ try{ window.vsUnsubscribeAttacks() }catch(e){} }
+    _vsRoomCode = null; _vsIsHost = false; _vsMyUid = null
+  }
+
+  // 🔁 対戦への復帰 (アプリが落ちた/再起動した後)
+  //   部屋がまだ対戦中で、自分が参加者として生きていれば、購読し直して続きから遊べるようにする。
+  window.vsCheckResume = async function(code){
+    const uid = _vsUid()
+    if(!uid || !code) return { ok:false }
+    try {
+      const snap = await get(child(ref(db,'vs_rooms'), String(code)))
+      if(!snap.exists()) return { ok:false, reason:'gone' }
+      const room = snap.val()
+      if(room.status !== 'playing') return { ok:false, reason:'notPlaying' }
+      const me = room.players && room.players[uid]
+      if(!me) return { ok:false, reason:'notMember' }
+      if(me.alive === false) return { ok:false, reason:'dead' }
+      // 終了時刻: サーバー基準の開始時刻があればそれで判定 (端末時計のズレに強い)
+      const tl = Math.max(60, Math.min(180, parseInt(room.timeLimit,10)||120)) * 1000
+      const endSv = room.serverStartAt ? room.serverStartAt + (room.countdownMs||0) + tl : 0
+      const remain = endSv ? (endSv - _vsNow()) : ((room.endAt||0) - Date.now())
+      if(remain < 5000) return { ok:false, reason:'over' }
+      return { ok:true, room, remainMs: remain }
+    } catch(e){ return { ok:false, reason:'error' } }
+  }
+  window.vsResumeRoom = function(code, room){
+    const uid = _vsUid()
+    if(!uid || !code || !room) return false
+    _vsRoomCode = String(code); _vsIsHost = (room.host === uid); _vsMyUid = uid
+    _vsSubscribe(_vsRoomCode)
+    return true
+  }
+
   // 部屋のリアルタイム購読 → UIコールバックへ渡す
   function _vsSubscribe(code){
     if(_vsUnsub){ try{ _vsUnsub() }catch(e){} _vsUnsub = null }
@@ -63271,6 +63410,13 @@ function _doResetAllSaveData(){
       }
     })
   }
+
+  // 🔁 ログインが確定したら、前回の対戦への復帰を確認する
+  try {
+    getAuth(app).onAuthStateChanged(function(u){
+      if(u && !u.isAnonymous && typeof window._vsTryResume === 'function'){ setTimeout(function(){ window._vsTryResume() }, 1500) }
+    })
+  } catch(e){}
 
   // 現在の状態を取得 (UIから参照用)
   window.vsGetState = function(){
@@ -63302,7 +63448,8 @@ function _doResetAllSaveData(){
     const startAt = now + VS_COUNTDOWN_MS
     const endAt   = startAt + timeLimit*1000
     // 全員のスコアを0リセット
-    const updates = { status:'playing', startAt, endAt, countdownMs: VS_COUNTDOWN_MS }
+    // 🛡️ serverStartAt はサーバーが時刻を入れる。ルール側の「スコアの増え方の上限」「書き込める時間」の基準になる
+    const updates = { status:'playing', startAt, endAt, countdownMs: VS_COUNTDOWN_MS, serverStartAt: serverTimestamp() }
     if(room.players){
       Object.keys(room.players).forEach(u=>{
         updates['players/'+u+'/digitScore'] = 0
@@ -63349,7 +63496,7 @@ function _doResetAllSaveData(){
     if(!uid || !_vsRoomCode) return
     try {
       await push(child(ref(db,'vs_rooms'), _vsRoomCode+'/attacks'), {
-        from: uid, fromName: _vsMyName(), type: String(type||'bigbomb'), ts: Date.now()
+        from: uid, fromName: _vsMyName(), type: String(type||'bigbomb'), ts: _vsNow()
       })
     } catch(e){}
   }
@@ -63360,7 +63507,7 @@ function _doResetAllSaveData(){
   const _vsSeenAttacks = new Set()   // 処理済み攻撃キー (再発火防止)
   window.vsSubscribeAttacks = function(){
     if(!_vsRoomCode) return
-    _vsAttackSince = Date.now()   // 購読開始以降の攻撃のみ処理 (過去分は無視)
+    _vsAttackSince = _vsNow() - 1500   // 購読開始以降の攻撃のみ処理 (過去分は無視)。端末時計のズレを避けるためサーバー時刻基準
     _vsSeenAttacks.clear()
     if(_vsAttackUnsub){ try{ _vsAttackUnsub() }catch(e){} }
     const aRef = child(ref(db,'vs_rooms'), _vsRoomCode+'/attacks')
@@ -63384,13 +63531,14 @@ function _doResetAllSaveData(){
     _vsSeenAttacks.clear()
   }
 
-  // ⚔️ 1日2回制限 (uid単位)。vs_daily/{uid}/{YYYY-MM-DD} にカウント
+  // ⚔️ 1日2回制限 (uid単位)。vs_daily/{uid} = { d: 日番号(日本時間), n: 回数 }
+  //   🛡️ サーバールールが「今日の日番号」「1ずつしか増やせない」「今日の記録は消せない」を確認する。
+  //      日番号はサーバー時刻 (日本時間0時切り替え) で計算するので、端末の日付を変えても増えない。
   //   ＋ VS週間パック(5回/1週間)が有効なら、無料枠を使い切った後にパスから消費する。
   const VS_DAILY_LIMIT = 2
   const VS_PASS_LS_KEY = 'blockdestory_vspass_v1'
-  function _vsDayKey(){
-    const d = new Date()
-    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
+  function _vsDayIdx(){
+    return Math.floor((_vsNow() + 9*3600000) / VS_DAY_MS)
   }
   // 有効なVSパスを読む (billingState 優先、なければ localStorage)。無効/期限切れ/残0なら null
   function _vsPassRead(){
@@ -63428,8 +63576,9 @@ function _doResetAllSaveData(){
     const uid = _vsUid()
     if(!uid) return { ok:false, error:'ログインが必要です', remaining:0 }
     try {
-      const snap = await get(child(ref(db,'vs_daily/'+uid), _vsDayKey()))
-      const used = snap.exists() ? (snap.val()||0) : 0
+      const snap = await get(ref(db,'vs_daily/'+uid))
+      const v = snap.exists() ? snap.val() : null
+      const used = (v && v.d === _vsDayIdx()) ? (Number(v.n)||0) : 0
       const freeRem = Math.max(0, VS_DAILY_LIMIT - used)
       const pass = _vsPassRead()
       const passRem = pass ? pass.matchesRemaining : 0
@@ -63440,14 +63589,15 @@ function _doResetAllSaveData(){
   window.vsConsumeDaily = async function(){
     const uid = _vsUid()
     if(!uid) return { ok:false, error:'ログインが必要です' }
-    const dayRef = child(ref(db,'vs_daily/'+uid), _vsDayKey())
+    const dayRef = ref(db,'vs_daily/'+uid)
+    const today = _vsDayIdx()
     try {
       const res = await runTransaction(dayRef, function(curr){
-        curr = curr || 0
-        if(curr >= VS_DAILY_LIMIT) return   // 無料枠を使い切ったら abort (パスへ)
-        return curr + 1
+        const n = (curr && curr.d === today) ? (Number(curr.n)||0) : 0
+        if(n >= VS_DAILY_LIMIT) return   // 無料枠を使い切ったら abort (パスへ)
+        return { d: today, n: n + 1 }
       })
-      if(res.committed){ return { ok:true, used: res.snapshot.val() } }
+      if(res.committed){ const v = res.snapshot.val(); return { ok:true, used: v ? v.n : 1 } }
       // 無料枠が尽きた → VSパスから1回消費
       if(_vsPassConsumeOne()){ return { ok:true, usedPass:true } }
       return { ok:false, error:'本日の対戦回数上限('+VS_DAILY_LIMIT+'回)に達しています' }
