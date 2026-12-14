@@ -120,6 +120,78 @@ final class AiMake {
 
     // ------------------------------------------------------------------ 指示文
 
+    /**
+     * AI に、できあがった実行ファイルそのもの (APK・Belf・Gelf・EXE) を作らせる指示。
+     * AI のコードを実行できる環境 (ChatGPT のデータ分析・Claude のコード実行など) でビルドして、ファイルで渡してもらう
+     */
+    static String filePrompt(Context c, Kind k, String name, String request) {
+        String want = request == null || request.trim().isEmpty() ? "(ここに作りたいものを書いてください)" : request.trim();
+        String n = safeName(name);
+        String shown = name == null || name.trim().isEmpty() ? n : name.trim();
+        String device = Build.MANUFACTURER + " " + Build.MODEL + " (Android " + Build.VERSION.RELEASE + "・API "
+                + Build.VERSION.SDK_INT + "・CPU " + Build.SUPPORTED_ABIS[0] + ")";
+        String head = "# 作りたいもの\n" + want + "\n\n";
+        String how = "# 渡し方 (いちばん大事)\n"
+                + "- ソースを見せるだけで終わらせず、あなたのコードを実行できる環境 (サンドボックス) で実際にビルドし、"
+                + "できあがったファイルを **ダウンロードできるファイル** として渡す\n"
+                + "- 足りない道具は、その環境に入れてよい (pip・apt・公式のアーカイブなど)\n"
+                + "- 渡す前に、file コマンドなどで形式 (CPU・種類) が条件どおりか確かめ、その結果も書く\n"
+                + "- どうしてもビルドできない場合だけ、理由と、代わりにできることを書く\n"
+                + "- 説明・画面の文字・コメントは日本語にする。短い使い方の説明も付ける\n\n"
+                + "# 使う端末\n" + device + "。受け取ったファイルは、アプリ「Bionic Runner」で開いて使う "
+                + "(APK はインストール、実行ファイルは登録して実行)\n\n";
+        switch (k) {
+            case APK:
+                return "Android アプリ (APK ファイル) を作って、ファイルで渡してください。\n\n" + head + how
+                        + "# 条件\n"
+                        + "- ファイル名: " + n + ".apk。アプリの名前: " + shown + "。パッケージ名: " + packageName(n) + "\n"
+                        + "- 署名済み (APK 署名 v2 以上。デバッグ用の鍵でよい) で、zipalign 済み。"
+                        + "minSdkVersion は 24、targetSdkVersion は 34 以上\n"
+                        + "- この端末の CPU (" + Build.SUPPORTED_ABIS[0] + ") で動くこと。ネイティブのライブラリ (.so) を入れるなら、その CPU 用を入れる\n"
+                        + "- 作り方は自由 (Android SDK の Gradle・aapt2 と d8・Kotlin・Java・WebView に HTML を入れる形など)。"
+                        + "Android SDK を入れられないなら、WebView で HTML を表示するだけのアプリにしてよい\n"
+                        + "- 縦向きのスマホで使いやすい画面。権限は本当に要るものだけ\n";
+            case BELF:
+                return "Android の端末で、コマンドとして動く実行ファイル (ELF) を作って、ファイルで渡してください。\n\n" + head + how
+                        + "# 条件\n"
+                        + "- ファイル名: " + n + "。CPU は aarch64 (64bit ARM)。形式は ELF の実行ファイル\n"
+                        + "- **静的リンク** にする (Android には glibc が無い)。例: zig cc -target aarch64-linux-musl -static -O2、"
+                        + "aarch64-linux-musl-gcc -static、または Android NDK の clang (--target=aarch64-linux-android24)。"
+                        + "Go なら CGO_ENABLED=0 GOOS=linux GOARCH=arm64、Rust なら aarch64-unknown-linux-musl\n"
+                        + "- 画面は「出力が流れる欄」と「1 行ずつ送る入力欄」だけの簡易端末 (TERM=dumb)。"
+                        + "標準出力へ文字を出し、標準入力から 1 行ずつ読む。curses・色・1 文字ずつのキー入力・GUI は使えない。"
+                        + "入力を待つ前に出力を flush する\n"
+                        + "- 作業ディレクトリは $HOME (書き込める)。一時ファイルは環境変数 TMPDIR の場所。/tmp は無い\n"
+                        + "- 静的リンクの musl では、/etc/resolv.conf が無いので名前解決 (DNS) ができないことがある。"
+                        + "通信が要るなら NDK で作るか、DNS サーバー (例 1.1.1.1) を自分で使う\n";
+            case GELF:
+                return "Linux (glibc) 用の実行ファイル (ELF) を作って、ファイルで渡してください。Android の端末の上で、"
+                        + "アプリ「Bionic Runner」が同梱の glibc で動かします。\n\n" + head + how
+                        + "# 条件\n"
+                        + "- ファイル名: " + n + "。CPU は aarch64 (64bit ARM)。形式は ELF の実行ファイルで、"
+                        + "glibc に動的リンク (インタープリタは /lib/ld-linux-aarch64.so.1)\n"
+                        + "- 例: aarch64-linux-gnu-gcc -O2 (Debian・Ubuntu の gcc-aarch64-linux-gnu)、"
+                        + "zig cc -target aarch64-linux-gnu.2.31。使うライブラリは libc・libm・libpthread・libdl だけ "
+                        + "(ほかのライブラリは静的リンクして入れる)。glibc 2.31 より新しい関数は使わない\n"
+                        + "- 画面は「出力が流れる欄」と「1 行ずつ送る入力欄」だけの簡易端末 (TERM=dumb)。"
+                        + "標準出力へ文字を出し、標準入力から 1 行ずつ読む。curses・色・GUI は使えない\n"
+                        + "- 作業ディレクトリは $HOME (書き込める)。一時ファイルは環境変数 TMPDIR の場所\n"
+                        + "- /etc/resolv.conf が無いので、名前解決 (DNS) はできない\n";
+            default:
+                return "Windows のプログラム (.exe) を作って、ファイルで渡してください。Android の端末の上で、"
+                        + "アプリ「Bionic Runner」が Wine で動かします。\n\n" + head + how
+                        + "# 条件\n"
+                        + "- ファイル名: " + n + ".exe。x86_64 (64bit) の Windows の実行ファイル (PE32+)\n"
+                        + "- 例: x86_64-w64-mingw32-gcc -O2 -static (Debian・Ubuntu の gcc-mingw-w64-x86-64)。"
+                        + "画面のあるプログラムは -mwindows を付ける。Go なら GOOS=windows GOARCH=amd64、"
+                        + "Rust なら x86_64-pc-windows-gnu\n"
+                        + "- 1 つの exe だけで動くこと (DLL は静的リンクして、別のファイルを要らなくする)\n"
+                        + "- 画面は Win32 API (CreateWindow・GDI) で作る。.NET・DirectX 12・UWP・WinRT は使わない\n"
+                        + "- 日本語の文字は、W の付く関数 (MessageBoxW など) と L\"文字\" で扱う\n";
+        }
+    }
+
+    /** AI にソースを書かせる指示 (ほかのアプリが aimake でこの端末の上で作るとき) */
     static String prompt(Context c, Kind k, String name, String request) {
         String want = request == null || request.trim().isEmpty() ? "(ここに作りたいものを書いてください)" : request.trim();
         String n = safeName(name);

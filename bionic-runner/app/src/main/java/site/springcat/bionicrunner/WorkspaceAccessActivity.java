@@ -214,8 +214,10 @@ public class WorkspaceAccessActivity extends Activity {
                 + "q.putString(\"name\", \"memo\");\n"
                 + "q.putString(\"request\", \"買い物リスト。チェックを付けられる\");\n"
                 + "String prompt = getContentResolver().call(ctl, \"aiprompt\", null, q).getString(\"prompt\");\n"
-                + "// → prompt を AI に渡し、答えをもらう\n\n"
-                + "// 答え (かソース) から作る。作業領域の「読み書き」の許可が要る。時間がかかるので別のスレッドで\n"
+                + "// → prompt を AI に渡すと、AI がビルドして APK・実行ファイルをファイルで渡してくれる\n"
+                + "// できたファイルは ACTION_VIEW などで Bionic Runner に開かせる (検査 → インストール・登録)\n\n"
+                + "// ソースからこの端末の上で作ることもできる (作業領域の「読み書き」の許可が要る。別のスレッドで)\n"
+                + "// q.putString(\"mode\", \"source\") で、ソースを書かせる指示を作り、その答えを渡す\n"
                 + "Bundle m = new Bundle();\n"
                 + "m.putString(\"type\", \"apk\");\n"
                 + "m.putString(\"name\", \"memo\");\n"
@@ -226,9 +228,9 @@ public class WorkspaceAccessActivity extends Activity {
                 + "  String path = r.getString(\"path\");  // 例: ai/memo/memo.apk (作業領域の中)\n"
                 + "  Uri doc = r.getParcelable(\"uri\");   // 作業領域のツリーの document URI (3. の許可で読める)\n"
                 + "}\n"
-                + "String log = r.getString(\"output\");  // ビルドの記録 (失敗したらこれを AI に見せる)\n\n"
-                + "・APK は WebView の 1 枚の HTML のアプリ (この端末だけの鍵で署名)。Belf・Gelf は C を mkexe で、\n"
-                + "  EXE は C を amd64 の環境の mingw-w64 でビルドする (先にこのアプリの「AI に作らせる」で道具を入れておく)\n"
+                + "String log = r.getString(\"output\");  // ビルドの記録\n\n"
+                + "・aimake の APK は WebView の 1 枚の HTML のアプリ (この端末だけの鍵で署名)。Belf・Gelf は C を mkexe で、\n"
+                + "  EXE は C を amd64 の環境の mingw-w64 でビルドする (mingw-w64 を入れてあるときだけ)\n"
                 + "・許可の無いアプリが aimake を呼ぶと SecurityException", 0xFFE5E7EB, 12);
         code.setTypeface(Typeface.MONOSPACE);
         code.setTextIsSelectable(true);

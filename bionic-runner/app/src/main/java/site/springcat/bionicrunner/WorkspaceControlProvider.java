@@ -33,7 +33,8 @@ import java.util.concurrent.TimeUnit;
  * - files: 端末全体のファイルを読み書きできる URI をもらう (Storage Access Framework のツリーの URI)
  *
  * 「AI に作らせる」(権限の制限を外していなくても使える):
- * - aiprompt: AI へ渡す指示の文を作る (type・name・request)。だれでも呼べる
+ * - aiprompt: AI へ渡す指示の文を作る (type・name・request)。だれでも呼べる。ふつうは AI にできあがったファイルを
+ *   作らせる指示。mode=source なら、aimake へ渡すソースを書かせる指示
  * - aimake: ソース (または AI の答え) から APK・Belf・Gelf・EXE を作る (type・name・label・source / answer)。
  *   作業領域へのアクセスを「読み書き」で許可されたアプリだけ。できたものは作業領域の ai/ に置き、
  *   その document URI (path・uri) を返す。数秒〜数分かかるので、UI のスレッドから呼ばないこと
@@ -76,8 +77,11 @@ public class WorkspaceControlProvider extends ContentProvider {
         if ("aiprompt".equals(method)) {
             AiMake.Kind k = AiMake.Kind.of(in.getString("type", arg));
             if (k == null) return error(out, "type は apk・belf・gelf・exe のどれかです");
-            out.putString("prompt", AiMake.prompt(c, k, in.getString("name", "app"), in.getString("request", "")));
-            String why = AiMake.unavailable(c, k);
+            boolean src = "source".equals(in.getString("mode"));
+            String nm = in.getString("name", "app"), req = in.getString("request", "");
+            // ふつうは、AI にできあがったファイルを作らせる指示。mode=source なら、aimake へ渡すソースを書かせる指示
+            out.putString("prompt", src ? AiMake.prompt(c, k, nm, req) : AiMake.filePrompt(c, k, nm, req));
+            String why = src ? AiMake.unavailable(c, k) : null;
             if (why != null) out.putString("warning", why);
             out.putInt("exit", 0);
             return out;

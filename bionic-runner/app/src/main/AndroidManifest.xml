@@ -267,9 +267,17 @@
         <activity
             android:name=".AiMakeActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
-            android:exported="false"
+            android:exported="true"
             android:label="AI に作らせる"
-            android:windowSoftInputMode="adjustResize" />
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <!-- AI のアプリから、できた APK・実行ファイルを「共有」で受け取る (開く前にふだんの検査をする) -->
+            <intent-filter android:label="Bionic Runner で開く (AI が作ったもの)">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/*" />
+            </intent-filter>
+        </activity>
         <!-- AI に作らせたもの (作業領域の ai/) を、インストーラーや共有先へ読ませるだけの窓口 -->
         <provider
             android:name=".AiOutputProvider"

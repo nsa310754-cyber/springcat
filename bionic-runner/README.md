@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.71.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.71.0.README.txt`](dist/BionicRunner-1.71.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.72.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.72.0.README.txt`](dist/BionicRunner-1.72.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.71)
+## 最近の主な追加 (1.35〜1.72)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.72 | **AI に作らせる: AI がファイルを直接作る**: 答えを貼る欄をなくした。AI が自分の環境でビルドした APK・Belf・Gelf・EXE を、「できたファイルを選ぶ」か「共有」で開く |
 | 1.71 | **AI に作らせる: APK・Belf・Gelf・EXE**: 標準アプリになった。AI の答えを貼ると、この端末の上で APK (WebView・端末の鍵で署名)・Belf・Gelf (mkexe)・EXE (amd64 の環境の mingw-w64) を作る。ほかのアプリからも `aiprompt`・`aimake` で使える |
 | 1.70 | **権限の制限**: 設定からだけ外せる強い権限。外したアプリは作業領域の外 (端末全体・隠しファイル) に触れ、コマンド・実行ファイルの実行 (root でも)・アプリのアンインストールができる |
 | 1.69 | **作業領域へのアクセス**: Magisk のスーパーユーザーのように、ほかのアプリごとに作業領域 (files/home) の読み書きを許可する。許可したアプリはアプリの中から直接 作業領域に保存できる。見本のアプリ `samples/workspace-demo` |
@@ -401,29 +402,29 @@ APK もインストールできるアプリ。
   - それでも出力にこの文言が出たら、名前の挙がったファイルを調べて「見つからない」「CPU が違う」
     「ローダが無い」「SD カード上にあって実行できない」「1 行目の処理系が無い」などの本当の原因と
     直し方を [診断] として表示する。
-- **AI に作らせる (1.71.0〜 標準アプリ)** (`AiMakeActivity`・`AiMake`・`AiApk`) — デスクトップの「AI に作らせる」・
+- **AI に作らせる (1.71.0〜 標準アプリ。1.72.0 で答えの欄をなくした)** (`AiMakeActivity`・`AiMake`) — デスクトップの「AI に作らせる」・
   コマンドプロンプトの「AIに作らせる」。**APK・Belf・Gelf・EXE** を選び、作りたいものを書いて「指示をコピー」
-  (か「AI アプリへ送る」) → ChatGPT・Claude・Gemini などに貼る → 答えを「貼り付け」て「作る」と、この端末の上で作る。
+  (か「AI アプリへ送る」) → コードを実行できる AI (ChatGPT・Claude・Gemini など) に貼る → **AI が自分の環境でビルドして、
+  できあがったファイルを渡す** → 「できたファイルを選ぶ」(か、AI のアプリの「共有」で「Bionic Runner で開く」) で開く。
+  開く前に、ふだんのファイルと同じ検査をして、APK はインストール、実行ファイルは種類を見て登録する。
   AI はこのアプリに入っていない (コピーと貼り付けで使う) ので、**API キーは要らない**。書いた文は保存しない。
-  - **APK**: AI が書いた 1 つの HTML を、同梱の WebView のひな形 (`templates/ai-apk`。`tools/build-ai-template.sh` で
-    作り直す) に入れ、パッケージ名 (`site.springcat.aiapp.名前`) とアプリの名前を書き換えて、この端末だけの鍵
-    (AndroidKeyStore) で APK 署名 v2 を付ける。「インストールする」で、ふだんの APK と同じ検査 → インストールへ。
-    同じ名前で作り直すと上書きで更新できる。
-  - **Belf / Gelf**: AI が書いた C を、同梱の `mkexe` (`-t bionic` / `-t glibc`) で作る。「登録して実行する」で
-    デスクトップに登録できる。
-  - **EXE**: AI が書いた C (Win32 API) を、amd64 の環境の mingw-w64 の gcc でビルドする (`WinMain` があれば画面のある
-    プログラム)。先に「EXE を作る道具を入れる」(amd64 の環境に `mingw-w64-gcc`、約 230MB) が要る。Wine で動かす。
-  - できたものはソースと一緒に作業領域の `ai/名前/` に置く。失敗したら、記録を AI に見せて直してもらう。
-  - 今までの指示 (シェルスクリプト・静的リンクの ELF などを PC で作ってもらう) も「ほかの形で作ってもらう指示をコピー」で使える。
+  - 指示には、この端末 (機種・Android の版・CPU) と、形式ごとの条件を書く:
+    - **APK**: 署名済み (v2 以上)・zipalign 済み・minSdk 24、この端末の CPU で動くこと
+    - **Belf**: aarch64 の静的リンクの ELF (zig cc・musl・NDK・Go・Rust の例付き)、簡易端末 (TERM=dumb) での入出力
+    - **Gelf**: aarch64 の glibc に動的リンクした ELF (glibc 2.31 まで)
+    - **EXE**: x86_64 の Windows の exe 1 つ (mingw-w64 の -static など)。Wine で動かす
+  - 今までの指示 (シェルスクリプトなど) も「ほかの形で作ってもらう指示をコピー」で使える。
   - **ほかのアプリから使う**: `content://site.springcat.bionicrunner.control` を `ContentResolver.call` で
     (アプリの AndroidManifest.xml に `<queries><package android:name="site.springcat.bionicrunner" /></queries>`):
     - `aiprompt` (だれでも呼べる): `type` (`apk`・`belf`・`gelf`・`exe`)・`name`・`request` → `prompt` (指示の文)。
-      作れない状態なら `warning` も。
-    - `aimake` (作業領域へのアクセスを **読み書き** で許可されたアプリ、または制限なしのアプリだけ): `type`・`name`・
-      `label` (APK のアプリの名前)・`source` (ソース) か `answer` (AI の答えそのまま。``` の中を使う) →
-      `exit` (0 なら成功)・`path` (作業領域の中の場所。例 `ai/memo/memo.apk`)・`uri` (作業領域のツリーの document URI。
-      作業領域の許可で読める)・`output` (ビルドの記録)・`error`。時間がかかるので UI のスレッド以外で呼ぶ。
-      使うたびに記録し、画面の下に短く知らせる。許可が無ければ SecurityException。
+      ふつうは AI にファイルを作らせる指示。`mode` を `source` にすると、下の `aimake` に渡すソースを書かせる指示。
+    - できたファイルは、`ACTION_VIEW` (content:// の URI と、読む許可) で Bionic Runner に開かせる。
+    - `aimake` (作業領域へのアクセスを **読み書き** で許可されたアプリ、または制限なしのアプリだけ): ソースから
+      この端末の上で作る。`type`・`name`・`label` (APK のアプリの名前)・`source` (ソース) か `answer` (AI の答えそのまま。
+      ``` の中を使う) → `exit` (0 なら成功)・`path` (作業領域の中の場所。例 `ai/memo/memo.apk`)・`uri` (作業領域の
+      ツリーの document URI)・`output` (ビルドの記録)・`error`。APK は WebView のひな形 (`templates/ai-apk`) に 1 枚の
+      HTML を入れて端末の鍵で署名、Belf・Gelf は C を `mkexe`、EXE は C を amd64 の環境の mingw-w64 (入れてあるとき) で。
+      時間がかかるので UI のスレッド以外で呼ぶ。使うたびに記録し、画面の下に短く知らせる。許可が無ければ SecurityException。
 
     ```java
     Uri ctl = Uri.parse("content://site.springcat.bionicrunner.control");
@@ -432,14 +433,12 @@ APK もインストールできるアプリ。
     q.putString("name", "hello");
     q.putString("request", "ボタンを押すとメッセージを出すウィンドウ");
     String prompt = getContentResolver().call(ctl, "aiprompt", null, q).getString("prompt");
-    // prompt を AI に渡して答えをもらったら (別のスレッドで):
-    Bundle m = new Bundle();
-    m.putString("type", "exe");
-    m.putString("name", "hello");
-    m.putString("answer", aiAnswer);
-    Bundle r = getContentResolver().call(ctl, "aimake", null, m);
-    if (r.getInt("exit") == 0) Log.i("demo", "できた: " + r.getString("path"));
-    else Log.w("demo", r.getString("output"));
+    // prompt を AI に渡す → AI が hello.exe を作って渡す → それを Bionic Runner で開く:
+    Intent open = new Intent(Intent.ACTION_VIEW)
+        .setDataAndType(exeUri, "application/octet-stream")
+        .setPackage("site.springcat.bionicrunner")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    startActivity(open);
     ```
 - **APK のインストール** — root の `pm install` で確認画面なしに導入 (上書き更新可)。
   「APK を入れる」のほか、「実行ファイル」で APK を選んでもインストールできる。どちらの入り口でも、
