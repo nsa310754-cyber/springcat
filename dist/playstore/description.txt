@@ -13,12 +13,12 @@ Block Destroy - ブロック壊しゲーム
 ------------------------------------------------------------------
 ■ 簡単な説明 (Short description) — 80字以内 / JP
 ------------------------------------------------------------------
-数字ブロックを壊して伸ばす、やり込み系ブロック崩し。実績510種・完全オフライン対応！
+数字ブロックを壊して伸ばす、やり込み系ブロック崩し。実績790種以上・オフラインでも遊べる！
 
 ------------------------------------------------------------------
 ■ Short description — 80 chars max / EN
 ------------------------------------------------------------------
-Smash number blocks and grow forever. 510 achievements, fully offline!
+Smash number blocks and grow forever. 790+ achievements, playable offline!
 
 ------------------------------------------------------------------
 ■ 詳しい説明 (Full description) — 4000字以内 / JP
@@ -37,17 +37,17 @@ Smash number blocks and grow forever. 510 achievements, fully offline!
 • 🎊全ブロックモードでお気に入りの特殊ブロックを自由に組み合わせ
 
 【やり込み要素】
-• 実績 510種類以上、📖ブロック図鑑でコレクション
+• 実績 790種類以上、📖ブロック図鑑でコレクション
 • 毎日もらえるデイリーボーナス、💎ジェムでの各種強化・投資
 • 🌳🌸🌿 各種ノード・ショップで数字の伸びしろを底上げ
 • 🏆 20×20チャレンジや自己制御モードなど、上級者向けのやり込みも
 
 【みんなで遊べる】
-• ログインすれば🌍世界ランキングに挑戦、コメントで交流も
+• ログインすれば🌍世界中のプレイヤーとスコアを競える、コメントで交流も
 • ⚔️VSモードでリアルタイム対戦
 
 【いつでもどこでも】
-• 完全オフライン対応 — 電波がなくても遊べる
+• オフライン対応 — 電波がなくても遊べる(対戦・スコア共有・コメントは通信が必要)
 • 日本語 / 英語 / 中国語 / 韓国語 対応
 • アプリ内でスクリーンショット・プレイ録画も可能
 
@@ -71,7 +71,7 @@ MANY GAME MODES
 • All-Block mode to mix and match your favorite special blocks freely
 
 DEEP PROGRESSION
-• 510+ achievements and a Block Encyclopedia to collect
+• 790+ achievements and a Block Encyclopedia to collect
 • Daily login bonuses and 💎 gem-powered upgrades
 • Multiple node shops to keep boosting your growth
 • Advanced challenges like the 20×20 Challenge and Self-Control mode
@@ -81,7 +81,7 @@ PLAY WITH OTHERS
 • Real-time VS battles
 
 PLAY ANYWHERE, ANYTIME
-• Fully playable offline — no connection required
+• Playable offline — no connection needed (VS, leaderboards and comments need internet)
 • Japanese / English / Chinese / Korean supported
 • Built-in screenshot and gameplay recording
 
@@ -92,7 +92,8 @@ score climb?
 ■ カテゴリ / その他メタ情報
 ------------------------------------------------------------------
 Category (カテゴリ)         : Game > Puzzle (ゲーム > パズル)
-Content rating (対象年齢)   : Everyone / 全年齢
+Content rating (レーティング): IARC質問票の結果に従う (ユーザー同士のやり取り・ゲーム内購入[ランダムアイテム含む]を申告)
+Target audience (ターゲット) : 13歳以上 (プライバシーポリシーの「13歳未満を対象としない」と一致させる)
 Package name                : site.ragdollp.blockdestory
 Website                     : https://springcat.ragdollp.site
 Privacy Policy URL          : https://springcat.ragdollp.site/privacy
@@ -105,7 +106,7 @@ icon-512.png                     → アプリアイコン (512×512)
 feature-graphic-1024x500.png     → フィーチャーグラフィック (1024×500)
 screenshot-1-standard.png        → 通常モード(基本のゲーム画面)
 screenshot-2-hardcore20x20.png   → 20×20(ハードコア)モード
-screenshot-3-achievements.png    → 実績一覧画面(510種)
+screenshot-3-achievements.png    → 実績一覧画面
 screenshot-4-dynamic-mode.png    → 🔀 動的モード(リング回転+防壁ブロック)
 screenshot-5-mine-block.png      → 💣 7×7モードの地雷ブロック
 screenshot-6-placing-mode.png    → 🧱 ブロック置きミニゲーム

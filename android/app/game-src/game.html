@@ -3153,7 +3153,6 @@ body[data-bd-alert-size="large"] .bd-alert-btn { padding: 12px 28px; font-size: 
       <li>Advertising ID and device information used by Google AdMob</li>
       <li>App usage events by Google Firebase Analytics</li>
       <li>Notification token (Firebase Cloud Messaging) and App Check security tokens</li>
-      <li>AI mode: board state sent directly to the Google Gemini API with your own API key</li>
     </ul>
 
     <h3>4. Sharing</h3>
@@ -4173,11 +4172,63 @@ Tブロック専用: 1</div>
   function _myEmail(){ try { return (_cAuth.currentUser && _cAuth.currentUser.email) ? String(_cAuth.currentUser.email).trim().toLowerCase() : ''; } catch(e){ return ''; } }
   // ⏸ モデレーター停止: 全体停止 (mod_control/stopped) か 個別停止 (moderators/<key>/suspended) の間は権限なし
   let _modStopped = false;
-  function _isCommentModerator(){
+  function _modListedNow(){
     const e = _myEmail(); const m = e && _moderators && _moderators[_emailKey(e)];
     return !!(m && !_modStopped && m.suspended !== true);
   }
+  // 📧 メールアドレス確認済みか。
+  //   メール+パスワード登録は確認なしでもアカウントを作れるため、まだ登録されていない
+  //   モデレーターのメールアドレスを他人が先に登録すると、権限を乗っ取れてしまう。
+  //   そのためサーバールールもモデレーター権限に「確認済みメール」を要求している。
+  function _myEmailVerified(){ try { return !!(_cAuth.currentUser && _cAuth.currentUser.emailVerified); } catch(e){ return false; } }
+  function _isCommentModerator(){
+    return _modListedNow() && _myEmailVerified();
+  }
   window._isCommentModerator = _isCommentModerator;
+  // 🛡️ モデレーターに登録済みだが、メールアドレスの確認がまだ
+  window._isModeratorPendingVerify = function(){ return _modListedNow() && !_myEmailVerified(); };
+  // 📧 確認済みになったかサーバーに問い合わせ、なっていればトークンを更新して画面に反映
+  async function _modRefreshVerified(){
+    const u = _cAuth.currentUser; if(!u) return false;
+    try { await reload(u); } catch(e){}
+    if(!u.emailVerified) return false;
+    try { await u.getIdToken(true); } catch(e){}   // ルール側が新しい email_verified を見られるように
+    try { if(typeof renderComments === 'function') renderComments(); } catch(e){}
+    try { if(typeof window.updateModPanelVisibility === 'function') window.updateModPanelVisibility(); } catch(e){}
+    try { if(typeof window._registerModUid === 'function') window._registerModUid(); } catch(e){}
+    return true;
+  }
+  window._modRefreshVerified = _modRefreshVerified;
+  // 起動時など: 確認待ちのモデレーターなら1回だけ静かに確認状態を取り直す (別の端末でリンクを開いた場合など)
+  let _modVerifyCheckedUid = '';
+  window._modAutoVerifyCheck = function(){
+    try {
+      const u = _cAuth.currentUser;
+      if(!u || u.emailVerified || _modVerifyCheckedUid === u.uid) return;
+      if(!window._isModeratorPendingVerify()) return;
+      _modVerifyCheckedUid = u.uid;
+      _modRefreshVerified().then(function(ok){ if(ok && typeof window.updateAdminLoginBtn === 'function') window.updateAdminLoginBtn(); });
+    } catch(e){}
+  };
+  // 🛡️ 「モデレーターログイン」: 確認済みなら管理パネル、未確認なら確認メールの案内
+  window.openModLogin = async function(){
+    if(_isCommentModerator()){ if(typeof window.openPromoAdminModal === 'function') window.openPromoAdminModal(); return; }
+    if(!window._isModeratorPendingVerify()){
+      // 画面を開いている間に権限が外れた・停止された場合など
+      _mAlert('現在、モデレーターの権限がありません。\n(停止中、または登録が解除されています)');
+      try { if(typeof window.updateAdminLoginBtn === 'function') window.updateAdminLoginBtn(); } catch(e){}
+      return;
+    }
+    if(await _modRefreshVerified() && _isCommentModerator()){
+      if(typeof window.updateAdminLoginBtn === 'function') window.updateAdminLoginBtn();
+      if(typeof window.openPromoAdminModal === 'function') window.openPromoAdminModal();
+      return;
+    }
+    const msg = 'モデレーター機能を使うには、メールアドレスの確認が必要です。\n\n' + _myEmail() + ' に確認メールを送ります。メール内のリンクを開いたあと、もう一度「モデレーターログイン」を押してください。\n\n確認メールを送りますか？';
+    const go = function(){ if(typeof window.resendVerifyMail === 'function') window.resendVerifyMail(); };
+    if(typeof window.appConfirm === 'function') window.appConfirm(msg, go, { icon:'📧', title:'🛡️ メールアドレスの確認' });
+    else _mAlert(msg);
+  };
   // 🔔 独自アラート (モデレーター/コード系。ネイティブ alert の置き換え)
   function _mAlert(msg, title){ try { if(typeof window.appAlert==='function'){ window.appAlert(msg, { icon:'🛡️', title: title || '🛡️ お知らせ' }); return; } } catch(e){} try { console.warn('[mod]', msg); } catch(e){} }
   // moderators をリアルタイム購読
@@ -5089,7 +5140,8 @@ Tブロック専用: 1</div>
 
     btn.disabled = true; btn.style.opacity = '0.6';
     try {
-      await push(_cRef, { name, text, ts: Date.now(), up: 0, down: 0 });
+      // 🕒 投稿時刻はサーバー時刻 (端末の時計がずれていても並び順が狂わない。ルールも未来の時刻を拒否する)
+      await push(_cRef, { name, text, ts: serverTimestamp(), up: 0, down: 0 });
       // 投稿成功 → 今日の投稿日を記録 (1日1件制限)
       try { localStorage.setItem('_lastCommentDay', _todayStr); } catch(e){}
       // 🗑️ コメント100件制限: 超過した古いコメントをDBから削除 (DB肥大化防止)
@@ -5232,9 +5284,9 @@ Tブロック専用: 1</div>
       _vsKeysCached = total;
       try { localStorage.setItem(VSKEY_CACHE_KEY, String(total)); } catch(e){}
       // 🏅 キー所持ランキング用の集計値を publish する。
-      //   ⚠️ ここに書く keys は「履歴の合計」でなければならない。
-      //      ルール側で vs_key_ranking/$uid/keys が
-      //      vs_key_history/$uid の合計と一致することを検証し、改ざんを弾く。
+      //   ⚠️ ここに書く keys は「履歴の合計」。ただしルールは合計の一致までは検証できない
+      //      (Realtime Database のルールは子の合計を計算できない) ため、
+      //      表示側 (fetchVsKeyRanking) で vs_key_history から数え直した値を使う。
       try {
         const nm = (typeof window.getLocalUsername === 'function') ? (window.getLocalUsername() || '') : '';
         if(nm && total > 0 && !(typeof window.isBdBlocked === 'function' && window.isBdBlocked())){
@@ -5483,6 +5535,11 @@ Tブロック専用: 1</div>
     try {
       await reload(u);
       if(u.emailVerified){
+        // 🛡️ サーバールール(モデレーター権限)に確認済みが伝わるよう、トークンを取り直す
+        try { await u.getIdToken(true); } catch(e){}
+        try { if(typeof window.updateModPanelVisibility === 'function') window.updateModPanelVisibility(); } catch(e){}
+        try { if(typeof window.updateAdminLoginBtn === 'function') window.updateAdminLoginBtn(); } catch(e){}
+        try { if(typeof renderComments === 'function') renderComments(); } catch(e){}
         alert('✅ メールアドレスの確認が完了しました!');
         try { if(typeof window._updateUsernameSettingsUI === 'function') window._updateUsernameSettingsUI(); } catch(e){}
         return true;
@@ -22751,9 +22808,7 @@ function _premiumGenerateCell(){
 // ============================================================
 // 🤖 AIモード - 20×20ベスト3800で解禁
 // ============================================================
-// Gemma-3-27b-it (Google AI Studio の Gemini API 経由)に盤面を送って
-// 次の手を (行,列) で教えてもらい、自動でクリックする。
-// APIキーはlocalStorageに保存(ブラウザ外には流出しない)。
+// 次の手をアプリ内で計算して、自動でクリックする (通信・APIキー不要)。
 // ============================================================
 // 🧠 AIモードは内部エンジン (_aiComputeBestMove) で思考する。
 //    外部API (Gemini/gemma) は使用しないため、旧エンドポイント定数は削除済み。
@@ -48274,7 +48329,7 @@ const I18N = {
     minigameColorsLabel:    '色数:',
     minigameSizeLabel:      'サイズ:',
     minigameSizeWarn:       '※ 実績は15×15のみ',
-    rulesAi:                '<strong>🤖 AIモード</strong>: 20×20モードで破壊数3800達成で解禁!Google Gemini API(gemma-3-27b-it)にAPIキーを設定し、AIがあなたに代わって次の手(例: (2,6))を自動で提案&クリックします。ヒント機能もAI経由。AIモードON/OFFボタンで制御。ゲーム終了ボタンは人が押します。世界ランキング対象外。',
+    rulesAi:                '<strong>🤖 AIモード</strong>: 20×20モードで破壊数3800達成で解禁!アプリに内蔵されたAIが、あなたに代わって次の手を考えて自動でクリックします(通信・APIキー不要)。AI ON/OFFボタンで制御。ゲーム終了ボタンは人が押します。世界ランキング対象外。',
     rulesPremium:           '<strong>💎 プレミアム</strong>: 20×20モードで破壊数4000達成で解禁!開始時に💎×3消費する特別モード。17×17グリッドで全特殊ブロックが混在、得点2倍、アイテム無限、派手なレインボー背景。',
     ach_name_premium_first:        '💎 初プレミアム',
     ach_desc_premium_first:        'プレミアムモードをはじめてプレイする',
@@ -50758,7 +50813,7 @@ const I18N = {
     minigameColorsLabel:    'Colors:',
     minigameSizeLabel:      'Size:',
     minigameSizeWarn:       '* Achievements only in 15×15',
-    rulesAi:                '<strong>🤖 AI Mode</strong>: Unlocked at 3800 in 20×20! Set your Google Gemini API key (gemma-3-27b-it) and the AI suggests & auto-clicks your next move (e.g. (2,6)). Hints go through AI too. Toggle AI ON/OFF before playing. You press End Game manually. Not eligible for the World Ranking.',
+    rulesAi:                '<strong>🤖 AI Mode</strong>: Unlocked at 3800 in 20×20! The built-in AI thinks of your next move and clicks it for you (no internet or API key needed). Toggle it with the AI ON/OFF button. You press End Game manually. Not eligible for the World Ranking.',
     rulesPremium:           '<strong>💎 Premium</strong>: Unlocked at 4000 in 20×20 Mode! Special mode costs 💎×3 to start. 17×17 grid with all special blocks mixed, 2× score, unlimited items, flashy rainbow background.',
     ach_name_premium_first:        '💎 First Premium',
     ach_desc_premium_first:        'Play Premium Mode for the first time',
@@ -52773,7 +52828,7 @@ const I18N = {
     minigameColorsLabel:    '색상 수:',
     minigameSizeLabel:      '사이즈:',
     minigameSizeWarn:       '※ 업적은 15×15만',
-    rulesAi:                '<strong>🤖 AI 모드</strong>: 20×20에서 3800 달성 시 해금! Google Gemini API 키(gemma-3-27b-it)를 설정하면 AI가 다음 수(예: (2,6))를 제안하고 자동으로 클릭합니다. 힌트도 AI 경유. AI ON/OFF 버튼으로 제어. 게임 종료 버튼은 사람이 누릅니다. 세계 랭킹 대상 외.',
+    rulesAi:                '<strong>🤖 AI 모드</strong>: 20×20에서 3800 달성 시 해금! 앱에 내장된 AI가 다음 수를 생각해 자동으로 클릭합니다(통신·API 키 불필요). AI ON/OFF 버튼으로 제어. 게임 종료 버튼은 사람이 누릅니다. 세계 랭킹 대상 외.',
     rulesPremium:           '<strong>💎 프리미엄</strong>: 20×20 모드에서 4000 파괴 달성 시 해금! 시작할 때 💎×3 소모하는 특별 모드. 17×17 그리드에 모든 특수 블록 혼재, 점수 2배, 아이템 무제한, 화려한 무지개 배경.',
     ach_name_premium_first:        '💎 첫 프리미엄',
     ach_desc_premium_first:        '프리미엄 모드를 처음으로 플레이',
@@ -55250,7 +55305,7 @@ const I18N = {
     minigameColorsLabel:    '颜色数:',
     minigameSizeLabel:      '尺寸:',
     minigameSizeWarn:       '※ 成就仅限15×15',
-    rulesAi:                '<strong>🤖 AI模式</strong>: 在20×20中达到3800解锁！设置Google Gemini API密钥(gemma-3-27b-it)，AI会为您自动提议并点击下一步(例如(2,6))。提示功能也通过AI。AI开关按钮控制。游戏结束按钮由您手动按下。不参与世界排行榜。',
+    rulesAi:                '<strong>🤖 AI模式</strong>: 在20×20中达到3800解锁！应用内置的AI会替您思考下一步并自动点击(无需联网和API密钥)。用AI开关按钮控制。游戏结束按钮由您手动按下。不参与世界排行榜。',
     rulesPremium:           '<strong>💎 高级</strong>: 在20×20模式中破坏4000解锁！开始时消耗💎×3的特殊模式。17×17网格所有特殊方块混合，得分2倍，道具无限，华丽彩虹背景。',
     ach_name_premium_first:        '💎 初次高级',
     ach_desc_premium_first:        '首次游玩高级模式',
@@ -57206,7 +57261,7 @@ function _bdModeDescData(_u){
       { id:'extended',     emoji:'➕', label:'拡張',           locked:false,           desc:'通常 + HPブロック・シフトブロック等の追加特殊ブロック。' },
       { id:'hardcore',     emoji:'🏔️', label:'20×20',         locked:false,           desc:'20×20の大マップ。高難度。様々なモードのアンロック起点。' },
       { id:'premium',      emoji:'💎', label:'プレミアム',     locked:!_u.premium,     req:'20×20で4000破壊+開始時💎×3', desc:'17×17グリッドで全特殊ブロック混在、得点×2、アイテム無限、華やかな背景。⏱3分の制限時間付き。プレイごとに💎×3を消費(時間切れor終了で再支払い必須)。' },
-      { id:'ai',           emoji:'🤖', label:'AIモード',       locked:!_u.ai,          req:'20×20で3800破壊+Gemini APIキー', desc:'20×20。Gemma 3 27Bが盤面を見て次手を自動で打つ。APIキーは無料のGoogle AI Studioで取得。' },
+      { id:'ai',           emoji:'🤖', label:'AIモード',       locked:!_u.ai,          req:'20×20で3800破壊', desc:'20×20。アプリ内蔵のAIが盤面を見て次手を自動で打つ(通信・APIキー不要)。' },
       { id:'infinite',     emoji:'♾️', label:'アイテム無限',   locked:false,           desc:'15×15、アイテム使い放題(9999回)。拡張ブロックON/OFF切替可。' },
       { id:'free',         emoji:'📐', label:'自由サイズ',     locked:false,           desc:'行×列を自由に設定(1〜50)。実験用。ランキング対象外。' },
       { id:'timeattack',   emoji:'⏳', label:'タイムアタック', locked:false,           desc:'60秒のタイマー付き。時計ブロック⏰を消すと+5秒。時間切れでランキング登録。' },
@@ -57247,7 +57302,7 @@ function _bdModeDescData(_u){
       { id:'extended',     emoji:'➕', label:'Extended',       locked:false,           desc:'Standard + HP/shift/extra special blocks.' },
       { id:'hardcore',     emoji:'🏔️', label:'20×20',         locked:false,           desc:'20×20 large map. Hard mode. Gateway to many unlocks.' },
       { id:'premium',      emoji:'💎', label:'Premium',        locked:!_u.premium,     req:'4000 in 20×20 + 💎×3',desc:'17×17 with all specials mixed, 2× score, unlimited items, flashy background. ⏱3-minute time limit. Costs 💎×3 per play (re-pay after time-up or end).' },
-      { id:'ai',           emoji:'🤖', label:'AI Mode',        locked:!_u.ai,          req:'3800 in 20×20 + Gemini API key', desc:'20×20. Gemma 3 27B picks moves for you. Free API key at Google AI Studio.' },
+      { id:'ai',           emoji:'🤖', label:'AI Mode',        locked:!_u.ai,          req:'3800 in 20×20', desc:'20×20. The built-in AI picks moves for you (no internet or API key needed).' },
       { id:'infinite',     emoji:'♾️', label:'Infinite Items', locked:false,           desc:'15×15, items unlimited (9999). Toggle extended blocks.' },
       { id:'free',         emoji:'📐', label:'Free Size',      locked:false,           desc:'Custom rows×cols (1-50). Experimental. No ranking.' },
       { id:'timeattack',   emoji:'⏳', label:'Time Attack',    locked:false,           desc:'60s timer. Clock blocks ⏰ give +5s. Ranked on time-out.' },
@@ -57288,7 +57343,7 @@ function _bdModeDescData(_u){
       { id:'extended',     emoji:'➕', label:'확장',           locked:false,           desc:'일반 + HP/시프트/추가 특수 블록.' },
       { id:'hardcore',     emoji:'🏔️', label:'20×20',         locked:false,           desc:'20×20 대형 맵. 고난도. 많은 해금의 기점.' },
       { id:'premium',      emoji:'💎', label:'프리미엄',       locked:!_u.premium,     req:'20×20에서 4000+💎×3',desc:'17×17 모든 특수 블록 혼재, 점수×2, 아이템 무제한, 화려한 배경. ⏱3분 제한 시간. 플레이당 💎×3 소모(시간 종료나 종료 시 재결제 필요).' },
-      { id:'ai',           emoji:'🤖', label:'AI 모드',        locked:!_u.ai,          req:'20×20에서 3800+API키', desc:'20×20. Gemma 3 27B가 다음 수를 대신 둠. Google AI Studio에서 무료 API 키.' },
+      { id:'ai',           emoji:'🤖', label:'AI 모드',        locked:!_u.ai,          req:'20×20에서 3800', desc:'20×20. 앱 내장 AI가 다음 수를 대신 둠(통신·API 키 불필요).' },
       { id:'infinite',     emoji:'♾️', label:'아이템 무한',    locked:false,           desc:'15×15, 아이템 무한(9999). 확장 블록 ON/OFF.' },
       { id:'free',         emoji:'📐', label:'자유 사이즈',    locked:false,           desc:'행×열을 자유롭게 설정(1-50). 실험용. 랭킹 제외.' },
       { id:'timeattack',   emoji:'⏳', label:'타임어택',       locked:false,           desc:'60초 타이머. 시계 블록 ⏰ 제거 시 +5초. 시간 초과 시 랭킹 등록.' },
@@ -57329,7 +57384,7 @@ function _bdModeDescData(_u){
       { id:'extended',     emoji:'➕', label:'扩展',           locked:false,           desc:'普通+HP/偏移/额外特殊方块。' },
       { id:'hardcore',     emoji:'🏔️', label:'20×20',         locked:false,           desc:'20×20大地图。高难度。众多解锁起点。' },
       { id:'premium',      emoji:'💎', label:'高级',           locked:!_u.premium,     req:'20×20破坏4000+💎×3', desc:'17×17全特殊方块混合，分数×2，道具无限，华丽背景。⏱3分钟限时。每次消耗💎×3(时间到或结束后需再支付)。' },
-      { id:'ai',           emoji:'🤖', label:'AI 模式',        locked:!_u.ai,          req:'20×20破坏3800+API密钥', desc:'20×20。Gemma 3 27B自动选择下一步。Google AI Studio免费获取API密钥。' },
+      { id:'ai',           emoji:'🤖', label:'AI 模式',        locked:!_u.ai,          req:'20×20破坏3800', desc:'20×20。应用内置AI自动选择下一步(无需联网和API密钥)。' },
       { id:'infinite',     emoji:'♾️', label:'道具无限',       locked:false,           desc:'15×15，道具无限(9999)。可切换扩展方块。' },
       { id:'free',         emoji:'📐', label:'自由尺寸',       locked:false,           desc:'自定义行×列(1-50)。实验用。不计排行。' },
       { id:'timeattack',   emoji:'⏳', label:'限时挑战',       locked:false,           desc:'60秒计时。消除时钟方块⏰+5秒。时间到注册排行。' },
@@ -58041,7 +58096,7 @@ window.addEventListener('load', function(){
       </div>
       <div id="vsHostControls" style="margin-top:14px;display:none;">
         <button id="vsStartBtn" onclick="vsUiStart()" style="width:100%;padding:14px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:16px;background:linear-gradient(135deg,#43e97b,#38f9d7);color:#0a3a24;">▶ 対戦開始</button>
-        <p style="font-size:12px;color:#999;text-align:center;margin:8px 0 0;">※2人以上で開始できます（この段階では開始処理は未実装）</p>
+        <p style="font-size:12px;color:#999;text-align:center;margin:8px 0 0;">※2人以上で開始できます</p>
       </div>
       <div id="vsGuestMsg" style="margin-top:14px;font-size:13px;color:#aaa;text-align:center;display:none;">ホストの開始を待っています…</div>
       <button onclick="vsUiLeave()" style="margin-top:14px;width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#ccc;cursor:pointer;font-size:14px;">退室する</button>
@@ -58189,7 +58244,7 @@ window.addEventListener('load', function(){
         🔑 管理者ログイン
       </button>
       <!-- 🛡️ モデレーターログイン: モデレーター登録済みのアカウントでログイン中の時だけ表示 -->
-      <button id="othersModBtn" data-i18n="othersMod" onclick="closeOthersModal();openPromoAdminModal();" style="display:none;padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;
+      <button id="othersModBtn" data-i18n="othersMod" onclick="closeOthersModal();openModLogin();" style="display:none;padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;
                background:linear-gradient(135deg,#1e3a8a,#0d1b33);color:#93c5fd;transition:all 0.2s;border:1px solid rgba(147,197,253,0.25);">
         🛡️ モデレーターログイン
       </button>
@@ -59685,7 +59740,13 @@ window.updateAdminLoginBtn = function(){
   if(b) b.style.display = window._isAdminAccountNow() ? '' : 'none'
   // 🛡️ モデレーターログイン: 登録済み・停止中でないモデレーターの時だけ表示
   const mb = document.getElementById('othersModBtn');
-  if(mb){ let isMod = false; try { isMod = (typeof window._isCommentModerator === 'function') && window._isCommentModerator() } catch(e){} mb.style.display = isMod ? '' : 'none' }
+  if(mb){
+    let isMod = false, pending = false
+    try { isMod = (typeof window._isCommentModerator === 'function') && window._isCommentModerator() } catch(e){}
+    try { pending = !isMod && (typeof window._isModeratorPendingVerify === 'function') && window._isModeratorPendingVerify() } catch(e){}
+    mb.style.display = (isMod || pending) ? '' : 'none'
+    if(pending && typeof window._modAutoVerifyCheck === 'function') window._modAutoVerifyCheck()
+  }
 };
 
 // ===== 📜 ログ確認 (⚙️設定「ログ出力」ON の時だけ その他 に表示) =====
@@ -62449,13 +62510,24 @@ function _doResetAllSaveData(){
     }
     try {
       const snap = await get(query(ref(db, VSKEY_RANK_PATH), orderByChild('keys'), limitToLast(100)));
-      const rows = [];
+      const raw = [];
       snap.forEach(function(c){
         const v = c.val();
         if(v && typeof v.keys === 'number' && v.keys > 0){
-          rows.push({ key: c.key, name: v.name || '', keys: v.keys, updatedAt: v.updatedAt || 0 });
+          raw.push({ key: c.key, name: v.name || '', keys: v.keys, updatedAt: v.updatedAt || 0 });
         }
       });
+      // 🔑 自己申告の keys は使わず、本人しか書けない入賞履歴 (vs_key_history) から数え直す。
+      //    (世界ランキングのキー表示と同じ方式。改ざんした keys で上位に出られないようにする)
+      const rows = [];
+      await Promise.all(raw.map(async function(r){
+        let total = 0;
+        try {
+          const hs = await get(ref(db, 'vs_key_history/' + r.key));
+          if(hs.exists()){ const hv = hs.val(); for(const k in hv){ const n = parseInt(hv[k], 10); if(n > 0) total += n; } }
+        } catch(e){ return; }
+        if(total > 0) rows.push({ key: r.key, name: r.name, keys: total, updatedAt: r.updatedAt });
+      }));
       // keys 降順、同数は先に到達した人 (updatedAt 昇順)
       rows.sort(function(a,b){
         if(b.keys !== a.keys) return b.keys - a.keys;
