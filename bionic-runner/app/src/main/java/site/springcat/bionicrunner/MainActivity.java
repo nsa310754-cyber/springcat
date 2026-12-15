@@ -61,22 +61,31 @@ public class MainActivity extends Activity {
      * 変数で渡す。この画面は「アプリで開く」用に外部公開しているので、Intent で受けると
      * 他のアプリが root シェルに任意のコマンドを流せてしまうため。
      */
-    private static String[] pendingRequest;
+    private static final java.util.ArrayList<String[]> pendingRequests = new java.util.ArrayList<>();
 
+    /**
+     * 依頼を順番待ちに入れる (シェルの起動を待っている実行の依頼があっても、上書きして消さない)。
+     * action が null なら、待っている依頼をすべて取り消す
+     */
     static synchronized void setPending(String action, String name, String args) {
-        pendingRequest = action == null ? null : new String[]{action, name, args};
+        if (action == null) {
+            pendingRequests.clear();
+            return;
+        }
+        if (pendingRequests.size() >= 8) pendingRequests.remove(0); // 古すぎる依頼は捨てる
+        pendingRequests.add(new String[]{action, name, args});
     }
 
+    /** 今すぐ扱える依頼をいちばん古いものから 1 つ取り出す。実行の依頼は、シェルが立ち上がるまで取っておく */
     private static synchronized String[] takePending(boolean shellReady) {
-        String[] p = pendingRequest;
-        // 実行の依頼はシェルが立ち上がるまで取っておく
-        if (p != null && (ACTION_RUN.equals(p[0]) || ACTION_RUN_ADMIN.equals(p[0]) || ACTION_RUN_FILE.equals(p[0])
-                || ACTION_WINE.equals(p[0]))
-                && !shellReady) {
-            return null;
+        for (int i = 0; i < pendingRequests.size(); i++) {
+            String[] p = pendingRequests.get(i);
+            boolean needsShell = ACTION_RUN.equals(p[0]) || ACTION_RUN_ADMIN.equals(p[0]) || ACTION_RUN_FILE.equals(p[0])
+                    || ACTION_WINE.equals(p[0]);
+            if (needsShell && !shellReady) continue;
+            return pendingRequests.remove(i);
         }
-        pendingRequest = null;
-        return p;
+        return null;
     }
 
     private static final int REQ_PICK_EXEC = 1;
@@ -1252,8 +1261,15 @@ public class MainActivity extends Activity {
     private void handleViewIntent(Intent intent) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
         Uri uri = intent.getData();
-        if (uri != null) openUri(uri);
         intent.setAction(Intent.ACTION_MAIN); // 画面の作り直しで二重に処理しない
+        if (uri == null) return;
+        // このアプリ自身の窓口 (作業領域・AI に作らせたものなど) の URI は、ほかのアプリからは受け取らない
+        // (このアプリの権限で、ほかのアプリが読めないファイルを開かせることになるため。自分で開くときは順番待ちで渡す)
+        if (uri.getAuthority() != null && uri.getAuthority().startsWith(getPackageName())) {
+            note("このアプリ自身のファイルを指す URI は、ほかのアプリからは開けません");
+            return;
+        }
+        openUri(uri);
     }
 
     /** 受け取ったファイルを作業領域へ写し、中身を見て APK・圧縮ファイル・実行ファイルに振り分ける */
@@ -3491,48 +3507,6 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("キャンセル", null)
                 .show();
-    }
-
-    // ------------------------------------------------------------ AI への指示
-
-    /** このアプリで動くプログラムを AI に作ってもらうための指示文を、コピーして貼れる形で渡す */
-    private void showAiPrompt() {
-        final EditText want = new EditText(this);
-        want.setHint("例: 指定フォルダの重複ファイルを探して一覧にする");
-        want.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        want.setMinLines(3);
-        want.setGravity(Gravity.TOP | Gravity.START);
-        new AlertDialog.Builder(this)
-                .setTitle("AI にプログラムを作らせる")
-                .setView(dialogBody("作りたいものを書いて「指示をコピー」を押し、ChatGPT や Claude などの "
-                        + "AI に貼り付けてください。この端末で動く形式で作るための条件が自動で付きます。"
-                        + "\n返ってきたファイルを保存し、「実行ファイル」から選べば実行できます。", want))
-                .setPositiveButton("指示をコピー", (d, w) -> {
-                    String text = aiPrompt(want.getText().toString());
-                    android.content.ClipboardManager cm = (android.content.ClipboardManager)
-                            getSystemService(CLIPBOARD_SERVICE);
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("AI への指示", text));
-                    Toast.makeText(this, "指示をコピーしました。AI に貼り付けてください",
-                            Toast.LENGTH_LONG).show();
-                })
-                .setNeutralButton("AI アプリへ送る", (d, w) -> {
-                    Intent i = new Intent(Intent.ACTION_SEND);
-                    i.setType("text/plain");
-                    i.putExtra(Intent.EXTRA_TEXT, aiPrompt(want.getText().toString()));
-                    try {
-                        startActivity(Intent.createChooser(i, "指示を送るアプリ"));
-                    } catch (ActivityNotFoundException e) {
-                        Toast.makeText(this, "送れるアプリがありません", Toast.LENGTH_LONG).show();
-                    }
-                })
-                .setNegativeButton("キャンセル", null)
-                .show();
-    }
-
-    private String aiPrompt(String request) {
-        return AiPrompt.build(request, Build.SUPPORTED_ABIS[0],
-                Build.MANUFACTURER + " " + Build.MODEL, Build.VERSION.RELEASE,
-                Build.VERSION.SDK_INT, pageSize(), shell == null || !shell.isAlive() || shell.isRoot());
     }
 
     // -------------------------------------------------------------- APK 導入

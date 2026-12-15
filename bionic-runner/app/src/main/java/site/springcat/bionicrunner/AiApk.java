@@ -1,6 +1,7 @@
 package site.springcat.bionicrunner;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -13,11 +14,15 @@ import java.security.PrivateKey;
 import java.security.Signature;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
@@ -28,6 +33,8 @@ import java.util.zip.ZipOutputStream;
  * 2. AndroidManifest.xml (バイナリ XML) の文字列の表を書き換える: パッケージ名と、アプリの名前 (AIAPPLABEL)
  * 3. AI が書いた index.html を assets/ に入れ、zip を作り直す (無圧縮のものは 4 バイト境界にそろえる)
  * 4. APK 署名方式 v2 で署名する (minSdk 24 なので v2 だけでよい)
+ *
+ * AI がほかの場所で作った APK を、この端末の鍵で署名し直すこともできる ({@link #resign})。
  *
  * Android に頼らない部分だけなので、PC の Java でも確かめられる。
  */
@@ -63,6 +70,86 @@ final class AiApk {
             stored.put("assets/" + a.getKey(), false);
         }
         return zip(entries, stored);
+    }
+
+    /** 署名し直せる APK の大きさの上限 (全部をメモリに読むため) */
+    static final long MAX_RESIGN = 64L * 1024 * 1024;
+    /** 署名し直すときの、中身を全部広げた大きさの上限 (圧縮の爆弾よけ) */
+    static final long MAX_RESIGN_UNPACKED = 192L * 1024 * 1024;
+
+    /**
+     * ほかで作られた APK (AI が作ったもの) の署名を外して、key で署名し直す (v2)。中身の順番と圧縮のしかたは
+     * そのまま。ただし resources.arsc は無圧縮にする (Android 11 からの決まり)。無圧縮の .so は 16KB の境界に、
+     * ほかの無圧縮のものは 4 バイトの境界にそろえる (zipalign -p と同じ)
+     */
+    static byte[] resign(File apk, PrivateKey key, X509Certificate cert) throws Exception {
+        if (apk.length() > MAX_RESIGN) {
+            throw new IOException("APK が大きすぎて署名し直せません (" + MAX_RESIGN / 1024 / 1024 + "MB まで)");
+        }
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        Map<String, Boolean> stored = new HashMap<>();
+        long total = 0;
+        try (ZipFile z = new ZipFile(apk)) {
+            Enumeration<? extends ZipEntry> en = z.entries();
+            while (en.hasMoreElements()) {
+                ZipEntry e = en.nextElement();
+                String name = e.getName();
+                if (e.isDirectory() || isSignatureFile(name) || entries.containsKey(name)) continue;
+                byte[] data;
+                try (InputStream in = z.getInputStream(e)) {
+                    data = readLimited(in, MAX_RESIGN_UNPACKED - total);
+                }
+                total += data.length;
+                entries.put(name, data);
+                stored.put(name, e.getMethod() == ZipEntry.STORED || name.equals("resources.arsc"));
+            }
+        }
+        if (!entries.containsKey("AndroidManifest.xml")) throw new IOException("AndroidManifest.xml がありません (APK ではありません)");
+        return signV2(zip(entries, stored), key, cert);
+    }
+
+    /** 古い形 (v1) の署名のファイルか (META-INF/MANIFEST.MF・*.SF・*.RSA・*.DSA・*.EC) */
+    static boolean isSignatureFile(String name) {
+        if (!name.startsWith("META-INF/")) return false;
+        String n = name.substring(9).toUpperCase(Locale.ROOT);
+        if (n.contains("/")) return false;
+        return n.equals("MANIFEST.MF") || n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".DSA") || n.endsWith(".EC");
+    }
+
+    /** 新しい形 (v2 以上) の署名のブロックがあるか (中央ディレクトリのすぐ前の「APK Sig Block 42」) */
+    static boolean hasSigningBlock(File apk) {
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(apk, "r")) {
+            long len = raf.length();
+            if (len < 22) return false;
+            int tail = (int) Math.min(len, 22 + 65535);
+            byte[] t = new byte[tail];
+            raf.seek(len - tail);
+            raf.readFully(t);
+            for (int i = tail - 22; i >= 0; i--) {
+                if (t[i] == 0x50 && t[i + 1] == 0x4b && t[i + 2] == 0x05 && t[i + 3] == 0x06) {
+                    long cd = ByteBuffer.wrap(t, i + 16, 4).order(ByteOrder.LITTLE_ENDIAN).getInt() & 0xffffffffL;
+                    if (cd < 16 || cd > len) return false;
+                    byte[] magic = new byte[16];
+                    raf.seek(cd - 16);
+                    raf.readFully(magic);
+                    return new String(magic, StandardCharsets.US_ASCII).equals("APK Sig Block 42");
+                }
+            }
+        } catch (IOException ignored) {
+            // 読めない
+        }
+        return false;
+    }
+
+    private static byte[] readLimited(InputStream in, long limit) throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            o.write(buf, 0, n);
+            if (o.size() > limit) throw new IOException("APK の中身が大きすぎて署名し直せません");
+        }
+        return o.toByteArray();
     }
 
     // ------------------------------------------------------------------ バイナリ XML の文字列の表
@@ -209,6 +296,11 @@ final class AiApk {
         }
     }
 
+    /** 無圧縮の中身をそろえる境界。.so は 16KB (メモリのページが 16KB の端末でも、そのまま読み込めるように) */
+    private static int alignment(String name) {
+        return name.endsWith(".so") ? 16384 : 4;
+    }
+
     private static byte[] zip(Map<String, byte[]> entries, Map<String, Boolean> stored) throws IOException {
         Counting c = new Counting();
         try (ZipOutputStream z = new ZipOutputStream(c)) {
@@ -227,18 +319,19 @@ final class AiApk {
                     e.setSize(data.length);
                     e.setCompressedSize(data.length);
                     e.setCrc(crc.getValue());
-                    // 中身が始まる位置 = 今の位置 + 30 + 名前 + 付加情報。4 の倍数になるよう付加情報で調整する
+                    // 中身が始まる位置 = 今の位置 + 30 + 名前 + 付加情報。境界の倍数になるよう付加情報で調整する
                     int nameLen = name.getBytes(StandardCharsets.UTF_8).length;
+                    int align = alignment(name);
                     int at = c.size() + 30 + nameLen;
-                    int pad = (4 - ((at + 6) % 4)) % 4;
+                    int pad = (align - ((at + 6) % align)) % align;
                     byte[] extra = new byte[6 + pad];
                     // zipalign と同じ形 (ID 0xD935・長さ・境界)
                     extra[0] = (byte) 0x35;
                     extra[1] = (byte) 0xD9;
-                    extra[2] = (byte) (2 + pad);
-                    extra[3] = 0;
-                    extra[4] = 4;
-                    extra[5] = 0;
+                    extra[2] = (byte) ((2 + pad) & 0xff);
+                    extra[3] = (byte) ((2 + pad) >> 8);
+                    extra[4] = (byte) (align & 0xff);
+                    extra[5] = (byte) (align >> 8);
                     e.setExtra(extra);
                 } else {
                     e.setMethod(ZipEntry.DEFLATED);

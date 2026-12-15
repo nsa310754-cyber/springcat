@@ -23,16 +23,18 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 「AI に作らせる」で、AI が書いたソースから 4 種類のものを端末の上で作る。
+ * 「AI に作らせる」の中身。
  *
- * - APK: Android アプリ。AI は index.html を 1 つ書く (HTML・CSS・JavaScript)。ひな形の APK に入れ、
- *   この端末だけの鍵 (Android の鍵の保管庫) で署名する ({@link AiApk})
- * - Belf: Android (bionic) 用の ELF。AI は C のソースを 1 つ書き、同梱の mkexe (TCC) で作る
+ * ふだんは、AI に「できあがったファイル」(APK・Belf・Gelf・EXE) を作らせる指示を作る ({@link #filePrompt})。
+ * AI がほかの場所で作った APK は、この端末の AI 用の鍵で署名し直す ({@link #resign})。
+ *
+ * AI がソースしか渡せなかったときや、ほかのアプリが aimake で頼んだときは、端末の上で作る ({@link #make}):
+ * - APK: Android アプリ。index.html を 1 つ、ひな形の APK に入れ、この端末だけの鍵 (Android の鍵の保管庫) で署名する ({@link AiApk})
+ * - Belf: Android (bionic) 用の ELF。C のソースを 1 つ、同梱の mkexe (TCC) で作る
  * - Gelf: Linux (glibc) 用の ELF。同じく mkexe -t glibc で作る
- * - EXE: Windows 用 (x86_64)。AI は C のソースを書き、amd64 の環境の mingw-w64 の gcc で作る (Wine で動かす)
+ * - EXE: Windows 用 (x86_64)。C のソースを amd64 の環境の mingw-w64 の gcc で作る (Wine で動かす)
  *
- * AI そのものはこのアプリに入っていない。指示文をコピーして好きな AI (ChatGPT・Claude など) に貼り、
- * 返ってきた答えを貼り戻す (API キーは使わない)。できたものは作業領域の ai/名前/ に置く。
+ * AI そのものはこのアプリに入っていない (API キーは使わない)。できたもの・受け取ったものは作業領域の ai/名前/ に置く。
  */
 final class AiMake {
 
@@ -62,6 +64,9 @@ final class AiMake {
     }
 
     private static final String KEY_ALIAS = "bionicrunner-aimake";
+    /** 作る・道具を入れるのは 1 つずつ (同じフォルダの取り合いと、待ちの行列を防ぐ) */
+    private static final java.util.concurrent.locks.ReentrantLock BUSY = new java.util.concurrent.locks.ReentrantLock();
+    private static final String BUSY_MESSAGE = "いま別のものを作っています (か、道具を入れています)。終わってから、もう一度試してください";
     private static final String MINGW = "x86_64-w64-mingw32-gcc";
 
     private AiMake() {
@@ -72,11 +77,32 @@ final class AiMake {
         return new File(WorkspaceAccess.home(c), "ai");
     }
 
-    /** 名前を、ファイル名・パッケージ名に使える形にする (英数字と - _ だけ。空なら app) */
+    /**
+     * 名前を、ファイル名・パッケージ名に使える形にする (英数字と - _ だけ。空なら app)。
+     * 日本語など使えない文字があれば、元の名前から作った短い印 (SHA-256 の先頭 8 文字) を付けて見分ける
+     * (「メモ帳」→ app_1a2b3c4d)。同じ名前なら毎回同じになる (作り直すと上書きの更新になる)
+     */
     static String safeName(String name) {
-        String n = name == null ? "" : name.trim().replaceAll("[^A-Za-z0-9_-]", "");
-        if (n.length() > 40) n = n.substring(0, 40);
+        String t = name == null ? "" : name.trim().replaceAll("\\s+", "_");
+        String n = t.replaceAll("[^A-Za-z0-9_-]", "");
+        if (n.length() > 32) n = n.substring(0, 32);
+        if (!n.equals(t) && !t.isEmpty()) {
+            String h = hash8(t);
+            n = n.replaceAll("^[_-]+|[_-]+$", "");
+            n = n.isEmpty() ? "app_" + h : n + "_" + h;
+        }
         return n.isEmpty() ? "app" : n;
+    }
+
+    private static String hash8(String s) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 4; i++) sb.append(String.format(Locale.ROOT, "%02x", d[i]));
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return Integer.toHexString(s.hashCode());
+        }
     }
 
     /** APK のパッケージ名 (名前ごとに決まる。同じ名前で作り直すと上書きの更新になる) */
@@ -98,7 +124,9 @@ final class AiMake {
                 return Mkexe.available(c) ? null : "この端末では作れません (64bit の ARM 端末だけ)";
             default:
                 if (!Amd64.ready(c)) return "amd64 の環境がありません (設定 → 追加機能 → Linux の「amd64 (x86_64)」を入れてください)";
-                if (!exeToolsReady(c)) return "EXE を作る道具 (mingw-w64) がありません。「EXE を作る道具を入れる」を押してください";
+                if (!exeToolsReady(c)) {
+                    return "EXE を作る道具 (mingw-w64) がありません。「AI に作らせる」の画面の下の「EXE を作る道具を入れる」を押してください";
+                }
                 return null;
         }
     }
@@ -111,11 +139,16 @@ final class AiMake {
     static void installExeTools(Context c, Log log) throws IOException {
         PowerSave.checkDownload();
         if (!Amd64.ready(c)) throw new IOException("amd64 の環境がありません");
-        log.line("amd64 の環境に mingw-w64 (Windows 用の gcc) を入れています。QEMU を通すので、数分〜十数分かかります…");
-        String out = Amd64.run(c, "apk update && apk add mingw-w64-gcc 2>&1 | tail -20", 3600);
-        log.line(out.trim());
-        if (!exeToolsReady(c)) throw new IOException("入れられませんでした");
-        log.line("入れました");
+        if (!BUSY.tryLock()) throw new IOException(BUSY_MESSAGE);
+        try {
+            log.line("amd64 の環境に mingw-w64 (Windows 用の gcc) を入れています。QEMU を通すので、数分〜十数分かかります…");
+            String out = Amd64.run(c, "apk update && apk add mingw-w64-gcc 2>&1 | tail -20", 3600);
+            log.line(out.trim());
+            if (!exeToolsReady(c)) throw new IOException("入れられませんでした");
+            log.line("入れました");
+        } finally {
+            BUSY.unlock();
+        }
     }
 
     // ------------------------------------------------------------------ 指示文
@@ -125,69 +158,165 @@ final class AiMake {
      * AI のコードを実行できる環境 (ChatGPT のデータ分析・Claude のコード実行など) でビルドして、ファイルで渡してもらう
      */
     static String filePrompt(Context c, Kind k, String name, String request) {
+        return filePrompt(c, k, name, request, null);
+    }
+
+    /**
+     * problem に、前に受け取ったものの困ったところ (エラーの文など) を入れると、直して作り直してもらう指示になる
+     */
+    static String filePrompt(Context c, Kind k, String name, String request, String problem) {
         String want = request == null || request.trim().isEmpty() ? "(ここに作りたいものを書いてください)" : request.trim();
         String n = safeName(name);
         String shown = name == null || name.trim().isEmpty() ? n : name.trim();
+        String abi = Build.SUPPORTED_ABIS[0];
+        String arch = arch(abi);
+        if (arch == null) arch = abi;
+        long page = MainActivity.pageSize();
+        RootCheck.Result rc = RootCheck.last();
+        boolean root = rc != null && rc.state == RootCheck.State.GRANTED;
         String device = Build.MANUFACTURER + " " + Build.MODEL + " (Android " + Build.VERSION.RELEASE + "・API "
-                + Build.VERSION.SDK_INT + "・CPU " + Build.SUPPORTED_ABIS[0] + ")";
+                + Build.VERSION.SDK_INT + "・CPU " + abi + "・メモリのページ " + page / 1024 + "KB" + (root ? "・root あり" : "") + ")";
+        boolean fix = problem != null && !problem.trim().isEmpty();
+        String intro = fix
+                ? "前に作ってもらった「" + shown + "」(" + k.label + ") が、うまくいきませんでした。直して、作り直したファイルを渡してください。\n\n"
+                + "# 起きたこと\n" + problem.trim() + "\n\n"
+                : "";
         String head = "# 作りたいもの\n" + want + "\n\n";
         String how = "# 渡し方 (いちばん大事)\n"
                 + "- ソースを見せるだけで終わらせず、あなたのコードを実行できる環境 (サンドボックス) で実際にビルドし、"
                 + "できあがったファイルを **ダウンロードできるファイル** として渡す\n"
-                + "- 足りない道具は、その環境に入れてよい (pip・apt・公式のアーカイブなど)\n"
+                + "- 足りない道具は、その環境に入れてよい (pip・apt・公式のアーカイブなど。例: pip install ziglang で zig cc が使える)\n"
                 + "- 渡す前に、file コマンドなどで形式 (CPU・種類) が条件どおりか確かめ、その結果も書く\n"
+                + "- 使ったソースも答えの中に見せる (あとで直してもらうときのため)\n"
                 + "- どうしてもビルドできない場合だけ、理由と、代わりにできることを書く\n"
                 + "- 説明・画面の文字・コメントは日本語にする。短い使い方の説明も付ける\n\n"
                 + "# 使う端末\n" + device + "。受け取ったファイルは、アプリ「Bionic Runner」で開いて使う "
-                + "(APK はインストール、実行ファイルは登録して実行)\n\n";
+                + "(開く前に形式を確かめ、APK はインストール、実行ファイルは登録して実行する)\n\n";
+        String pageRule = page > 4096
+                ? "- この端末はメモリのページが " + page / 1024 + "KB。リンクのときに -Wl,-z,max-page-size=" + page
+                + " を付ける (付けないと読み込めない)\n"
+                : "";
+        String term = "- 画面は「出力が流れる欄」と「1 行ずつ送る入力欄」だけの簡易端末 (TERM=dumb)。"
+                + "標準出力へ文字を出し、標準入力から 1 行ずつ読む。curses・色・1 文字ずつのキー入力・GUI は使えない。"
+                + "入力を待つ前に出力を flush する\n"
+                + "- 作業ディレクトリは $HOME (書き込める)。一時ファイルは環境変数 TMPDIR の場所。/tmp は無い\n";
         switch (k) {
             case APK:
-                return "Android アプリ (APK ファイル) を作って、ファイルで渡してください。\n\n" + head + how
+                return intro + "Android アプリ (APK ファイル) を作って、ファイルで渡してください。\n\n" + head + how
                         + "# 条件\n"
-                        + "- ファイル名: " + n + ".apk。アプリの名前: " + shown + "。パッケージ名: " + packageName(n) + "\n"
-                        + "- 署名済み (APK 署名 v2 以上。デバッグ用の鍵でよい) で、zipalign 済み。"
-                        + "minSdkVersion は 24、targetSdkVersion は 34 以上\n"
-                        + "- この端末の CPU (" + Build.SUPPORTED_ABIS[0] + ") で動くこと。ネイティブのライブラリ (.so) を入れるなら、その CPU 用を入れる\n"
+                        + "- ファイル名: " + n + ".apk。アプリの名前: " + shown + "。パッケージ名: " + packageName(n)
+                        + " (必ずこの名前にする。ほかのアプリと重ならないように)\n"
+                        + "- minSdkVersion は 24、targetSdkVersion は 34 以上\n"
+                        + "- 署名はしなくてよい (しても構わない)。Bionic Runner が、この端末の鍵で署名し直してからインストールする\n"
+                        + "- この端末の CPU (" + abi + ") で動くこと。ネイティブのライブラリ (.so) を入れるなら、その CPU 用を入れ、"
+                        + "16KB の境界で作る (-Wl,-z,max-page-size=16384)\n"
                         + "- 作り方は自由 (Android SDK の Gradle・aapt2 と d8・Kotlin・Java・WebView に HTML を入れる形など)。"
                         + "Android SDK を入れられないなら、WebView で HTML を表示するだけのアプリにしてよい\n"
                         + "- 縦向きのスマホで使いやすい画面。権限は本当に要るものだけ\n";
             case BELF:
-                return "Android の端末で、コマンドとして動く実行ファイル (ELF) を作って、ファイルで渡してください。\n\n" + head + how
+                return intro + "Android の端末で、コマンドとして動く実行ファイル (ELF) を作って、ファイルで渡してください。\n\n" + head + how
                         + "# 条件\n"
-                        + "- ファイル名: " + n + "。CPU は aarch64 (64bit ARM)。形式は ELF の実行ファイル\n"
-                        + "- **静的リンク** にする (Android には glibc が無い)。例: zig cc -target aarch64-linux-musl -static -O2、"
-                        + "aarch64-linux-musl-gcc -static、または Android NDK の clang (--target=aarch64-linux-android24)。"
-                        + "Go なら CGO_ENABLED=0 GOOS=linux GOARCH=arm64、Rust なら aarch64-unknown-linux-musl\n"
-                        + "- 画面は「出力が流れる欄」と「1 行ずつ送る入力欄」だけの簡易端末 (TERM=dumb)。"
-                        + "標準出力へ文字を出し、標準入力から 1 行ずつ読む。curses・色・1 文字ずつのキー入力・GUI は使えない。"
-                        + "入力を待つ前に出力を flush する\n"
-                        + "- 作業ディレクトリは $HOME (書き込める)。一時ファイルは環境変数 TMPDIR の場所。/tmp は無い\n"
-                        + "- 静的リンクの musl では、/etc/resolv.conf が無いので名前解決 (DNS) ができないことがある。"
-                        + "通信が要るなら NDK で作るか、DNS サーバー (例 1.1.1.1) を自分で使う\n";
+                        + "- ファイル名: " + n + "。CPU は " + arch + " (" + abi + ")。形式は ELF の実行ファイル\n"
+                        + (root
+                        ? "- Android の bionic に動的リンク (Android NDK の clang で --target=" + ndkTarget(abi) + "、PIE) か、"
+                        + "静的リンク (例: zig cc -target " + arch + "-linux-musl -static -O2。Go なら CGO_ENABLED=0 GOOS=linux GOARCH="
+                        + goArch(abi) + "、Rust なら " + arch + "-unknown-linux-musl)。この端末は root があるので、静的リンクでも動く\n"
+                        : "- Android の bionic に動的リンクする: Android NDK の clang で --target=" + ndkTarget(abi) + " (PIE)。"
+                        + "**静的リンクは不可** (root の無い端末では、静的リンクの実行ファイルを動かせない)。"
+                        + "NDK を入れられないときは、そう伝える (代わりに glibc 用 (Gelf) で作ってもらう)\n")
+                        + pageRule + term
+                        + "- 名前解決 (DNS) は Android の仕組みで使える (bionic のとき)\n";
             case GELF:
-                return "Linux (glibc) 用の実行ファイル (ELF) を作って、ファイルで渡してください。Android の端末の上で、"
-                        + "アプリ「Bionic Runner」が同梱の glibc で動かします。\n\n" + head + how
+                return intro + "Linux (glibc) 用の実行ファイル (ELF) を作って、ファイルで渡してください。Android の端末の上で、"
+                        + "アプリ「Bionic Runner」が同梱の glibc で動かします (root は要らない)。\n\n" + head + how
                         + "# 条件\n"
-                        + "- ファイル名: " + n + "。CPU は aarch64 (64bit ARM)。形式は ELF の実行ファイルで、"
-                        + "glibc に動的リンク (インタープリタは /lib/ld-linux-aarch64.so.1)\n"
-                        + "- 例: aarch64-linux-gnu-gcc -O2 (Debian・Ubuntu の gcc-aarch64-linux-gnu)、"
-                        + "zig cc -target aarch64-linux-gnu.2.31。使うライブラリは libc・libm・libpthread・libdl だけ "
-                        + "(ほかのライブラリは静的リンクして入れる)。glibc 2.31 より新しい関数は使わない\n"
-                        + "- 画面は「出力が流れる欄」と「1 行ずつ送る入力欄」だけの簡易端末 (TERM=dumb)。"
-                        + "標準出力へ文字を出し、標準入力から 1 行ずつ読む。curses・色・GUI は使えない\n"
-                        + "- 作業ディレクトリは $HOME (書き込める)。一時ファイルは環境変数 TMPDIR の場所\n"
+                        + "- ファイル名: " + n + "。CPU は " + arch + " (" + abi + ")。形式は ELF の実行ファイルで、"
+                        + "glibc に動的リンク (インタープリタは " + glibcLoader(abi) + ")\n"
+                        + "- 例: zig cc -target " + arch + "-linux-gnu.2.31 -O2 (pip install ziglang)、"
+                        + arch + "-linux-gnu-gcc -O2 (Debian・Ubuntu の gcc-" + arch + "-linux-gnu)。"
+                        + "使うライブラリは libc・libm・libpthread・libdl だけ (ほかのライブラリは静的リンクして入れる)。"
+                        + "glibc 2.41 より新しい関数は使わない\n"
+                        + pageRule + term
                         + "- /etc/resolv.conf が無いので、名前解決 (DNS) はできない\n";
             default:
-                return "Windows のプログラム (.exe) を作って、ファイルで渡してください。Android の端末の上で、"
+                return intro + "Windows のプログラム (.exe) を作って、ファイルで渡してください。Android の端末の上で、"
                         + "アプリ「Bionic Runner」が Wine で動かします。\n\n" + head + how
                         + "# 条件\n"
                         + "- ファイル名: " + n + ".exe。x86_64 (64bit) の Windows の実行ファイル (PE32+)\n"
-                        + "- 例: x86_64-w64-mingw32-gcc -O2 -static (Debian・Ubuntu の gcc-mingw-w64-x86-64)。"
-                        + "画面のあるプログラムは -mwindows を付ける。Go なら GOOS=windows GOARCH=amd64、"
-                        + "Rust なら x86_64-pc-windows-gnu\n"
-                        + "- 1 つの exe だけで動くこと (DLL は静的リンクして、別のファイルを要らなくする)\n"
+                        + "- 例: x86_64-w64-mingw32-gcc -O2 -static (Debian・Ubuntu の gcc-mingw-w64-x86-64)、"
+                        + "zig cc -target x86_64-windows-gnu。画面のあるプログラムは -mwindows を付ける。"
+                        + "Go なら GOOS=windows GOARCH=amd64、Rust なら x86_64-pc-windows-gnu\n"
+                        + "- 1 つの exe だけで動くこと (libstdc++-6.dll などの DLL が要らないよう、静的リンクする)\n"
                         + "- 画面は Win32 API (CreateWindow・GDI) で作る。.NET・DirectX 12・UWP・WinRT は使わない\n"
                         + "- 日本語の文字は、W の付く関数 (MessageBoxW など) と L\"文字\" で扱う\n";
+        }
+    }
+
+    /** Android の ABI 名を、コンパイラの CPU 名 (aarch64 など) に直す。分からなければ null */
+    static String arch(String abi) {
+        if (abi == null) return null;
+        switch (abi) {
+            case "arm64-v8a": return "aarch64";
+            case "x86_64": return "x86_64";
+            case "armeabi-v7a": return "arm";
+            case "x86": return "x86";
+            case "riscv64": return "riscv64";
+            default: return null;
+        }
+    }
+
+    private static String ndkTarget(String abi) {
+        switch (abi) {
+            case "x86_64": return "x86_64-linux-android24";
+            case "armeabi-v7a": return "armv7a-linux-androideabi24";
+            case "x86": return "i686-linux-android24";
+            default: return "aarch64-linux-android24";
+        }
+    }
+
+    private static String goArch(String abi) {
+        switch (abi) {
+            case "x86_64": return "amd64";
+            case "armeabi-v7a": return "arm";
+            case "x86": return "386";
+            default: return "arm64";
+        }
+    }
+
+    private static String glibcLoader(String abi) {
+        String l = Glibc.loaderName(abi);
+        if (l == null) return "/lib/ld-linux-aarch64.so.1";
+        return ("x86_64".equals(abi) ? "/lib64/" : "/lib/") + l;
+    }
+
+    /** 作りたいものの例 {名前, 作りたいもの} */
+    static String[][] examples(Kind k) {
+        switch (k) {
+            case APK:
+                return new String[][]{
+                        {"買い物リスト", "買い物リスト。品物を足して、買ったらチェックを付けられる。閉じても残る"},
+                        {"タイマー", "キッチンタイマー。分と秒を決めてスタート。終わったら音と振動で知らせる"},
+                        {"お絵かき", "指でお絵かきできるアプリ。色と太さを選べて、全部消すボタンがある"},
+                        {"電卓", "大きなボタンの電卓。たし算・ひき算・かけ算・わり算と、% と ± がある"},
+                };
+            case BELF:
+                return new String[][]{
+                        {"bigfiles", "フォルダの中のファイルを大きい順に並べて、大きさを KB・MB で見やすく出すコマンド。フォルダは引数で渡す"},
+                        {"primes", "1 から N までの素数を数えて、かかった時間を出す (速さくらべ)。N は引数で渡す"},
+                        {"mojisu", "テキストファイルの文字数 (日本語も 1 文字と数える)・行数を数えるコマンド"},
+                };
+            case GELF:
+                return new String[][]{
+                        {"hello", "名前を聞いて、あいさつと今の日時を出すコマンド"},
+                        {"sysinfo", "CPU の数・メモリの量・動いている時間 (/proc から読む) を見やすく出すコマンド"},
+                        {"keisan", "1 行ずつ式 (例: (1+2)*3) を読んで計算するコマンド。exit で終わる"},
+                };
+            default:
+                return new String[][]{
+                        {"hello", "ボタンを押すと「こんにちは」とメッセージを出すウィンドウ"},
+                        {"clock", "今の時刻を大きく表示して、1 秒ごとに進むウィンドウの時計"},
+                        {"memo", "文を書いて、ファイルに保存・開くができるメモ帳 (ウィンドウ)"},
+                };
         }
     }
 
@@ -288,7 +417,16 @@ final class AiMake {
     static File make(Context c, Kind k, String name, String label, String source, Log log) throws Exception {
         String why = unavailable(c, k);
         if (why != null) throw new IOException(why);
-        if (source == null || source.trim().isEmpty()) throw new IOException("ソースがありません (AI の答えを貼ってください)");
+        if (source == null || source.trim().isEmpty()) throw new IOException("ソースがありません");
+        if (!BUSY.tryLock()) throw new IOException(BUSY_MESSAGE);
+        try {
+            return makeLocked(c, k, name, label, source, log);
+        } finally {
+            BUSY.unlock();
+        }
+    }
+
+    private static File makeLocked(Context c, Kind k, String name, String label, String source, Log log) throws Exception {
         String n = safeName(name);
         File d = new File(dir(c), n);
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("フォルダを作れません: " + d);
@@ -365,16 +503,26 @@ final class AiMake {
         write(new File(work, "main.c"), source.getBytes(StandardCharsets.UTF_8));
         new File(work, n + ".exe").delete();
         boolean gui = source.contains("WinMain") || source.contains("wWinMain");
-        String cmd = "cd /root/ai-build/" + n + " && " + MINGW + " -O2 -static" + (gui ? " -mwindows" : "")
+        // コンパイラの出力は build.log、終了コードは exit.txt に書かせて、ファイルから読む
+        // (Amd64.run が返す出力は先頭の 64KB だけなので、警告が多いと最後の行が切れるため)
+        File logFile = new File(work, "build.log");
+        File exitFile = new File(work, "exit.txt");
+        logFile.delete();
+        exitFile.delete();
+        String cmd = "cd /root/ai-build/" + n + " && { " + MINGW + " -O2 -static" + (gui ? " -mwindows" : "")
                 + (source.contains("wWinMain") || source.contains("wmain(") ? " -municode" : "")
-                + " -o " + n + ".exe main.c -lgdi32 -luser32 -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lws2_32 -lwinmm 2>&1;"
-                + " echo \"exit=$?\"";
+                + " -o " + n + ".exe main.c -lgdi32 -luser32 -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lws2_32 -lwinmm"
+                + " > build.log 2>&1; echo $? > exit.txt; }";
         log.line("mingw-w64 でビルドしています (QEMU を通すので 1〜数分かかります)…");
         String out = Amd64.run(c, cmd, 1200);
-        log.line(out.trim());
+        String buildLog = tail(logFile, 32 * 1024).trim();
+        if (!buildLog.isEmpty()) log.line(buildLog);
+        String code = exitFile.isFile() ? tail(exitFile, 64).trim() : "";
+        if (code.isEmpty() && !out.trim().isEmpty()) log.line(out.trim()); // 環境そのものの失敗 (proot など)
         File exe = new File(work, n + ".exe");
-        if (!out.contains("exit=0") || !exe.isFile()) {
-            throw new IOException("ビルドできませんでした (上のエラーを AI に見せて直してもらってください)");
+        if (!"0".equals(code) || !exe.isFile()) {
+            throw new IOException("ビルドできませんでした" + (code.isEmpty() ? "" : " (終了コード " + code + ")")
+                    + "。上の記録を AI に見せて直してもらってください");
         }
         File dst = new File(d, n + ".exe");
         write(dst, java.nio.file.Files.readAllBytes(exe.toPath()));
@@ -409,6 +557,40 @@ final class AiMake {
             p.destroyForcibly();
             return 130;
         }
+    }
+
+    /** ファイルの終わりの max バイト (無ければ空) */
+    static String tail(File f, int max) {
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
+            long len = raf.length();
+            int n = (int) Math.min(len, max);
+            byte[] b = new byte[n];
+            raf.seek(len - n);
+            raf.readFully(b);
+            return (len > max ? "…\n" : "") + new String(b, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    /** AI から受け取ったものを置く場所 (作業領域の ai/名前/received/) */
+    static File receivedDir(Context c, String name) {
+        return new File(new File(dir(c), safeName(name)), "received");
+    }
+
+    /**
+     * AI がほかの場所で作った APK を、この端末の AI 用の鍵 (このアプリで作る APK と同じ鍵) で署名し直して out に書く。
+     * 署名が無い APK も入れられるようになり、別の会話で作り直してもらっても上書きで更新できる
+     */
+    static File resign(File apk, File out) throws Exception {
+        KeyStore ks = key();
+        PrivateKey key = (PrivateKey) ks.getKey(KEY_ALIAS, null);
+        X509Certificate cert = (X509Certificate) ks.getCertificate(KEY_ALIAS);
+        byte[] signed = AiApk.resign(apk, key, cert);
+        File parent = out.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("フォルダを作れません: " + parent);
+        write(out, signed);
+        return out;
     }
 
     private static void write(File f, byte[] data) throws IOException {

@@ -215,6 +215,7 @@ public class WorkspaceAccessActivity extends Activity {
                 + "q.putString(\"request\", \"買い物リスト。チェックを付けられる\");\n"
                 + "String prompt = getContentResolver().call(ctl, \"aiprompt\", null, q).getString(\"prompt\");\n"
                 + "// → prompt を AI に渡すと、AI がビルドして APK・実行ファイルをファイルで渡してくれる\n"
+                + "// うまく動かなければ q.putString(\"problem\", \"起きたこと\") で、直して作り直してもらう指示になる\n"
                 + "// できたファイルは ACTION_VIEW などで Bionic Runner に開かせる (検査 → インストール・登録)\n\n"
                 + "// ソースからこの端末の上で作ることもできる (作業領域の「読み書き」の許可が要る。別のスレッドで)\n"
                 + "// q.putString(\"mode\", \"source\") で、ソースを書かせる指示を作り、その答えを渡す\n"

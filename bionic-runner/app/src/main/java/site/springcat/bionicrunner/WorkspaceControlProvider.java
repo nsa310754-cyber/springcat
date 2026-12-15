@@ -34,10 +34,12 @@ import java.util.concurrent.TimeUnit;
  *
  * 「AI に作らせる」(権限の制限を外していなくても使える):
  * - aiprompt: AI へ渡す指示の文を作る (type・name・request)。だれでも呼べる。ふつうは AI にできあがったファイルを
- *   作らせる指示。mode=source なら、aimake へ渡すソースを書かせる指示
+ *   作らせる指示。problem (起きたこと) を付けると、直して作り直してもらう指示。mode=source なら、aimake へ渡す
+ *   ソースを書かせる指示
  * - aimake: ソース (または AI の答え) から APK・Belf・Gelf・EXE を作る (type・name・label・source / answer)。
  *   作業領域へのアクセスを「読み書き」で許可されたアプリだけ。できたものは作業領域の ai/ に置き、
- *   その document URI (path・uri) を返す。数秒〜数分かかるので、UI のスレッドから呼ばないこと
+ *   その document URI (path・uri) を返す。数秒〜数分かかるので、UI のスレッドから呼ばないこと。
+ *   作るのは 1 つずつ (ほかを作っているあいだは、すぐに exit 1 と error を返す)
  *
  * どれも、設定で「権限の制限」を外したアプリだけが使える (確認の画面からは外せない)。
  * 使うたびに記録し、画面の下に短く知らせる (Magisk のトーストのように)。
@@ -79,8 +81,11 @@ public class WorkspaceControlProvider extends ContentProvider {
             if (k == null) return error(out, "type は apk・belf・gelf・exe のどれかです");
             boolean src = "source".equals(in.getString("mode"));
             String nm = in.getString("name", "app"), req = in.getString("request", "");
-            // ふつうは、AI にできあがったファイルを作らせる指示。mode=source なら、aimake へ渡すソースを書かせる指示
-            out.putString("prompt", src ? AiMake.prompt(c, k, nm, req) : AiMake.filePrompt(c, k, nm, req));
+            String problem = in.getString("problem");
+            if (problem != null && problem.length() > 16 * 1024) problem = problem.substring(0, 16 * 1024);
+            // ふつうは、AI にできあがったファイルを作らせる指示 (problem があれば、直して作り直してもらう指示)。
+            // mode=source なら、aimake へ渡すソースを書かせる指示
+            out.putString("prompt", src ? AiMake.prompt(c, k, nm, req) : AiMake.filePrompt(c, k, nm, req, problem));
             String why = src ? AiMake.unavailable(c, k) : null;
             if (why != null) out.putString("warning", why);
             out.putInt("exit", 0);
@@ -176,10 +181,13 @@ public class WorkspaceControlProvider extends ContentProvider {
         String label = WorkspaceAccess.label(c, pkg);
         WorkspaceAccess.log(c, pkg, "AI に作らせる (" + k.ext + ")", "ai/" + n, "作成");
         toast(c, label + " が " + n + "." + k.ext + " を作っています");
-        StringBuilder log = new StringBuilder();
+        // ビルドの出力は別のスレッドからも届くので、log を触るときは必ず log で同期する
+        final StringBuilder log = new StringBuilder();
         try {
             File f = AiMake.make(c, k, name, in.getString("label"), source, s -> {
-                if (log.length() < MAX_OUTPUT) log.append(s).append('\n');
+                synchronized (log) {
+                    if (log.length() < MAX_OUTPUT) log.append(s).append('\n');
+                }
             });
             String rel = WorkspaceAccess.home(c).toPath().relativize(f.toPath()).toString();
             out.putString("path", rel);
@@ -187,11 +195,15 @@ public class WorkspaceControlProvider extends ContentProvider {
                     WorkspaceAccess.treeUri(), WorkspaceAccess.ROOT + ":" + rel));
             out.putInt("exit", 0);
         } catch (Exception e) {
-            log.append("✖ ").append(e.getMessage()).append('\n');
+            synchronized (log) {
+                log.append("✖ ").append(e.getMessage()).append('\n');
+            }
             out.putInt("exit", 1);
             out.putString("error", e.getMessage());
         }
-        out.putString("output", log.toString());
+        synchronized (log) {
+            out.putString("output", log.toString());
+        }
         return out;
     }
 
