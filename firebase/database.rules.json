@@ -259,8 +259,8 @@
     },
     "userSaves": {
       "$uid": {
-        ".read": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.uid === $uid )",
-        ".write": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.uid === $uid )",
+        ".read": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.uid === $uid && (auth.token.email == null || !root.child('blocklist').child(auth.token.email.toLowerCase().replace('.', '_').replace('#', '_').replace('$', '_').replace('[', '_').replace(']', '_').replace('/', '_')).exists()) && !root.child('blockedUids').child(auth.uid).exists() )",
+        ".write": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.uid === $uid && ( !newData.exists() || (auth.token.email == null || !root.child('blocklist').child(auth.token.email.toLowerCase().replace('.', '_').replace('#', '_').replace('$', '_').replace('[', '_').replace(']', '_').replace('/', '_')).exists()) && !root.child('blockedUids').child(auth.uid).exists() ) )",
         ".validate": "!newData.exists() || ( newData.child('data').isString() && newData.child('data').val().beginsWith('BDS1.') )"
       }
     },

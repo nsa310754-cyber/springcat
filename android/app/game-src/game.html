@@ -3943,6 +3943,8 @@ Tブロック専用: 1</div>
   //   → 実際に課金を有効化するには「アプリ側 BILLING_ENABLED=true」+「Play Console で
   //      同じ商品ID (下記SKU) を登録」+「Playストア公開」だけでOK(コード変更不要)。
   window.startPurchase = function(sku){
+    // 🚫 ブロック中は購入も不可
+    if (typeof window.isBdBlocked === 'function' && window.isBdBlocked()) { window.bdBlockedNotice(); return; }
     // 🔞 年齢確認: 「私は18歳以上です」にチェックが無いと購入不可 (アプリ内購入の有効化条件)
     var _verified = false;
     try { _verified = (typeof window.isAgeVerified === 'function') ? !!window.isAgeVerified() : false; } catch(e){ _verified = false; }
@@ -4293,9 +4295,13 @@ Tブロック専用: 1</div>
   // ============================================================
   function _isAdminEmail(e){ return String(e||'').trim().toLowerCase() === _ADMIN_EMAIL; }
   // オンライン時に自分の状態をサーバーで確認 → セーブデータの blocked を更新
-  let _blkChecking = false;
-  window._checkBlockStatus = async function(){
-    if(_blkChecking) return;
+  let _blkChecking = false, _blkPromise = null;
+  window._checkBlockStatus = function(){
+    if(_blkChecking && _blkPromise) return _blkPromise;
+    _blkPromise = _checkBlockStatusRun();
+    return _blkPromise;
+  };
+  async function _checkBlockStatusRun(){
     const u = _cAuth.currentUser;
     if(!u || !u.uid) return;             // ログインしていない場合は確認できない (ローカルの値を維持)
     try { if(typeof navigator !== 'undefined' && navigator.onLine === false) return; } catch(e){}
@@ -4316,7 +4322,7 @@ Tブロック専用: 1</div>
       if(typeof window.setBdBlocked === 'function') window.setBdBlocked(blocked);
     } catch(e){ console.warn('[block] check failed', e); }
     finally { _blkChecking = false; }
-  };
+  }
   try { window.addEventListener('online', function(){ try { window._checkBlockStatus(); } catch(e){} }); } catch(e){}
 
   // 管理者: uid の一覧 → メール (管理者以外は空)
@@ -5072,8 +5078,15 @@ Tブロック専用: 1</div>
     if(typeof appConfirm === 'function') appConfirm('このコメントを不適切として通報しますか？\n(運営が確認し、規約違反なら削除します)', go, { icon:'🚩', title:'通報' });
   };
 
+  window._bdRefreshComments = function(){ try { renderComments(); } catch(e){} };
   function renderComments(){
     const list    = document.getElementById('commentList');
+    // 🚫 ブロック中はコメント欄も表示しない
+    if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){
+      if(list) list.innerHTML = '<div style="text-align:center;color:#f87171;font-weight:bold;padding:12px 0;">🚫 ' + window.BD_BLOCKED_MSG + '</div>';
+      ['commentCount','showMoreWrap'].forEach(function(id){ const e = document.getElementById(id); if(e && id === 'showMoreWrap') e.style.display = 'none'; });
+      return;
+    }
     const countEl = document.getElementById('commentCount');
     const moreWrap= document.getElementById('showMoreWrap');
     const moreRem = document.getElementById('showMoreRemaining');
@@ -5190,6 +5203,7 @@ Tブロック専用: 1</div>
 
   // --- Vote ---
   window.voteComment = async function(id, dir){
+    if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){ window.bdBlockedNotice(); return; }
     const c = _allComments.find(x => x.id === id);
     if(!c) return;
     const prev = getVoted(id);
@@ -5757,6 +5771,8 @@ Tブロック専用: 1</div>
       _al('⚠️ クラウドのセーブデータを読み込めませんでした', '⚠️');
     } else if(res && res.reason === 'noData'){
       _al('ℹ️ クラウドにセーブデータがありません (この端末のデータのままです)');
+    } else if(res && res.reason === 'bdBlocked'){
+      if(typeof window.bdBlockedNotice === 'function') window.bdBlockedNotice();
     } else if(res && res.reason === 'maintenance'){
       _al('🛠️ サーバーメンテナンス中のため、クラウドのセーブデータを読み込めませんでした', '🛠️');
     } else if(res && res.reason !== 'notLoggedIn'){
@@ -6152,12 +6168,20 @@ Tブロック専用: 1</div>
     } catch(e){ console.warn('[firstSeen] sync failed', e); }
   };
   const _userSavesRef = ref(_authDb, 'userSaves');
+  // 🚫 ブロック中はクラウドセーブ禁止 (ルールでも拒否)。失敗した時はブロック状態を確認し直して判定する
+  const _cloudBlocked = function(){ return (typeof window.isBdBlocked === 'function') && window.isBdBlocked(); };
+  async function _cloudBlockedAfterError(){
+    try { if(typeof window._checkBlockStatus === 'function') await window._checkBlockStatus(); } catch(e){}
+    return _cloudBlocked();
+  }
+  const _cloudBlockedRes = function(){ return { ok:false, reason:'bdBlocked', message: window.BD_BLOCKED_MSG || 'error 202 Blocked.' }; };
   window.cloudSaveData = async function cloudSaveData(){
     if(window._maintenanceOn) return { ok:false, reason:'maintenance', message:'サーバーメンテナンス中のため利用できません' };
     const user = _currentGoogleUser;
     if(!user || !user.uid){
       return { ok:false, reason:'notLoggedIn' };
     }
+    if(_cloudBlocked()) return _cloudBlockedRes();
     try {
       const str = (typeof window.exportSaveData === 'function') ? window.exportSaveData() : null;
       if(!str){ return { ok:false, reason:'exportFailed' }; }
@@ -6181,6 +6205,7 @@ Tブロック専用: 1</div>
       return { ok:true, verified:true };
     } catch(e){
       console.error('[cloudSave] error', e);
+      if(await _cloudBlockedAfterError()) return _cloudBlockedRes();
       return { ok:false, reason:'error', message: (e && e.message) ? e.message : String(e) };
     }
   };
@@ -6190,6 +6215,7 @@ Tブロック専用: 1</div>
     if(!user || !user.uid){
       return { ok:false, reason:'notLoggedIn' };
     }
+    if(_cloudBlocked()) return _cloudBlockedRes();
     try {
       const snap = await get(child(_userSavesRef, user.uid));
       if(!snap || !snap.exists()){
@@ -6200,6 +6226,7 @@ Tブロック専用: 1</div>
       return { ok:true, data: val.data, updatedAt: val.updatedAt || '' };
     } catch(e){
       console.error('[cloudLoad] error', e);
+      if(await _cloudBlockedAfterError()) return _cloudBlockedRes();
       return { ok:false, reason:'error', message: (e && e.message) ? e.message : String(e) };
     }
   };
@@ -6208,6 +6235,7 @@ Tブロック専用: 1</div>
     if(window._maintenanceOn) return { ok:false, reason:'maintenance', message:'サーバーメンテナンス中のため利用できません' };
     const user = _currentGoogleUser;
     if(!user || !user.uid) return { ok:false, reason:'notLoggedIn' };
+    if(_cloudBlocked()) return _cloudBlockedRes();
     try {
       const snap = await get(child(_userSavesRef, user.uid));
       if(snap && snap.exists()){
@@ -6216,6 +6244,7 @@ Tブロック専用: 1</div>
       }
       return { ok:true, exists:false };
     } catch(e){
+      if(await _cloudBlockedAfterError()) return _cloudBlockedRes();
       return { ok:false, reason:'error' };
     }
   };
@@ -22236,11 +22265,16 @@ window.setBdBlocked = function(v){
   _bdBlocked = v
   try { if(typeof saveAchievements === 'function') saveAchievements() } catch(e){}
   if(v) console.warn('[block] this account is blocked')
+  // 画面 (上部バナー・コメント欄) をすぐ反映
+  try { if(typeof window._bdRefreshBlockedUi === 'function') window._bdRefreshBlockedUi() } catch(e){}
+  try { if(typeof window._bdRefreshComments === 'function') window._bdRefreshComments() } catch(e){}
 }
 // ブロック中の案内 (what = 使えない機能名)
+// 🚫 ブロック中の通信は一律 "error 202 Blocked." を表示 (what は互換のため受け取るだけ)
+window.BD_BLOCKED_MSG = 'error 202 Blocked.'
 window.bdBlockedNotice = function(what){
-  const msg = '🚫 このアカウントは管理者によって利用制限されているため、' + (what || 'この機能') + 'は利用できません。\n\n心当たりがない場合は nsa310754@gmail.com までご連絡ください。'
-  if(typeof appAlert === 'function') appAlert(msg, { icon:'🚫', title:'ご利用制限' }); else alert(msg)
+  const msg = window.BD_BLOCKED_MSG
+  if(typeof appAlert === 'function') appAlert(msg, { icon:'🚫', title:'error 202' }); else console.warn(msg)
 }
 let _lowGravFullRefill = false   // 特殊アイテム(全消し)直後だけ一気に補充する
 const LOWGRAV_UNLOCK_SCORE = 1000
@@ -45069,7 +45103,9 @@ function updateCloudSaveUI(){
     if(statusEl){
       statusEl.textContent = (typeof t === 'function' ? t('cloudSaveChecking') : '確認中...')
       window.cloudSaveInfo().then(info => {
-        if(info && info.ok && info.exists){
+        if(info && info.reason === 'bdBlocked'){
+          statusEl.textContent = '🚫 ' + info.message
+        } else if(info && info.ok && info.exists){
           let dt = info.updatedAt || ''
           try { if(dt) dt = new Date(dt).toLocaleString() } catch(e){}
           statusEl.textContent = (typeof t === 'function' ? t('cloudSaveExists') : '☁️ 保存済み: ') + dt
@@ -45123,6 +45159,11 @@ window.logoutSaveThenOut = async function(){
     if(typeof window.cloudSaveData === 'function'){
       const res = await window.cloudSaveData()
       saved = !!(res && res.ok)
+      if(!saved && res && res.reason === 'bdBlocked'){
+        if(r){ r.textContent = '🚫 ' + res.message; r.style.color = 'red' }
+        if(typeof window.bdBlockedNotice === 'function') window.bdBlockedNotice()
+        return
+      }
       if(!saved){
         // 保存失敗時は中断して知らせる (データ消失を防ぐ)
         if(r){ r.textContent = (typeof t === 'function' ? t('logoutSaveFail') : '❌ クラウド保存に失敗しました。ログアウトを中止しました。'); r.style.color = 'red' }
@@ -45140,6 +45181,7 @@ window.logoutSaveThenOut = async function(){
 
 // ☁️ クラウドに保存
 async function doCloudSave(){
+  if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){ window.bdBlockedNotice(); return; }
   // 📴 実際にオフラインの時だけ止める(通信モードOFFでもクラウド保存は使える)
   if(typeof window._actualOnline === 'function' && !window._actualOnline()){
     window.offlineNotice('クラウド保存'); return;
@@ -45155,6 +45197,9 @@ async function doCloudSave(){
       if(rm){ rm.textContent = ((typeof t === 'function' ? t('cloudSaveOk') : '✅ クラウドに保存しました!') + (res.verified ? ' (確認済み)' : '')); rm.style.color = 'green' }
       if(typeof sfx !== 'undefined' && sfx.unlock) try{ sfx.unlock() }catch(e){}
       updateCloudSaveUI()
+    } else if(res && res.reason === 'bdBlocked'){
+      if(rm){ rm.textContent = '🚫 ' + res.message; rm.style.color = 'red' }
+      window.bdBlockedNotice()
     } else if(res && res.reason === 'notLoggedIn'){
       if(rm){ rm.textContent = (typeof t === 'function' ? t('cloudSaveNeedLogin') : '🔒 ログインが必要です'); rm.style.color = 'red' }
     } else {
@@ -45168,6 +45213,7 @@ async function doCloudSave(){
 
 // ☁️ クラウドから読込
 async function doCloudLoad(){
+  if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){ window.bdBlockedNotice(); return; }
   const rm = document.getElementById('cloudSaveResultMsg')
   if(typeof window.cloudLoadData !== 'function'){ if(rm){ rm.textContent = '⚠️ 利用できません'; rm.style.color='red' } return }
   // 確認 (現在のデータが上書きされる)
@@ -45189,6 +45235,9 @@ async function doCloudLoad(){
       } else {
         if(rm){ rm.textContent = (typeof t === 'function' ? t('cloudLoadFail') : '❌ 読込に失敗しました'); rm.style.color = 'red' }
       }
+    } else if(res && res.reason === 'bdBlocked'){
+      if(rm){ rm.textContent = '🚫 ' + res.message; rm.style.color = 'red' }
+      window.bdBlockedNotice()
     } else if(res && res.reason === 'noData'){
       if(rm){ rm.textContent = (typeof t === 'function' ? t('cloudLoadNoData') : 'ℹ️ クラウドにデータがありません'); rm.style.color = '#666' }
     } else if(res && res.reason === 'notLoggedIn'){
@@ -60167,6 +60216,7 @@ function _pollRender(){
 window._pollPick = function(id, i){ const w = _pollWeight(); const s = _pollSel[id] = _pollSel[id] || []; if(s.length >= w) s.shift(); s.push(i); delete _pollMsg[id]; _pollRender() }
 window._pollReset = function(id){ _pollSel[id] = []; delete _pollMsg[id]; _pollRender() }
 window._pollSubmit = async function(id){
+  if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){ window.bdBlockedNotice(); return }
   const s = _pollSel[id] || []
   if(!s.length){ _pollMsg[id] = { t:_pollT('pickFirst') }; _pollRender(); return }
   try { await window._poll.vote(id, s[0], s.length > 1 ? s[1] : null); _pollSel[id] = []; _pollMsg[id] = { t:_pollT('sent'), ok:true } }
@@ -61017,7 +61067,7 @@ window.submitPromoCode = async function(){
         notLoggedIn: 'コードを使うには、設定からメールアドレスでログインしてください。',
         used:        'このコードは既に使用されています（一人様1回限りです）。',
         ownGift:     '自分が発行したギフトコードは使えません。ほかの人に配ってください。',
-        blocked:     'このアカウントは管理者によって利用制限されているため、ギフトコードは使えません。',
+        blocked:     (window.BD_BLOCKED_MSG || 'error 202 Blocked.'),
         error:       '通信エラーが発生しました。時間をおいてお試しください。'
       };
       setMsg('❌ ' + (map[reason] || map.error), '#ff8a8a');
@@ -61700,6 +61750,7 @@ function _doResetAllSaveData(){
   window.redeemPromoCode = async function(rawCode){
     const code = String(rawCode || '').trim();
     if(!/^\d{7}$/.test(code)) return { ok:false, reason:'format' };
+    if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()) return { ok:false, reason:'blocked' };
     if(typeof window.isOnlineAvailable === 'function' && !window.isOnlineAvailable()) return { ok:false, reason:'offline' };
     const user = getAuth(app).currentUser;
     if(!user || !user.uid) return { ok:false, reason:'notLoggedIn' };
@@ -62081,11 +62132,14 @@ function _doResetAllSaveData(){
   // オンライン機能が使えるか = 実際に接続あり かつ 通信モードON
   //   ⚠️ 通信モードOFF時は、クラウド保存/OAuth以外のオンライン機能を全て止める。
   window.isOnlineAvailable = function(){
-    return window._actualOnline() && window.isCommModeOn() && !window._maintenanceOn;
+    return window._actualOnline() && window.isCommModeOn() && !window._maintenanceOn
+      && !(typeof window.isBdBlocked === 'function' && window.isBdBlocked());   // 🚫 ブロック中は通信禁止
   };
 
   // 📴 オフライン時に共通で出す案内
   window.offlineNotice = function(feature){
+    // 🚫 ブロック中: 何の機能でも "error 202 Blocked."
+    if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){ window.bdBlockedNotice(); return false; }
     const name = feature || (typeof t === 'function' ? t('offlineFeature') : 'この機能');
     // 🛠️ サーバーメンテナンス中
     if(window._maintenanceOn){
@@ -62114,6 +62168,7 @@ function _doResetAllSaveData(){
   };
 
   // 📴 画面上部にオフライン表示を出す
+  window._bdRefreshBlockedUi = function(){ try { _updateOfflineBanner(); } catch(e){} };
   function _updateOfflineBanner(){
     let el = document.getElementById('offlineBanner');
     const off = !window.isOnlineAvailable();
@@ -62127,7 +62182,9 @@ function _doResetAllSaveData(){
       document.body.appendChild(el);
     }
     // 通信モードOFF(だが実際は接続あり)の時は、その旨を表示する
-    if(window._actualOnline() && !window.isCommModeOn()){
+    if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){
+      el.textContent = '🚫 ' + window.BD_BLOCKED_MSG;
+    } else if(window._actualOnline() && !window.isCommModeOn()){
       el.textContent = '📶 通信モードOFF — オンライン機能は停止中(設定で変更)';
     } else {
       el.textContent = (typeof t === 'function') ? t('offlineBanner') : '📴 オフライン — ランキング等は使えません';
