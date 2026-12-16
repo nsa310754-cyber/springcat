@@ -3968,6 +3968,27 @@ Tブロック専用: 1</div>
       } else { alert(amsg); try { if(typeof window.openSettings==='function') window.openSettings(); } catch(e){} }
       return;
     }
+    // ☁️ 未ログインで💎などを買う時は、引き継げないことを先に案内 (購入は止めない)
+    //    月額プレミアムは Google Play から復元できる / 支援は特典が無いので対象外
+    var _sk = String(sku || '');
+    var _loggedIn = false;
+    try { _loggedIn = (typeof window.isCloudSaveAvailable === 'function') && window.isCloudSaveAvailable(); } catch(e){}
+    if (!_loggedIn && _sk !== 'premium_monthly' && _sk.indexOf('support_') !== 0 && !window._buyWithoutLoginOk) {
+      var _ll = (typeof currentLang !== 'undefined') ? currentLang : 'ja';
+      var _LM = {
+        ja: { t:'ログインせずに購入しますか？', m:'ログインしていないと、機種変更や再インストールをしたときに、購入した💎などを引き継げません。\n\n先にログイン(メールアドレスで無料登録)しておくと、クラウド保存で引き継げます。', y:'ログインする', n:'このまま購入' },
+        en: { t:'Buy without logging in?', m:'If you are not logged in, purchased 💎 and items cannot be carried over when you change phones or reinstall.\n\nLog in first (free email registration) to keep them with cloud save.', y:'Log in', n:'Buy anyway' },
+        ko: { t:'로그인하지 않고 구매할까요?', m:'로그인하지 않으면 기기 변경이나 재설치 시 구매한 💎 등을 이어받을 수 없습니다.\n\n먼저 로그인(이메일 무료 등록)하면 클라우드 저장으로 이어받을 수 있습니다.', y:'로그인', n:'그대로 구매' },
+        zh: { t:'不登录直接购买吗？', m:'未登录时，换手机或重新安装后将无法继承已购买的💎等内容。\n\n先登录(邮箱免费注册)即可通过云存档继承。', y:'登录', n:'直接购买' }
+      };
+      var _L = _LM[_ll] || _LM.ja;
+      if (typeof appConfirm === 'function') {
+        appConfirm(_L.m, function(){ if (typeof window.openLoginSection === 'function') window.openLoginSection(); },
+          { icon:'☁️', title:_L.t, yesText:_L.y, noText:_L.n,
+            onNo: function(){ window._buyWithoutLoginOk = true; try { window.startPurchase(_sk); } finally { window._buyWithoutLoginOk = false; } } });
+        return;
+      }
+    }
     try {
       if (window.AndroidBilling && typeof window.AndroidBilling.isEnabled === 'function'
           && window.AndroidBilling.isEnabled()) {
@@ -5273,6 +5294,7 @@ Tブロック専用: 1</div>
     // 🔒 制限1: ユーザー名を設定した人のみコメント可能
     const savedName = (typeof window.getLocalUsername === 'function') ? window.getLocalUsername() : '';
     if(!savedName){
+      if(typeof window.showLoginBenefits === 'function'){ window.showLoginBenefits('comment'); return; }
       _cAlert((typeof t === 'function' && t('commentNeedUsername'))
         ? t('commentNeedUsername')
         : 'コメントするにはユーザー名の設定が必要です。先にユーザー名を設定してください。', '💬');
@@ -7376,7 +7398,7 @@ Tブロック専用: 1</div>
     <!-- 🔄 自動アップデート (無効化: 手動のみ運用) -->
 
     <!-- ユーザー名 = Google ログイン (任意。世界ランキング/コメントに必要) -->
-    <div class="settings-section">
+    <div class="settings-section" id="cfgAccountSection">
       <h3>👤 <span data-i18n="cfgUsernameTitle">ユーザー名</span></h3>
       <div style="font-size:12px;color:#718096;margin-bottom:10px;" data-i18n="cfgUsernameDesc">
         世界ランキングやコメントを使うにはメールアドレスで登録/ログインが必要です。表示名は登録時のユーザー名になります。ログインは任意で、しなくてもゲームは遊べます。
@@ -8216,8 +8238,8 @@ function appConfirm(msg, onYes, opts){
   const btns = document.getElementById('appAlertBtns')
   const tt = (k, fb) => (typeof t === 'function') ? t(k) : fb
   btns.innerHTML =
-    '<button id="appAlertNoBtn" style="padding:8px 18px;background:rgba(255,255,255,0.1);color:white;border:1px solid rgba(255,255,255,0.3);border-radius:6px;font-weight:bold;cursor:pointer;font-size:13px;">' + tt('appConfirmNo','いいえ') + '</button>' +
-    '<button id="appAlertYesBtn" style="padding:8px 18px;background:linear-gradient(135deg,#22d3ee,#6366f1);color:white;border:none;border-radius:6px;font-weight:bold;cursor:pointer;font-size:13px;">' + tt('appConfirmYes','はい') + '</button>'
+    '<button id="appAlertNoBtn" style="padding:8px 18px;background:rgba(255,255,255,0.1);color:white;border:1px solid rgba(255,255,255,0.3);border-radius:6px;font-weight:bold;cursor:pointer;font-size:13px;">' + (opts.noText || tt('appConfirmNo','いいえ')) + '</button>' +
+    '<button id="appAlertYesBtn" style="padding:8px 18px;background:linear-gradient(135deg,#22d3ee,#6366f1);color:white;border:none;border-radius:6px;font-weight:bold;cursor:pointer;font-size:13px;">' + (opts.yesText || tt('appConfirmYes','はい')) + '</button>'
   m.style.display = 'flex'
   document.getElementById('appAlertNoBtn').onclick = () => {
     m.style.display = 'none'
@@ -8227,6 +8249,44 @@ function appConfirm(msg, onYes, opts){
     m.style.display = 'none'
     if(typeof onYes === 'function') onYes()
   }
+}
+
+// 🔑 ログイン画面 (設定のアカウント欄) を開く
+window.openLoginSection = function(){
+  try { if(typeof openSettings === 'function') openSettings() } catch(e){}
+  setTimeout(function(){ try { const el = document.getElementById('cfgAccountSection'); if(el) el.scrollIntoView({ behavior:'smooth', block:'start' }) } catch(e){} }, 250)
+}
+// 🔑 「ログインが必要」の時に、ログインすると何ができるかを見せて登録画面へ案内する
+//   feature: 'ranking' | 'vs' | 'comment' | 'event' など / opts.throttleKey があれば3日に1回まで
+const _LOGIN_BENEFITS = {
+  ja: { title:'ログインするとできること', yes:'ログインする', no:'あとで',
+        need:{ ranking:'世界ランキングへの登録', vs:'インターネット対戦', comment:'コメントの投稿', event:'イベントへの参加' },
+        head:'{f}にはログインが必要です。', body:'メールアドレスで無料登録すると:\n・🏆 世界ランキング・イベントに参加\n・⚔️ インターネット対戦 (VS)\n・💬 コメント・投票\n・☁️ クラウド保存 (機種変更しても💎や進行を引き継げる)' },
+  en: { title:'What you can do after logging in', yes:'Log in', no:'Later',
+        need:{ ranking:'Joining the world ranking', vs:'Online VS', comment:'Posting comments', event:'Joining events' },
+        head:'{f} requires logging in.', body:'Register for free with your email to:\n・🏆 Join the world ranking and events\n・⚔️ Play online VS\n・💬 Post comments and vote\n・☁️ Cloud save (keep your 💎 and progress when you change phones)' },
+  ko: { title:'로그인하면 할 수 있는 것', yes:'로그인', no:'나중에',
+        need:{ ranking:'세계 랭킹 등록', vs:'인터넷 대전', comment:'댓글 작성', event:'이벤트 참가' },
+        head:'{f}에는 로그인이 필요합니다.', body:'이메일로 무료 등록하면:\n・🏆 세계 랭킹・이벤트 참가\n・⚔️ 인터넷 대전 (VS)\n・💬 댓글・투표\n・☁️ 클라우드 저장 (기기를 바꿔도 💎와 진행 상황을 이어받기)' },
+  zh: { title:'登录后可以做的事', yes:'登录', no:'以后再说',
+        need:{ ranking:'登记世界排行榜', vs:'在线对战', comment:'发表评论', event:'参加活动' },
+        head:'{f}需要登录。', body:'用邮箱免费注册后可以:\n・🏆 参加世界排行榜和活动\n・⚔️ 在线对战 (VS)\n・💬 评论和投票\n・☁️ 云存档 (换手机也能继承💎和进度)' }
+}
+window.showLoginBenefits = function(feature, opts){
+  opts = opts || {}
+  if(opts.throttleKey){
+    try {
+      const k = 'blockdestory_loginHint_' + opts.throttleKey, last = +(localStorage.getItem(k) || 0)
+      if(Date.now() - last < 3 * 24 * 60 * 60 * 1000) return false
+      localStorage.setItem(k, String(Date.now()))
+    } catch(e){}
+  }
+  const lg = (typeof currentLang !== 'undefined' && _LOGIN_BENEFITS[currentLang]) ? currentLang : 'ja'
+  const L = _LOGIN_BENEFITS[lg]
+  const f = (L.need && L.need[feature]) || ''
+  const msg = (f ? L.head.replace('{f}', f) + '\n\n' : '') + L.body
+  appConfirm(msg, function(){ window.openLoginSection() }, { icon:'🔑', title:L.title, yesText:L.yes, noText:L.no })
+  return true
 }
 
 // 🎉 初回プレイ時のウェルカム表示 (1回だけ。localStorageで既読管理)
@@ -21466,9 +21526,9 @@ function maybeSendWorldScore(){
   const curMode = window._fbMode || currentMode
   if(WORLD_RANK_ALLOWED_MODES.indexOf(curMode) === -1) return
 
-  // 🆕 ユーザー名未設定では確認ダイアログを出さない (静かに)
+  // 🆕 未ログイン(ユーザー名なし)では送信できない → 3日に1回だけ「ログインするとできること」を案内
   const userName = (typeof window.getLocalUsername === 'function') ? window.getLocalUsername() : ''
-  if(!userName) return
+  if(!userName){ if(typeof window.showLoginBenefits === 'function') window.showLoginBenefits('ranking', { throttleKey:'ranking' }); return }
 
   // 送信回数制限チェック (これだけはアラート表示)
   const remaining = getWorldRankSendsRemaining()
@@ -58346,29 +58406,29 @@ window.addEventListener('load', function(){
 <!-- ========== ⚔️ VSモード ロビー モーダル ========== -->
 <div id="vsModal" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-content" style="max-width:400px;background:linear-gradient(145deg,#1a1a2e,#2a1e3e);color:#eee;border:1px solid rgba(255,255,255,0.12);">
-    <h2 style="color:#fff;font-size:20px;border-bottom:2px solid rgba(255,255,255,0.15);padding-bottom:10px;margin-bottom:16px;">⚔️ VSモード</h2>
+    <h2 style="color:#fff;font-size:20px;border-bottom:2px solid rgba(255,255,255,0.15);padding-bottom:10px;margin-bottom:16px;" id="vsTitle">⚔️ VSモード</h2>
 
     <!-- 画面1: メニュー (部屋作成 or 参加) -->
     <div id="vsScreenMenu">
       <p style="font-size:13px;color:#bbb;margin:0 0 16px;line-height:1.6;">
-        参加コードで2〜5人で対戦します。<br>制限時間内に得点(数字)が一番多い人の勝ち。<br>
+        <span id="vsIntro">参加コードで2〜5人で対戦します。<br>制限時間内に得点(数字)が一番多い人の勝ち。<br></span>
         <span id="vsDailyRemain" style="color:#ffd93d;font-size:12px;"></span>
       </p>
       <div style="display:flex;flex-direction:column;gap:14px;">
         <div style="background:rgba(255,255,255,0.05);border-radius:10px;padding:14px;">
-          <div style="font-weight:bold;margin-bottom:8px;">🏠 部屋を作る（ホスト）</div>
-          <label style="font-size:13px;color:#ccc;">制限時間:
+          <div id="vsCreateTitle" style="font-weight:bold;margin-bottom:8px;">🏠 部屋を作る（ホスト）</div>
+          <label style="font-size:13px;color:#ccc;"><span id="vsTimeLbl">制限時間:</span>
             <select id="vsTimeLimit" style="display:none;">
               <option value="60">1分</option>
               <option value="120" selected>2分</option>
               <option value="180">3分</option>
             </select>
-            <button onclick="openSelectPicker('vsTimeLimit','⏱ 制限時間')" style="margin-left:6px;background:linear-gradient(135deg,#334155,#0f172a);color:#e5e7eb;border:1px solid rgba(148,163,184,0.4);padding:4px 12px;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;"><span id="vsTimeLimitLabel">2分</span> ▼</button>
+            <button onclick="openSelectPicker('vsTimeLimit', vt('timePick'))" style="margin-left:6px;background:linear-gradient(135deg,#334155,#0f172a);color:#e5e7eb;border:1px solid rgba(148,163,184,0.4);padding:4px 12px;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;"><span id="vsTimeLimitLabel">2分</span> ▼</button>
           </label>
           <button id="vsCreateBtn" onclick="vsUiCreate()" style="margin-top:10px;width:100%;padding:12px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#f093fb,#f5576c);color:white;">部屋を作成</button>
         </div>
         <div style="background:rgba(255,255,255,0.05);border-radius:10px;padding:14px;">
-          <div style="font-weight:bold;margin-bottom:8px;">🚪 部屋に入る</div>
+          <div id="vsJoinTitle" style="font-weight:bold;margin-bottom:8px;">🚪 部屋に入る</div>
           <input id="vsJoinCode" type="text" maxlength="6" placeholder="参加コード（6文字）" autocapitalize="characters"
                  style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.3);color:#fff;font-size:16px;text-transform:uppercase;letter-spacing:2px;text-align:center;">
           <button id="vsJoinBtn" onclick="vsUiJoin()" style="margin-top:10px;width:100%;padding:12px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#4facfe,#00f2fe);color:white;">入室する</button>
@@ -58376,13 +58436,14 @@ window.addEventListener('load', function(){
         </div>
       </div>
       <div id="vsOnlineLockMsg" style="display:none;background:rgba(252,165,165,0.12);border:1px solid rgba(252,165,165,0.4);border-radius:10px;padding:10px 12px;margin-top:12px;font-size:12px;color:#fca5a5;line-height:1.6;">
-        🔒 インターネット対戦にはログインが必要です（⚙️設定からログイン）。<br>
-        <span style="color:#7dd3fc;">ローカル対戦はログインなしで遊べます。</span>
+        <span id="vsOnlineLockTxt">🔒 インターネット対戦にはログインが必要です（⚙️設定からログイン）。</span><br>
+        <span id="vsLocalNoLogin" style="color:#7dd3fc;">ローカル対戦はログインなしで遊べます。</span>
+        <button type="button" id="vsLoginBenefitBtn" onclick="if(typeof showLoginBenefits==='function') showLoginBenefits('vs')" style="display:block;width:100%;margin-top:8px;padding:9px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:13px;background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff;">🔑 ログインするとできること</button>
       </div>
       <div style="background:rgba(125,211,252,0.08);border:1px solid rgba(125,211,252,0.3);border-radius:10px;padding:14px;margin-top:14px;">
-        <div style="font-weight:bold;margin-bottom:4px;color:#7dd3fc;">📶 ローカル対戦（回数無制限）</div>
-        <div style="font-size:11px;color:#9fb3c8;line-height:1.6;margin-bottom:8px;">同じWi-Fi内の友達と、1日2回の制限なしで対戦できます。</div>
-        <button onclick="vsUiClose();openP2pModal()" style="width:100%;padding:11px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:14px;background:linear-gradient(135deg,#06b6d4,#0369a1);color:#fff;">📶 ローカル対戦をはじめる</button>
+        <div id="vsLocalTitle" style="font-weight:bold;margin-bottom:4px;color:#7dd3fc;">📶 ローカル対戦（回数無制限）</div>
+        <div id="vsLocalDesc" style="font-size:11px;color:#9fb3c8;line-height:1.6;margin-bottom:8px;">同じWi-Fi内の友達と、1日2回の制限なしで対戦できます。</div>
+        <button id="vsLocalBtn" onclick="vsUiClose();openP2pModal()" style="width:100%;padding:11px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:14px;background:linear-gradient(135deg,#06b6d4,#0369a1);color:#fff;">📶 ローカル対戦をはじめる</button>
       </div>
       <p id="vsMenuMsg" style="color:#ff8a8a;font-size:13px;min-height:18px;margin:12px 0 0;text-align:center;"></p>
     </div>
@@ -58390,23 +58451,23 @@ window.addEventListener('load', function(){
     <!-- 画面2: 待機部屋 -->
     <div id="vsScreenRoom" style="display:none;">
       <div style="text-align:center;margin-bottom:14px;">
-        <div style="font-size:13px;color:#bbb;">参加コード</div>
+        <div id="vsCodeLbl" style="font-size:13px;color:#bbb;">参加コード</div>
         <div id="vsRoomCode" style="font-size:32px;font-weight:bold;letter-spacing:6px;color:#f5576c;font-family:monospace;">------</div>
-        <button onclick="vsUiCopyCode()" style="margin-top:4px;padding:4px 12px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#ccc;cursor:pointer;font-size:12px;">📋 コピー</button>
+        <button id="vsCopyBtn" onclick="vsUiCopyCode()" style="margin-top:4px;padding:4px 12px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#ccc;cursor:pointer;font-size:12px;">📋 コピー</button>
       </div>
       <div style="background:rgba(255,255,255,0.05);border-radius:10px;padding:12px;">
-        <div style="font-size:13px;color:#ccc;margin-bottom:8px;">参加者 <span id="vsPlayerCount">0</span>/5</div>
+        <div style="font-size:13px;color:#ccc;margin-bottom:8px;"><span id="vsPlayersLbl">参加者</span> <span id="vsPlayerCount">0</span>/5</div>
         <div id="vsPlayerList" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
       <div id="vsHostControls" style="margin-top:14px;display:none;">
         <button id="vsStartBtn" onclick="vsUiStart()" style="width:100%;padding:14px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:16px;background:linear-gradient(135deg,#43e97b,#38f9d7);color:#0a3a24;">▶ 対戦開始</button>
-        <p style="font-size:12px;color:#999;text-align:center;margin:8px 0 0;">※2人以上で開始できます</p>
+        <p id="vsMinNote" style="font-size:12px;color:#999;text-align:center;margin:8px 0 0;">※2人以上で開始できます</p>
       </div>
       <div id="vsGuestMsg" style="margin-top:14px;font-size:13px;color:#aaa;text-align:center;display:none;">ホストの開始を待っています…</div>
-      <button onclick="vsUiLeave()" style="margin-top:14px;width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#ccc;cursor:pointer;font-size:14px;">退室する</button>
+      <button id="vsLeaveBtn" onclick="vsUiLeave()" style="margin-top:14px;width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#ccc;cursor:pointer;font-size:14px;">退室する</button>
     </div>
 
-    <span class="modal-close" onclick="vsUiClose()" style="background:rgba(255,255,255,0.1);color:white;border-color:rgba(255,255,255,0.2);">閉じる</span>
+    <span id="vsCloseBtn" class="modal-close" onclick="vsUiClose()" style="background:rgba(255,255,255,0.1);color:white;border-color:rgba(255,255,255,0.2);">閉じる</span>
   </div>
 </div>
 
@@ -58830,6 +58891,151 @@ document.addEventListener('keydown', function(e){
 });
 
 // ===== ⚔️ VSモード ロビーUI =====
+// ============================================================
+// 🌐 VSモード (インターネット対戦) の文言 4言語 (ja/en/ko/zh)
+//   vt('key', {param}) で取得。{x} はパラメータで置換。
+// ============================================================
+const VS_T = {
+  ja: {
+    title:'⚔️ VSモード', intro:'参加コードで2〜5人で対戦します。<br>制限時間内に得点(数字)が一番多い人の勝ち。<br>',
+    createTitle:'🏠 部屋を作る（ホスト）', timeLbl:'制限時間:', timePick:'⏱ 制限時間', min:'{n}分',
+    createBtn:'部屋を作成', joinTitle:'🚪 部屋に入る', joinPh:'参加コード（6文字）', joinBtn:'入室する',
+    onlineLock:'🔒 インターネット対戦にはログインが必要です（⚙️設定からログイン）。', localNoLogin:'ローカル対戦はログインなしで遊べます。', loginBtn:'🔑 ログインするとできること',
+    localTitle:'📶 ローカル対戦（回数無制限）', localDesc:'同じWi-Fi内の友達と、1日2回の制限なしで対戦できます。', localBtn:'📶 ローカル対戦をはじめる',
+    codeLbl:'参加コード', copy:'📋 コピー', copied:'✅ コピーしました', players:'参加者', startBtn:'▶ 対戦開始', minNote:'※2人以上で開始できます',
+    guestWait:'ホストの開始を待っています…', leave:'退室する', close:'閉じる', you:'(あなた)',
+    dailyRemain:'本日の残り対戦回数: {n}', dailyPass:' (無料{f} + パス{p})',
+    dailyOut:'本日の対戦回数上限（{n}回）に達しています', nextReset:'次の回復: 日本時間 0:00（あと{h}時間{m}分）',
+    lockOn:'🔒 コード入力を制限中です（あと約{d}日）', lockWarn:'⚠️ 本日のミス {f}/{l}回（あと{r}回でロック）',
+    needLogin:'🔒 インターネット対戦にはログインが必要です', creating:'作成中…', joining:'入室中…', notLoaded:'VS機能を読み込めていません',
+    createFail:'作成に失敗しました', joinFail:'入室に失敗しました', startFail:'開始に失敗しました',
+    startSoon:'⚔️ まもなく開始', go:'スタート！', startIn:'⚔️ 開始まで {s}', resumed:'🔁 対戦に復帰しました', eliminated:'💀 脱落！ トップとの差が{g}を超えました',
+    iceAtk:'❄️ {n} が500破壊！ 氷ブロック×3', bombAtk:'❄️ {n} の大爆弾！ digitScore -500', rescue:'🆘 盤面が詰みました！ 救済アイテム +1（アイテム使用で解消）', opponent:'相手',
+    result:'🏁 対戦結果', youWin:'🎉 あなたの勝ち！', winnerIs:'👑 {n} の勝ち', localResult:'⚠️ ホストからの終了合図が届かなかったため、この端末で結果を集計しました',
+    resumeQ:'前回のVS対戦がまだ続いています（残り約{s}秒）。\n対戦に戻りますか？', resumeTitle:'⚔️ 対戦に復帰', alreadyEnded:'対戦はすでに終了しています。', modeTitle:'⚔️ VSモード',
+    roomClosedLobby:'部屋が閉じられました（ホストが退室しました）', roomClosed:'ホストが退室したため、部屋が閉じられました。\n通常モードに戻ります。',
+    eLogin:'ログインが必要です', eBlocked:'🚫 このアカウントは利用制限中のため、オンライン対戦は利用できません', eCreate:'部屋の作成に失敗しました。もう一度お試しください',
+    eNoRoom:'部屋が見つかりません', eFull:'満員です（最大{n}人）', eHostOnly:'ホストのみ開始できます', eLocked:'コード入力が制限されています（あと約{d}日）',
+    eLen:'コードは6文字です', eNotExist:'その部屋は存在しません（残り{n}回でロック）', eStarted:'その部屋はすでに開始/終了しています', eLockNow:'間違いが{n}回に達したため、{d}日間コード入力を制限しました'
+  },
+  en: {
+    title:'⚔️ VS Mode', intro:'Battle with 2–5 players using a room code.<br>The player with the highest Score(num) when time runs out wins.<br>',
+    createTitle:'🏠 Create a room (host)', timeLbl:'Time limit:', timePick:'⏱ Time limit', min:'{n} min',
+    createBtn:'Create room', joinTitle:'🚪 Join a room', joinPh:'Room code (6 characters)', joinBtn:'Join',
+    onlineLock:'🔒 Online VS requires logging in (log in from ⚙️ Settings).', localNoLogin:'Local VS can be played without logging in.', loginBtn:'🔑 What you can do after logging in',
+    localTitle:'📶 Local VS (unlimited)', localDesc:'Play with friends on the same Wi-Fi, without the 2-per-day limit.', localBtn:'📶 Start local VS',
+    codeLbl:'Room code', copy:'📋 Copy', copied:'✅ Copied', players:'Players', startBtn:'▶ Start match', minNote:'* Needs 2 or more players',
+    guestWait:'Waiting for the host to start…', leave:'Leave room', close:'Close', you:'(you)',
+    dailyRemain:'VS matches left today: {n}', dailyPass:' (free {f} + pass {p})',
+    dailyOut:'You have reached today’s VS limit ({n})', nextReset:'Resets at 0:00 Japan time (in {h}h {m}m)',
+    lockOn:'🔒 Code entry is locked (about {d} days left)', lockWarn:'⚠️ Wrong codes today {f}/{l} ({r} more locks it)',
+    needLogin:'🔒 Online VS requires logging in', creating:'Creating…', joining:'Joining…', notLoaded:'VS could not be loaded',
+    createFail:'Could not create the room', joinFail:'Could not join the room', startFail:'Could not start the match',
+    startSoon:'⚔️ Starting soon', go:'GO!', startIn:'⚔️ Starts in {s}', resumed:'🔁 Rejoined the match', eliminated:'💀 Eliminated! You fell more than {g} behind the leader',
+    iceAtk:'❄️ {n} hit 500 destroys! Ice blocks ×3', bombAtk:'❄️ {n}’s big bomb! digitScore -500', rescue:'🆘 Board stuck! Rescue item +1 (use an item to clear it)', opponent:'Opponent',
+    result:'🏁 Match result', youWin:'🎉 You win!', winnerIs:'👑 {n} wins', localResult:'⚠️ The host’s end signal did not arrive, so this device tallied the result',
+    resumeQ:'Your last VS match is still running (about {s}s left).\nRejoin the match?', resumeTitle:'⚔️ Rejoin match', alreadyEnded:'The match has already ended.', modeTitle:'⚔️ VS Mode',
+    roomClosedLobby:'The room was closed (the host left)', roomClosed:'The host left, so the room was closed.\nReturning to Standard mode.',
+    eLogin:'You need to log in', eBlocked:'🚫 This account is restricted and cannot use online VS', eCreate:'Could not create the room. Please try again',
+    eNoRoom:'Room not found', eFull:'The room is full (max {n})', eHostOnly:'Only the host can start', eLocked:'Code entry is locked (about {d} days left)',
+    eLen:'The code must be 6 characters', eNotExist:'That room does not exist ({n} more tries before lock)', eStarted:'That room has already started or ended', eLockNow:'You entered wrong codes {n} times, so code entry is locked for {d} days'
+  },
+  ko: {
+    title:'⚔️ VS 모드', intro:'참가 코드로 2~5명이 대전합니다.<br>제한 시간 안에 점수(숫자)가 가장 높은 사람이 승리.<br>',
+    createTitle:'🏠 방 만들기 (호스트)', timeLbl:'제한 시간:', timePick:'⏱ 제한 시간', min:'{n}분',
+    createBtn:'방 만들기', joinTitle:'🚪 방 들어가기', joinPh:'참가 코드 (6자)', joinBtn:'입장',
+    onlineLock:'🔒 인터넷 대전은 로그인이 필요합니다 (⚙️설정에서 로그인).', localNoLogin:'로컬 대전은 로그인 없이 플레이할 수 있습니다.', loginBtn:'🔑 로그인하면 할 수 있는 것',
+    localTitle:'📶 로컬 대전 (횟수 무제한)', localDesc:'같은 Wi-Fi의 친구와 하루 2회 제한 없이 대전할 수 있습니다.', localBtn:'📶 로컬 대전 시작',
+    codeLbl:'참가 코드', copy:'📋 복사', copied:'✅ 복사했습니다', players:'참가자', startBtn:'▶ 대전 시작', minNote:'※ 2명 이상이면 시작할 수 있습니다',
+    guestWait:'호스트가 시작하기를 기다리는 중…', leave:'퇴장', close:'닫기', you:'(나)',
+    dailyRemain:'오늘 남은 대전 횟수: {n}', dailyPass:' (무료 {f} + 패스 {p})',
+    dailyOut:'오늘의 대전 횟수 상한({n}회)에 도달했습니다', nextReset:'다음 회복: 일본 시간 0:00 ({h}시간 {m}분 후)',
+    lockOn:'🔒 코드 입력이 제한 중입니다 (약 {d}일 남음)', lockWarn:'⚠️ 오늘의 실수 {f}/{l}회 ({r}회 더 틀리면 잠금)',
+    needLogin:'🔒 인터넷 대전은 로그인이 필요합니다', creating:'만드는 중…', joining:'입장 중…', notLoaded:'VS 기능을 불러오지 못했습니다',
+    createFail:'방을 만들지 못했습니다', joinFail:'입장하지 못했습니다', startFail:'시작하지 못했습니다',
+    startSoon:'⚔️ 곧 시작', go:'스타트!', startIn:'⚔️ 시작까지 {s}', resumed:'🔁 대전에 복귀했습니다', eliminated:'💀 탈락! 1위와의 차이가 {g}을(를) 넘었습니다',
+    iceAtk:'❄️ {n} 님이 500 파괴! 얼음 블록×3', bombAtk:'❄️ {n} 님의 대폭탄! digitScore -500', rescue:'🆘 보드가 막혔습니다! 구제 아이템 +1 (아이템 사용으로 해소)', opponent:'상대',
+    result:'🏁 대전 결과', youWin:'🎉 당신의 승리!', winnerIs:'👑 {n} 님의 승리', localResult:'⚠️ 호스트의 종료 신호가 오지 않아 이 기기에서 결과를 집계했습니다',
+    resumeQ:'지난 VS 대전이 아직 진행 중입니다 (약 {s}초 남음).\n대전에 복귀할까요?', resumeTitle:'⚔️ 대전 복귀', alreadyEnded:'대전은 이미 끝났습니다.', modeTitle:'⚔️ VS 모드',
+    roomClosedLobby:'방이 닫혔습니다 (호스트가 퇴장했습니다)', roomClosed:'호스트가 퇴장하여 방이 닫혔습니다.\n일반 모드로 돌아갑니다.',
+    eLogin:'로그인이 필요합니다', eBlocked:'🚫 이 계정은 이용이 제한되어 인터넷 대전을 이용할 수 없습니다', eCreate:'방을 만들지 못했습니다. 다시 시도해 주세요',
+    eNoRoom:'방을 찾을 수 없습니다', eFull:'정원이 찼습니다 (최대 {n}명)', eHostOnly:'호스트만 시작할 수 있습니다', eLocked:'코드 입력이 제한되어 있습니다 (약 {d}일 남음)',
+    eLen:'코드는 6자입니다', eNotExist:'그 방은 존재하지 않습니다 ({n}회 더 틀리면 잠금)', eStarted:'그 방은 이미 시작/종료되었습니다', eLockNow:'{n}회 틀려서 {d}일간 코드 입력을 제한했습니다'
+  },
+  zh: {
+    title:'⚔️ VS模式', intro:'使用房间码进行2~5人对战。<br>限时内得分(数字)最高的人获胜。<br>',
+    createTitle:'🏠 创建房间（房主）', timeLbl:'限制时间:', timePick:'⏱ 限制时间', min:'{n}分钟',
+    createBtn:'创建房间', joinTitle:'🚪 加入房间', joinPh:'房间码（6个字符）', joinBtn:'加入',
+    onlineLock:'🔒 在线对战需要登录（在⚙️设置中登录）。', localNoLogin:'本地对战无需登录即可游玩。', loginBtn:'🔑 登录后可以做的事',
+    localTitle:'📶 本地对战（次数无限）', localDesc:'与同一Wi-Fi下的朋友对战，不受每天2次的限制。', localBtn:'📶 开始本地对战',
+    codeLbl:'房间码', copy:'📋 复制', copied:'✅ 已复制', players:'参加者', startBtn:'▶ 开始对战', minNote:'※ 2人以上即可开始',
+    guestWait:'正在等待房主开始…', leave:'退出房间', close:'关闭', you:'(你)',
+    dailyRemain:'今日剩余对战次数: {n}', dailyPass:' (免费{f} + 通行证{p})',
+    dailyOut:'已达到今日对战次数上限（{n}次）', nextReset:'下次恢复: 日本时间 0:00（还有{h}小时{m}分钟）',
+    lockOn:'🔒 房间码输入已被限制（约剩{d}天）', lockWarn:'⚠️ 今日输错 {f}/{l}次（再错{r}次将被锁定）',
+    needLogin:'🔒 在线对战需要登录', creating:'创建中…', joining:'加入中…', notLoaded:'无法加载VS功能',
+    createFail:'创建失败', joinFail:'加入失败', startFail:'开始失败',
+    startSoon:'⚔️ 即将开始', go:'开始！', startIn:'⚔️ 距开始 {s}', resumed:'🔁 已回到对战', eliminated:'💀 淘汰！与第一名的差距超过了{g}',
+    iceAtk:'❄️ {n} 破坏了500个！冰块×3', bombAtk:'❄️ {n} 的大炸弹！digitScore -500', rescue:'🆘 棋盘卡死了！救济道具 +1（使用道具即可解除）', opponent:'对手',
+    result:'🏁 对战结果', youWin:'🎉 你赢了！', winnerIs:'👑 {n} 获胜', localResult:'⚠️ 未收到房主的结束信号，已在本设备上统计结果',
+    resumeQ:'上一场VS对战仍在进行中（约剩{s}秒）。\n要回到对战吗？', resumeTitle:'⚔️ 回到对战', alreadyEnded:'对战已经结束。', modeTitle:'⚔️ VS模式',
+    roomClosedLobby:'房间已关闭（房主已退出）', roomClosed:'房主已退出，房间已关闭。\n返回普通模式。',
+    eLogin:'需要登录', eBlocked:'🚫 此账号已被限制，无法使用在线对战', eCreate:'创建房间失败，请重试',
+    eNoRoom:'找不到房间', eFull:'房间已满（最多{n}人）', eHostOnly:'只有房主可以开始', eLocked:'房间码输入已被限制（约剩{d}天）',
+    eLen:'房间码为6个字符', eNotExist:'该房间不存在（再错{n}次将被锁定）', eStarted:'该房间已经开始或结束', eLockNow:'输错已达{n}次，房间码输入将被限制{d}天'
+  }
+}
+function vt(key, p){
+  const lg = (typeof currentLang !== 'undefined' && VS_T[currentLang]) ? currentLang : 'ja'
+  let s = (VS_T[lg] && VS_T[lg][key] != null) ? VS_T[lg][key] : (VS_T.ja[key] != null ? VS_T.ja[key] : key)
+  if(p) for(const k in p) s = s.split('{' + k + '}').join(String(p[k]))
+  return s
+}
+window.vt = vt
+// VSモジュールが返す日本語のエラー文を、今の言語に置き換える
+function _vsTrErr(msg){
+  const m = String(msg || '')
+  let r
+  if(m === 'ログインが必要です') return vt('eLogin')
+  if(m.indexOf('利用制限中') >= 0) return vt('eBlocked')
+  if(m.indexOf('部屋の作成に失敗') === 0) return vt('eCreate')
+  if(m === '部屋が見つかりません') return vt('eNoRoom')
+  if((r = m.match(/^満員です（最大(\d+)人）/))) return vt('eFull', { n:r[1] })
+  if(m === 'ホストのみ開始できます') return vt('eHostOnly')
+  if((r = m.match(/^コード入力が制限されています（あと約(\d+)日）/))) return vt('eLocked', { d:r[1] })
+  if(m === 'コードは6文字です') return vt('eLen')
+  if((r = m.match(/^その部屋は存在しません（残り(\d+)回でロック）/))) return vt('eNotExist', { n:r[1] })
+  if(m.indexOf('その部屋はすでに開始') === 0) return vt('eStarted')
+  if((r = m.match(/^間違いが(\d+)回に達したため、(\d+)日間/))) return vt('eLockNow', { n:r[1], d:r[2] })
+  if((r = m.match(/^本日の対戦回数上限\((\d+)回\)/))) return vt('dailyOut', { n:r[1] }) + '\n' + _vsNextResetText()
+  return m
+}
+// ⏰ VSの1日の回数は日本時間 0:00 に回復する (サーバー側も JST の日付で数えている)
+function _vsNextResetText(){
+  const DAY = 24 * 60 * 60 * 1000, JST = 9 * 60 * 60 * 1000
+  const now = Date.now() + JST
+  const rem = (Math.floor(now / DAY) + 1) * DAY - now
+  return vt('nextReset', { h: Math.floor(rem / 3600000), m: Math.floor((rem % 3600000) / 60000) })
+}
+// 🌐 VSロビー(静的部分)に今の言語を反映
+function _vsApplyI18n(){
+  const set = function(id, txt, html){ const e = document.getElementById(id); if(!e) return; if(html) e.innerHTML = txt; else e.textContent = txt }
+  set('vsTitle', vt('title')); set('vsIntro', vt('intro'), true)
+  set('vsCreateTitle', vt('createTitle')); set('vsTimeLbl', vt('timeLbl'))
+  const sel = document.getElementById('vsTimeLimit')
+  if(sel){ Array.prototype.forEach.call(sel.options, function(o){ o.textContent = vt('min', { n: Math.round(parseInt(o.value, 10) / 60) }) })
+    const lb = document.getElementById('vsTimeLimitLabel'); if(lb && sel.selectedIndex >= 0) lb.textContent = sel.options[sel.selectedIndex].textContent }
+  set('vsCreateBtn', vt('createBtn')); set('vsJoinTitle', vt('joinTitle'))
+  const jc = document.getElementById('vsJoinCode'); if(jc) jc.placeholder = vt('joinPh')
+  set('vsJoinBtn', vt('joinBtn'))
+  set('vsOnlineLockTxt', vt('onlineLock')); set('vsLocalNoLogin', vt('localNoLogin')); set('vsLoginBenefitBtn', vt('loginBtn'))
+  set('vsLocalTitle', vt('localTitle')); set('vsLocalDesc', vt('localDesc')); set('vsLocalBtn', vt('localBtn'))
+  set('vsCodeLbl', vt('codeLbl')); set('vsCopyBtn', vt('copy')); set('vsPlayersLbl', vt('players'))
+  set('vsStartBtn', vt('startBtn')); set('vsMinNote', vt('minNote')); set('vsGuestMsg', vt('guestWait'))
+  set('vsLeaveBtn', vt('leave')); set('vsCloseBtn', vt('close'))
+}
+window._vsApplyI18n = _vsApplyI18n
+
 window.openVsModal = function(){
   // ⚔️ ログインは「インターネット対戦」だけの条件にする。
   //    未ログインでもモーダルは開き、ローカル対戦は使えるようにする。
@@ -58839,6 +59045,8 @@ window.openVsModal = function(){
   window._vsOnlineAvailable = loggedIn
   const m = document.getElementById('vsModal')
   if(!m) return
+  // 🌐 今の言語を反映
+  try { _vsApplyI18n() } catch(e){}
   // メニュー画面を初期表示
   _vsShowScreen('menu')
   const msg = document.getElementById('vsMenuMsg')
@@ -58851,12 +59059,15 @@ window.openVsModal = function(){
     window.vsGetDailyRemaining().then(r=>{
       const el = document.getElementById('vsDailyRemain')
       if(el && r.ok){
-        let t = '本日の残り対戦回数: ' + r.remaining
+        let t = vt('dailyRemain', { n: r.remaining })
         if(r.passRemaining && r.passRemaining > 0){
-          t += ' (無料' + (r.freeRemaining||0) + ' + パス' + r.passRemaining + ')'
+          t += vt('dailyPass', { f: (r.freeRemaining||0), p: r.passRemaining })
         } else {
           t += '/' + (r.limit||2)
         }
+        // ⏰ 使い切っていたら、次に回復する時刻も出す
+        if(r.remaining <= 0) t += '\n' + _vsNextResetText()
+        el.style.whiteSpace = 'pre-line'
         el.textContent = t
       }
     }).catch(()=>{})
@@ -58897,11 +59108,11 @@ function _vsUpdateLockInfo(){
     if(lk.locked){
       box.style.display = ''
       box.style.color = '#fca5a5'
-      box.textContent = '🔒 コード入力を制限中です（あと約' + lk.remainDays + '日）'
+      box.textContent = vt('lockOn', { d: lk.remainDays })
     } else if(lk.fails > 0){
       box.style.display = ''
       box.style.color = '#fbbf24'
-      box.textContent = '⚠️ 本日のミス ' + lk.fails + '/' + lk.limit + '回（あと' + lk.remaining + '回でロック）'
+      box.textContent = vt('lockWarn', { f: lk.fails, l: lk.limit, r: lk.remaining })
     } else {
       box.style.display = 'none'
       box.textContent = ''
@@ -58933,21 +59144,22 @@ window.vsUiCreate = async function(){
   // 🔒 インターネット対戦はログイン必須
   if(!window._vsOnlineAvailable){
     const _m = document.getElementById('vsMenuMsg')
-    if(_m) _m.textContent = '🔒 インターネット対戦にはログインが必要です'
+    if(_m) _m.textContent = vt('needLogin')
+    if(typeof window.showLoginBenefits === 'function') window.showLoginBenefits('vs')
     return
   }
   const msg = document.getElementById('vsMenuMsg')
   // ⚔️ 1日2回制限チェック
   if(typeof window.vsGetDailyRemaining === 'function'){
     const r = await window.vsGetDailyRemaining()
-    if(r.ok && r.remaining <= 0){ if(msg) msg.textContent = '本日の対戦回数上限（'+(r.limit||2)+'回）に達しています'; return }
+    if(r.ok && r.remaining <= 0){ if(msg){ msg.style.whiteSpace = 'pre-line'; msg.textContent = vt('dailyOut', { n: (r.limit||2) }) + '\n' + _vsNextResetText() } return }
   }
-  if(msg) msg.textContent = '作成中…'
+  if(msg) msg.textContent = vt('creating')
   const sel = document.getElementById('vsTimeLimit')
   const tl = sel ? parseInt(sel.value,10) : 120
-  if(typeof window.vsCreateRoom !== 'function'){ if(msg) msg.textContent='VS機能を読み込めていません'; return }
+  if(typeof window.vsCreateRoom !== 'function'){ if(msg) msg.textContent=vt('notLoaded'); return }
   const res = await window.vsCreateRoom(tl)
-  if(!res.ok){ if(msg) msg.textContent = res.error || '作成に失敗しました'; return }
+  if(!res.ok){ if(msg){ msg.style.whiteSpace = 'pre-line'; msg.textContent = res.error ? _vsTrErr(res.error) : vt('createFail') } return }
   _vsShowScreen('room')
 }
 window.vsUiJoin = async function(){
@@ -58958,7 +59170,8 @@ window.vsUiJoin = async function(){
   // 🔒 インターネット対戦はログイン必須
   if(!window._vsOnlineAvailable){
     const _m = document.getElementById('vsMenuMsg')
-    if(_m) _m.textContent = '🔒 インターネット対戦にはログインが必要です'
+    if(_m) _m.textContent = vt('needLogin')
+    if(typeof window.showLoginBenefits === 'function') window.showLoginBenefits('vs')
     return
   }
   const msg = document.getElementById('vsMenuMsg')
@@ -58966,23 +59179,24 @@ window.vsUiJoin = async function(){
   if(typeof window.vsGetCodeLock === 'function'){
     const lk = window.vsGetCodeLock()
     if(lk.locked){
-      if(msg) msg.textContent = '🔒 コード入力は制限中です（あと約' + lk.remainDays + '日）'
+      if(msg) msg.textContent = vt('lockOn', { d: lk.remainDays })
       return
     }
   }
   // ⚔️ 1日2回制限チェック
   if(typeof window.vsGetDailyRemaining === 'function'){
     const r = await window.vsGetDailyRemaining()
-    if(r.ok && r.remaining <= 0){ if(msg) msg.textContent = '本日の対戦回数上限（'+(r.limit||2)+'回）に達しています'; return }
+    if(r.ok && r.remaining <= 0){ if(msg){ msg.style.whiteSpace = 'pre-line'; msg.textContent = vt('dailyOut', { n: (r.limit||2) }) + '\n' + _vsNextResetText() } return }
   }
   const input = document.getElementById('vsJoinCode')
   const code = input ? input.value : ''
-  if(msg) msg.textContent = '入室中…'
-  if(typeof window.vsJoinRoom !== 'function'){ if(msg) msg.textContent='VS機能を読み込めていません'; return }
+  if(msg) msg.textContent = vt('joining')
+  if(typeof window.vsJoinRoom !== 'function'){ if(msg) msg.textContent=vt('notLoaded'); return }
   const res = await window.vsJoinRoom(code)
   if(!res.ok){
     if(msg){
-      msg.textContent = res.error || '入室に失敗しました'
+      msg.style.whiteSpace = 'pre-line'
+      msg.textContent = res.error ? _vsTrErr(res.error) : vt('joinFail')
       msg.style.color = res.locked ? '#fca5a5' : '#ff8a8a'
     }
     if(typeof _vsUpdateLockInfo === 'function') _vsUpdateLockInfo()
@@ -59021,13 +59235,13 @@ window.vsUiCopyCode = function(){
   try { navigator.clipboard.writeText(code) } catch(e){}
 }
 window.vsUiStart = async function(){
-  if(typeof window.vsStartMatch !== 'function'){ alert('VS機能を読み込めていません'); return }
+  if(typeof window.vsStartMatch !== 'function'){ alert(vt('notLoaded')); return }
   const btn = document.getElementById('vsStartBtn')
   if(btn){ btn.disabled = true }
   const res = await window.vsStartMatch()
   if(!res.ok){
     if(btn){ btn.disabled = false }
-    alert(res.error || '開始に失敗しました')
+    alert(res.error ? _vsTrErr(res.error) : vt('startFail'))
   }
   // 成功時は onVsRoomUpdate が status='playing' を受けて全員同時に開始する
 }
@@ -59087,19 +59301,19 @@ function _vsBeginMatch(room, ctx){
   } catch(e){}
 
   // カウントダウン表示 → startAtでプレイ開始
-  _vsShowOverlay('⚔️ まもなく開始', true)
+  _vsShowOverlay(vt('startSoon'), true)
   const cdTimer = setInterval(function(){
     const remain = startAt - Date.now()
     if(remain <= 0){
       clearInterval(cdTimer)
-      _vsShowOverlay('スタート！', false)
+      _vsShowOverlay(vt('go'), false)
       setTimeout(_vsHideOverlay, 800)
       _vsMatchState = 'playing'
       window._vsWaiting = false   // 🔓 破壊ロック解除!
       _vsStartLoops()
     } else {
       const sec = Math.ceil(remain/1000)
-      _vsShowOverlay('⚔️ 開始まで ' + sec, true)
+      _vsShowOverlay(vt('startIn', { s: sec }), true)
     }
   }, 100)
 }
@@ -59119,7 +59333,7 @@ function _vsBeginMatchAfterResume(room, ctx){
   }
   try { if(typeof updateDisplay === 'function') updateDisplay(); else if(typeof render === 'function') render() } catch(e){}
   _vsEnsureHud()
-  _vsShowOverlay('🔁 対戦に復帰しました', false)
+  _vsShowOverlay(vt('resumed'), false)
   setTimeout(_vsHideOverlay, 1200)
   _vsMatchState = 'playing'
   window._vsWaiting = false
@@ -59130,7 +59344,11 @@ let _vsLastIceThreshold = 0   // ❄️ 最後に氷を送った破壊数の閾�
 const VS_ICE_MILESTONE = 500  // この破壊数ごとに相手へ氷3つ
 
 // 対戦中のループ (スコア送信 + タイマー + 脱落判定)
+const VS_END_RETRY_MS = 5000     // ホストが終了を送り直すまで
+const VS_END_GRACE_MS = 15000    // これを過ぎたら各端末で結果を集計
+let _vsEndRetried = false
 function _vsStartLoops(){
+  _vsEndRetried = false
   if(_vsSendTimer) clearInterval(_vsSendTimer)
   if(_vsTickTimer) clearInterval(_vsTickTimer)
   // ⚔️ 攻撃購読を開始
@@ -59148,6 +59366,21 @@ function _vsStartLoops(){
   }, 700)
   // 残り時間表示 + 終了判定 + 脱落判定 (0.25秒ごと)
   _vsTickTimer = setInterval(function(){
+    // ⏳ 時間切れ後、ホストの終了合図(status='ended')が届かないまま一定時間たったら
+    //    この端末で結果を集計して終わる (ホストの通信切れ・アプリ終了で固まらないように)
+    if(_vsMatchState === 'ending'){
+      const over = Date.now() - _vsEndAt
+      // ホスト自身は 5秒後にもう一度だけ終了を送り直す
+      if(over > VS_END_RETRY_MS && !_vsEndRetried && window.vsGetState && window.vsGetState().isHost && typeof window.vsEndMatch === 'function'){
+        _vsEndRetried = true
+        try { window.vsEndMatch() } catch(e){}
+      }
+      if(over > VS_END_GRACE_MS){
+        _vsFinishMatch(_vsLastRoom || { players:{} }, { localTally: true })
+        try { _vsRemoveHud() } catch(e){}
+      }
+      return
+    }
     if(_vsMatchState !== 'playing') return
     const remain = Math.max(0, _vsEndAt - Date.now())
     _vsUpdateHud(remain)
@@ -59200,7 +59433,7 @@ function _vsCheckElimination(){
       try { window.p2pSendDead() } catch(e){}
     }
     if(typeof window.vsMarkDead === 'function') window.vsMarkDead()
-    _vsShowOverlay('💀 脱落！ トップとの差が' + VS_ELIMINATION_GAP + 'を超えました', true)
+    _vsShowOverlay(vt('eliminated', { g: VS_ELIMINATION_GAP }), true)
     setTimeout(_vsHideOverlay, 2500)
   }
 }
@@ -59530,7 +59763,7 @@ function _p2pBeginBattle(sec){
     const remain = startAt - Date.now()
     if(remain <= 0){
       clearInterval(cd)
-      _vsShowOverlay('スタート！', false)
+      _vsShowOverlay(vt('go'), false)
       setTimeout(_vsHideOverlay, 800)
       _vsMatchState = 'playing'
       window._vsWaiting = false
@@ -59664,7 +59897,7 @@ window.onVsAttackReceived = function(atk){
   if(type === 'milestone_ice'){
     // ❄️ 相手が500破壊到達 → 氷ブロック3つ (digitScore減少なし)
     try { _vsDropIceOnMe(3) } catch(e){}
-    _vsShowAttackToast('❄️ ' + _vsEsc(atk.fromName||'相手') + ' が500破壊！ 氷ブロック×3')
+    _vsShowAttackToast(vt('iceAtk', { n: _vsEsc(atk.fromName||vt('opponent')) }))
     setTimeout(_vsCheckDeadlockRescue, 100)
     return
   }
@@ -59677,7 +59910,7 @@ window.onVsAttackReceived = function(atk){
     }
   } catch(e){}
   try { _vsDropIceOnMe(5) } catch(e){}
-  _vsShowAttackToast('❄️ ' + _vsEsc(atk.fromName||'相手') + ' の大爆弾！ digitScore -500')
+  _vsShowAttackToast(vt('bombAtk', { n: _vsEsc(atk.fromName||vt('opponent')) }))
   setTimeout(_vsCheckDeadlockRescue, 100)
 }
 
@@ -59738,7 +59971,7 @@ function _vsCheckDeadlockRescue(){
       if(typeof render === 'function') render()
     }
   } catch(e){}
-  _vsShowAttackToast('🆘 盤面が詰みました！ 救済アイテム +1（アイテム使用で解消）')
+  _vsShowAttackToast(vt('rescue'))
 }
 
 // 攻撃トースト表示
@@ -59844,8 +60077,11 @@ function _vsShowResult(players, ctx){
   const iWon = winner && winner.uid === me
   let html = '<div style="position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);">'
   html += '<div style="background:linear-gradient(145deg,#1a1a2e,#2a1e3e);border-radius:16px;padding:24px;max-width:360px;width:90%;color:#eee;border:1px solid rgba(255,255,255,0.15);">'
-  html += '<h2 style="text-align:center;margin:0 0 4px;color:#fff;">🏁 対戦結果</h2>'
-  html += '<div style="text-align:center;font-size:20px;font-weight:bold;margin:10px 0;color:'+(iWon?'#ffd93d':'#bbb')+';">'+(iWon?'🎉 あなたの勝ち！':'👑 '+_vsEsc(winner?winner.name:'?')+' の勝ち')+'</div>'
+  html += '<h2 style="text-align:center;margin:0 0 4px;color:#fff;">' + vt('result') + '</h2>'
+  html += '<div style="text-align:center;font-size:20px;font-weight:bold;margin:10px 0;color:'+(iWon?'#ffd93d':'#bbb')+';">'+(iWon?vt('youWin'):vt('winnerIs', { n: _vsEsc(winner?winner.name:'?') }))+'</div>'
+  if(ctx && ctx.localTally){
+    html += '<div style="font-size:11px;color:#fbbf24;text-align:center;line-height:1.5;margin:4px 0;">' + vt('localResult') + '</div>'
+  }
   html += '<div style="display:flex;flex-direction:column;gap:6px;margin:14px 0;">'
   players.forEach((p,i)=>{
     const isMe = (p.uid === me)
@@ -59856,7 +60092,7 @@ function _vsShowResult(players, ctx){
           + '<span style="font-weight:bold;">'+_vsFmtScore(p.digitScore||0)+'</span></div>'
   })
   html += '</div>'
-  html += '<button onclick="vsResultClose()" style="width:100%;padding:12px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#4facfe,#00f2fe);color:white;">閉じる</button>'
+  html += '<button onclick="vsResultClose()" style="width:100%;padding:12px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#4facfe,#00f2fe);color:white;">' + vt('close') + '</button>'
   html += '</div></div>'
   let box = document.getElementById('vsResultBox')
   if(!box){ box = document.createElement('div'); box.id='vsResultBox'; document.body.appendChild(box) }
@@ -59897,7 +60133,7 @@ window._vsTryResume = async function(){
   const go = function(){ _vsDoResume(rec.code) }
   const no = function(){ _vsResumeClear() }
   if(typeof appConfirm === 'function'){
-    appConfirm('前回のVS対戦がまだ続いています（残り約' + sec + '秒）。\n対戦に戻りますか？', go, { icon:'⚔️', title:'⚔️ 対戦に復帰', onNo: no })
+    appConfirm(vt('resumeQ', { s: sec }), go, { icon:'⚔️', title:vt('resumeTitle'), onNo: no })
   }
 }
 async function _vsDoResume(code){
@@ -59905,7 +60141,7 @@ async function _vsDoResume(code){
   const chk = await window.vsCheckResume(code)
   if(!chk.ok){
     _vsResumeClear()
-    if(typeof appAlert === 'function') appAlert('対戦はすでに終了しています。', { icon:'⚔️', title:'⚔️ VSモード' })
+    if(typeof appAlert === 'function') appAlert(vt('alreadyEnded'), { icon:'⚔️', title:vt('modeTitle') })
     return
   }
   window._vsResumeStarting = true
@@ -59961,13 +60197,13 @@ window.onVsRoomUpdate = function(room, ctx){
       // ロビーで待っていた: メニュー画面に戻してお知らせ (閉じれば通常モードへ)
       _vsShowScreen('menu')
       const msg = document.getElementById('vsMenuMsg')
-      if(msg) msg.textContent = '部屋が閉じられました（ホストが退室しました）'
+      if(msg) msg.textContent = vt('roomClosedLobby')
       return
     }
     // 対戦中/開始直前だった: 通常モードへ戻してお知らせ
     if(m){ m.classList.remove('open'); m.setAttribute('aria-hidden','true') }
     _vsExitToStandard()
-    if(typeof appAlert === 'function') appAlert('ホストが退室したため、部屋が閉じられました。\n通常モードに戻ります。', { icon:'⚔️', title:'⚔️ VSモード' })
+    if(typeof appAlert === 'function') appAlert(vt('roomClosed'), { icon:'⚔️', title:vt('modeTitle') })
     return
   }
 
@@ -59975,7 +60211,9 @@ window.onVsRoomUpdate = function(room, ctx){
   const status = room.status || 'waiting'
   if(status === 'playing'){
     _vsEnsureHud()
-    if(_vsMatchState === 'idle' || _vsMatchState === 'ended'){
+    // ※ この端末で集計済み(時間切れ後)の部屋が 'playing' のまま届いても、再開はしない
+    const _timeUp = room.endAt && Date.now() >= room.endAt
+    if((_vsMatchState === 'idle' || _vsMatchState === 'ended') && !_timeUp){
       _vsBeginMatch(room, ctx)
     }
     return
@@ -60003,7 +60241,7 @@ window.onVsRoomUpdate = function(room, ctx){
       const isMe = (ctx && p.uid === ctx.myUid)
       const row = document.createElement('div')
       row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:'+(isMe?'rgba(245,87,108,0.18)':'rgba(255,255,255,0.04)')+';'
-      row.innerHTML = (isHost?'👑 ':'👤 ') + '<span style="font-weight:bold;">'+_vsEsc(p.name||'Player')+'</span>' + (isMe?' <span style="font-size:11px;color:#f5576c;">(あなた)</span>':'')
+      row.innerHTML = (isHost?'👑 ':'👤 ') + '<span style="font-weight:bold;">'+_vsEsc(p.name||'Player')+'</span>' + (isMe?' <span style="font-size:11px;color:#f5576c;">' + vt('you') + '</span>':'')
       listEl.appendChild(row)
     })
   }
@@ -62764,7 +63002,9 @@ function _doResetAllSaveData(){
     }
     const savedName = (typeof window.getLocalUsername === 'function') ? window.getLocalUsername() : '';
     if(!savedName){
-      evAlert((typeof t === 'function' ? t('globalRankNoUsername') : '先にユーザー名を設定してください'), '⚠️');
+      // 未ログイン: 毎ゲーム出すとしつこいので、3日に1回だけ「ログインするとできること」を案内
+      if(typeof window.showLoginBenefits === 'function') window.showLoginBenefits('event', { throttleKey:'event' });
+      else evAlert((typeof t === 'function' ? t('globalRankNoUsername') : '先にユーザー名を設定してください'), '⚠️');
       return false;
     }
     // 🔒 イベントは UID 必須。
@@ -62784,7 +63024,8 @@ function _doResetAllSaveData(){
       return false;
     }
     if(!_uid){
-      evAlert('イベントランキングへの参加にはログインが必要です\n⚙️設定 からログインしてください', '🔒');
+      if(typeof window.showLoginBenefits === 'function') window.showLoginBenefits('event');
+      else evAlert('イベントランキングへの参加にはログインが必要です\n⚙️設定 からログインしてください', '🔒');
       return false;
     }
     const entryRef = ref(db, EVENT_RANK_PATH + '/' + _uid);
