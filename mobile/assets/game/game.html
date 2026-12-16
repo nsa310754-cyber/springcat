@@ -139,6 +139,8 @@
   ║ 例外:                                                          ║
   ║   - 表示閾値以上で '∞' を返す場合 (fmtSP / fmtStar など)       ║
   ║   - score(破壊数)など整数で扱う性質のもの                     ║
+  ║   - 得点(数字): 設定「数の名前で表示」ON の時だけ               ║
+  ║     1.23 million 〜 centillion (それ以上は e+)                  ║
   ╚════════════════════════════════════════════════════════════════╝
 -->
 <html lang="ja"><head>
@@ -6908,6 +6910,18 @@ Tブロック専用: 1</div>
         </div>
         <label class="toggle-switch">
           <input type="checkbox" id="cfg_scrollBoard" onchange="applySettings()">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
+      <!-- 🔤 得点(数字)を数の名前で表示 -->
+      <div class="settings-row">
+        <div class="settings-label">
+          <span data-i18n="cfgDigitNames">得点を数の名前で表示</span>
+          <small data-i18n="cfgDigitNamesDesc">得点(数字)を 1.23e+6 ではなく 1.23 million のように表示します (centillion まで。それより大きい数は e+ 表示)</small>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="cfg_digitNames" onchange="applySettings();try{ if(typeof window.render==='function') window.render() }catch(e){}">
           <span class="toggle-slider"></span>
         </label>
       </div>
@@ -21189,6 +21203,7 @@ const SETTINGS_KEY = 'blockdestory_settings'
 let cfg = {
   fixedSize:   false,
   scrollBoard: false,   // 📜 盤面が画面外に出てもスクロールで見られるようにする
+  digitNames:  false,   // 🔤 得点(数字)を 1.23 million のように数の名前で表示 (centillion まで)
   showBase64:  false,
   blockSize:   30,
   textSize:    'medium',
@@ -21500,6 +21515,7 @@ function openSettings(){
   try { if(typeof window._syncCommModeToggle === 'function') window._syncCommModeToggle() } catch(e){}
   document.getElementById('cfg_fixedSize').checked  = cfg.fixedSize
   { const _sb = document.getElementById('cfg_scrollBoard'); if(_sb) _sb.checked = (cfg.scrollBoard === true) }
+  { const _dn = document.getElementById('cfg_digitNames'); if(_dn) _dn.checked = (cfg.digitNames === true) }
   document.getElementById('cfg_hoverAnim').checked  = cfg.hoverAnim
   document.getElementById('cfg_blockAnim').checked  = cfg.blockAnim
   try { document.getElementById('cfg_fallAnim').checked = (cfg.fallAnim === true) } catch(e){}
@@ -21810,6 +21826,7 @@ function applySettings(){
   // 読み取り
   cfg.fixedSize   = document.getElementById('cfg_fixedSize').checked
   { const _sb = document.getElementById('cfg_scrollBoard'); cfg.scrollBoard = _sb ? _sb.checked : false }
+  { const _dn = document.getElementById('cfg_digitNames'); cfg.digitNames = _dn ? _dn.checked : false }
   cfg.hoverAnim   = document.getElementById('cfg_hoverAnim').checked
   cfg.blockAnim   = document.getElementById('cfg_blockAnim').checked
   try { cfg.fallAnim = !!document.getElementById('cfg_fallAnim').checked } catch(e){}
@@ -40274,7 +40291,48 @@ function bnPow(a, p){
 
 // 💯 100万超は常に科学的表示 (小数点第2位までに固定)
 //    1.8e+308 超は BigNum 形式で受け取り "1.23e+500" のように表示
+// 🔤 数の名前 (short scale): index n → 10^(3n+3)。1=million … 100=centillion
+const _NUM_NAMES_SMALL = ['', 'million', 'billion', 'trillion', 'quadrillion', 'quintillion', 'sextillion', 'septillion', 'octillion', 'nonillion']
+const _NUM_NAMES_UNITS = ['', 'un', 'duo', 'tre', 'quattuor', 'quin', 'sex', 'septen', 'octo', 'novem']
+const _NUM_NAMES_TENS  = ['', 'dec', 'vigint', 'trigint', 'quadragint', 'quinquagint', 'sexagint', 'septuagint', 'octogint', 'nonagint']
+function _numIllionName(n){
+  if(n >= 1 && n <= 9) return _NUM_NAMES_SMALL[n]
+  if(n >= 10 && n <= 99) return _NUM_NAMES_UNITS[n % 10] + _NUM_NAMES_TENS[Math.floor(n / 10)] + 'illion'
+  if(n === 100) return 'centillion'
+  return ''
+}
+// 1e6 以上 1e306 未満を "1.23 million" 形式に。範囲外は '' (呼び出し側で e+ 表示)
+//   log10 (仮数・指数) で受けるので BigNum でも Number でも同じ処理
+function _fmtNumNamesLog(m, e){
+  if(!(m > 0) || !isFinite(e) || e < 6) return ''
+  let g = Math.floor(e / 3)                       // 10^(3g) 単位
+  let mant = m * Math.pow(10, e - 3 * g)          // 1 〜 999.99…
+  if(+mant.toFixed(2) >= 1000){ g += 1; mant = mant / 1000 }   // 999.999 million → 1.00 billion
+  const name = _numIllionName(g - 1)
+  if(!name) return ''                             // centillion (1e303〜) を超えた
+  return mant.toFixed(2) + ' ' + name
+}
+function _fmtDigitNames(v){
+  if(!(typeof cfg !== 'undefined' && cfg && cfg.digitNames === true)) return ''
+  try {
+    if(isBigNum(v)){
+      if(isBigNum(v.e)) return ''
+      const e = Number(v.e)
+      if(!isFinite(e) || e >= 306) return ''
+      const neg = v.m < 0
+      const r = _fmtNumNamesLog(Math.abs(v.m), e)
+      return r ? (neg ? '-' : '') + r : ''
+    }
+    const n = +v || 0
+    if(!isFinite(n) || Math.abs(n) < 1e6) return ''
+    const a = Math.abs(n), e = Math.floor(Math.log10(a))
+    const r = _fmtNumNamesLog(a / Math.pow(10, e), e)
+    return r ? (n < 0 ? '-' : '') + r : ''
+  } catch(err){ return '' }
+}
 function fmtDigitScore(v){
+  // 🔤 設定ON: 1.23 million 〜 centillion (範囲外は下の通常表示)
+  { const _nm = _fmtDigitNames(v); if(_nm) return _nm }
   // 📏 BigNum 対応: { m, e, _isBigNum:true } 形式なら独自表示
   if(isBigNum(v)){
     return bnToString(v)
@@ -47740,6 +47798,8 @@ const I18N = {
     cfgFixedSizeDesc:                  'グリッドサイズに関わらず 15×15 相当の表示面積に自動調整',
     cfgScrollBoard:                    '盤面をスクロールできるようにする',
     cfgScrollBoardDesc:                '盤面が画面からはみ出しても、盤面の中を上下左右にスクロールして見られます',
+    cfgDigitNames:                     '得点を数の名前で表示',
+    cfgDigitNamesDesc:                 '得点(数字)を 1.23e+6 ではなく 1.23 million のように表示します (centillion まで。それより大きい数は e+ 表示)',
     cfgStreamerTitle:                  '配信者向け設定',
     cfgBlockSize:                  'ブロックサイズ',
     cfgBlockDisplay:'🧱 ブロックの表示', cfgBlockDisplayDesc:'ブロックを文字と色/文字のみ/色のみで表示', cfgBlockDisplayBoth:'文字と色', cfgBlockDisplayText:'文字のみ', cfgBlockDisplayColor:'色のみ', cfgConsoleLog:'🪵 ログ出力', cfgConsoleLogDesc:'開発者コンソールへのログ(動作記録)を出すか', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 ログ確認', logViewerTitle:'ログ確認', logViewerAll:'すべて', logViewerWarn:'警告以上', logViewerError:'エラーのみ', logViewerCopy:'コピー', logViewerClear:'消去', logViewerCopied:'📋 ログをコピーしました', logViewerClearConfirm:'記録したログをすべて消去しますか？', logViewerEmpty:'ログはまだありません', logViewerInfo:'新しい順に表示 (最新500件まで記録)', cfgRestrictSize:'🎯 制限モードの盤面サイズ', cfgRestrictSizeDesc:'制限モードのグリッドの大きさ (変更すると破壊数・アイテムも最初からやり直し)',
@@ -50313,6 +50373,8 @@ const I18N = {
     cfgFixedSizeDesc:                  'Auto-adjust block size to match 15×15 regardless of grid size',
     cfgScrollBoard:                    'Make the board scrollable',
     cfgScrollBoardDesc:                'If the board is bigger than the screen, scroll inside it up/down/left/right to see all of it',
+    cfgDigitNames:                     'Show score with number names',
+    cfgDigitNamesDesc:                 'Shows Score(num) as 1.23 million instead of 1.23e+6 (up to centillion; larger numbers use e+)',
     cfgStreamerTitle:                  'Streamer Settings',
     cfgBlockSize:                  'Block Size',
     cfgBlockDisplay:'🧱 Block Display', cfgBlockDisplayDesc:'Show blocks as text+color / text only / color only', cfgBlockDisplayBoth:'Text+Color', cfgBlockDisplayText:'Text only', cfgBlockDisplayColor:'Color only', cfgConsoleLog:'🪵 Logging', cfgConsoleLogDesc:'Write logs (activity records) to the developer console', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 View Logs', logViewerTitle:'Logs', logViewerAll:'All', logViewerWarn:'Warnings+', logViewerError:'Errors only', logViewerCopy:'Copy', logViewerClear:'Clear', logViewerCopied:'📋 Logs copied', logViewerClearConfirm:'Clear all recorded logs?', logViewerEmpty:'No logs yet', logViewerInfo:'Newest first (last 500 entries kept)', cfgRestrictSize:'🎯 Restriction board size', cfgRestrictSizeDesc:'Grid size for Restriction mode (changing restarts the game, including destroys and items)',
@@ -53374,6 +53436,8 @@ const I18N = {
     cfgFixedSizeDesc:                  '그리드 크기에 관계없이 15×15 상당의 표시 영역으로 자동 조정',
     cfgScrollBoard:                    '보드를 스크롤할 수 있게 하기',
     cfgScrollBoardDesc:                '보드가 화면 밖으로 나가도 보드 안을 상하좌우로 스크롤해서 볼 수 있습니다',
+    cfgDigitNames:                     '점수를 수의 이름으로 표시',
+    cfgDigitNamesDesc:                 '점수(숫자)를 1.23e+6 대신 1.23 million 처럼 표시합니다 (centillion 까지. 그보다 큰 수는 e+ 표시)',
     cfgStreamerTitle:                  '스트리머 설정',
     cfgBlockSize:                  '블록 크기',
     cfgBlockDisplay:'🧱 블록 표시', cfgBlockDisplayDesc:'블록을 문자+색/문자만/색만으로 표시', cfgBlockDisplayBoth:'문자+색', cfgBlockDisplayText:'문자만', cfgBlockDisplayColor:'색만', cfgConsoleLog:'🪵 로그 출력', cfgConsoleLogDesc:'개발자 콘솔에 로그(동작 기록)를 출력할지', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 로그 확인', logViewerTitle:'로그 확인', logViewerAll:'전체', logViewerWarn:'경고 이상', logViewerError:'오류만', logViewerCopy:'복사', logViewerClear:'지우기', logViewerCopied:'📋 로그를 복사했습니다', logViewerClearConfirm:'기록된 로그를 모두 지울까요?', logViewerEmpty:'아직 로그가 없습니다', logViewerInfo:'최신순 표시 (최근 500건까지 기록)', cfgRestrictSize:'🎯 제한 모드 판 크기', cfgRestrictSizeDesc:'제한 모드의 그리드 크기 (변경하면 파괴수·아이템도 처음부터 다시 시작)',
@@ -55851,6 +55915,8 @@ const I18N = {
     cfgFixedSizeDesc:                  '无论网格大小，自动调整为15×15的显示面积',
     cfgScrollBoard:                    '允许滚动棋盘',
     cfgScrollBoardDesc:                '棋盘超出屏幕时，可以在棋盘内上下左右滚动查看',
+    cfgDigitNames:                     '用数的名称显示得分',
+    cfgDigitNamesDesc:                 '将得分(数字)显示为 1.23 million 而不是 1.23e+6 (最大到 centillion，更大的数用 e+ 显示)',
     cfgStreamerTitle:                  '直播者设置',
     cfgBlockSize:                  '方块大小',
     cfgBlockDisplay:'🧱 方块显示', cfgBlockDisplayDesc:'以文字+颜色/仅文字/仅颜色显示方块', cfgBlockDisplayBoth:'文字+颜色', cfgBlockDisplayText:'仅文字', cfgBlockDisplayColor:'仅颜色', cfgConsoleLog:'🪵 日志输出', cfgConsoleLogDesc:'是否向开发者控制台输出日志(运行记录)', cfgConsoleLogOn:'ON', cfgConsoleLogOff:'OFF', logViewerOpen:'📜 查看日志', logViewerTitle:'查看日志', logViewerAll:'全部', logViewerWarn:'警告以上', logViewerError:'仅错误', logViewerCopy:'复制', logViewerClear:'清除', logViewerCopied:'📋 已复制日志', logViewerClearConfirm:'要清除所有记录的日志吗？', logViewerEmpty:'暂无日志', logViewerInfo:'按时间倒序显示 (最多记录最新500条)', cfgRestrictSize:'🎯 限制模式棋盘大小', cfgRestrictSizeDesc:'限制模式的网格大小 (更改后破坏数和道具也会从头开始)',
