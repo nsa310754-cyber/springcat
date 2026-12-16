@@ -58490,17 +58490,17 @@ window.addEventListener('load', function(){
 <!-- ========== 📶 ローカル対戦 (WebRTC P2P / サーバー不要) ========== -->
 <div id="p2pModal" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-content" style="max-width:420px;background:linear-gradient(145deg,#0f2027,#203a43);color:#eee;border:1px solid rgba(255,255,255,0.12);">
-    <h2 style="color:#7dd3fc;font-size:19px;border-bottom:2px solid rgba(255,255,255,0.15);padding-bottom:10px;margin-bottom:12px;">📶 ローカル対戦</h2>
+    <h2 style="color:#7dd3fc;font-size:19px;border-bottom:2px solid rgba(255,255,255,0.15);padding-bottom:10px;margin-bottom:12px;" id="p2pTitle">📶 ローカル対戦</h2>
 
     <!-- メニュー -->
     <div id="p2pScreenMenu">
-      <p style="font-size:12px;color:#9fb3c8;line-height:1.7;margin:0 0 14px;">
+      <p id="p2pIntro" style="font-size:12px;color:#9fb3c8;line-height:1.7;margin:0 0 14px;">
         同じWi-Fi内の友達と<b>回数無制限</b>で対戦できます。<br>
         サーバーを使わないので通信料も制限もありません。<br>
         <span style="color:#fbbf24;">※ 接続コードをLINE等で送り合ってください</span>
       </p>
-      <button onclick="p2pHostStart()" style="width:100%;padding:13px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#06b6d4,#0369a1);color:#fff;margin-bottom:10px;">🏠 部屋を作る（ホスト）</button>
-      <button onclick="p2pGuestStart()" style="width:100%;padding:13px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#22c55e,#15803d);color:#fff;">🚪 参加する（ゲスト）</button>
+      <button id="p2pHostBtn" onclick="p2pHostStart()" style="width:100%;padding:13px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#06b6d4,#0369a1);color:#fff;margin-bottom:10px;">🏠 部屋を作る（ホスト）</button>
+      <button id="p2pGuestBtn" onclick="p2pGuestStart()" style="width:100%;padding:13px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#22c55e,#15803d);color:#fff;">🚪 参加する（ゲスト）</button>
       <p id="p2pMenuMsg" style="color:#fca5a5;font-size:12px;min-height:16px;margin:12px 0 0;text-align:center;"></p>
     </div>
 
@@ -58511,7 +58511,7 @@ window.addEventListener('load', function(){
 
       <div id="p2pOutArea" style="display:none;margin-bottom:12px;">
         <textarea id="p2pOutCode" readonly rows="3" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.35);color:#7dd3fc;font-family:monospace;font-size:11px;resize:none;word-break:break-all;"></textarea>
-        <button onclick="p2pCopyOut()" style="margin-top:6px;width:100%;padding:9px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;background:linear-gradient(135deg,#0ea5e9,#0369a1);color:#fff;font-size:13px;">📋 コードをコピー</button>
+        <button id="p2pCopyBtn" onclick="p2pCopyOut()" style="margin-top:6px;width:100%;padding:9px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;background:linear-gradient(135deg,#0ea5e9,#0369a1);color:#fff;font-size:13px;">📋 コードをコピー</button>
       </div>
 
       <div id="p2pInArea" style="display:none;margin-bottom:12px;">
@@ -58520,27 +58520,27 @@ window.addEventListener('load', function(){
       </div>
 
       <div id="p2pStatus" style="font-size:12px;color:#fbbf24;text-align:center;min-height:16px;"></div>
-      <button onclick="p2pReset()" style="margin-top:12px;width:100%;padding:9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#ccc;cursor:pointer;font-size:13px;">↩ やり直す</button>
+      <button id="p2pRetryBtn" onclick="p2pReset()" style="margin-top:12px;width:100%;padding:9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#ccc;cursor:pointer;font-size:13px;">↩ やり直す</button>
     </div>
 
     <!-- 接続完了 -->
     <div id="p2pScreenReady" style="display:none;text-align:center;">
       <div style="font-size:40px;">🔗</div>
-      <div style="font-weight:bold;color:#4ade80;font-size:16px;margin:6px 0;">接続しました！</div>
+      <div id="p2pConnectedLbl" style="font-weight:bold;color:#4ade80;font-size:16px;margin:6px 0;">接続しました！</div>
       <div id="p2pPeerName" style="font-size:13px;color:#9fb3c8;margin-bottom:14px;">-</div>
-      <label style="display:block;font-size:13px;color:#ccc;margin-bottom:10px;">制限時間:
+      <label style="display:block;font-size:13px;color:#ccc;margin-bottom:10px;"><span id="p2pTimeLbl">制限時間:</span>
         <select id="p2pTimeLimit" style="display:none;">
           <option value="60">1分</option>
           <option value="120" selected>2分</option>
           <option value="180">3分</option>
         </select>
-        <button onclick="openSelectPicker('p2pTimeLimit','⏱ 制限時間')" style="margin-left:6px;background:linear-gradient(135deg,#334155,#0f172a);color:#e5e7eb;border:1px solid rgba(148,163,184,0.4);padding:5px 12px;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;"><span id="p2pTimeLimitLabel">2分</span> ▼</button>
+        <button onclick="openSelectPicker('p2pTimeLimit', vt('timePick'))" style="margin-left:6px;background:linear-gradient(135deg,#334155,#0f172a);color:#e5e7eb;border:1px solid rgba(148,163,184,0.4);padding:5px 12px;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;"><span id="p2pTimeLimitLabel">2分</span> ▼</button>
       </label>
       <button id="p2pStartBtn" onclick="p2pStartBattle()" style="width:100%;padding:14px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:16px;background:linear-gradient(135deg,#43e97b,#38f9d7);color:#0a3a24;">▶ 対戦開始</button>
       <p id="p2pReadyMsg" style="font-size:12px;color:#9fb3c8;margin:10px 0 0;"></p>
     </div>
 
-    <span class="modal-close" onclick="p2pCloseModal()" style="background:rgba(255,255,255,0.1);color:white;border-color:rgba(255,255,255,0.2);">閉じる</span>
+    <span id="p2pCloseBtn" class="modal-close" onclick="p2pCloseModal()" style="background:rgba(255,255,255,0.1);color:white;border-color:rgba(255,255,255,0.2);">閉じる</span>
   </div>
 </div>
 
@@ -59035,6 +59035,70 @@ function _vsApplyI18n(){
   set('vsLeaveBtn', vt('leave')); set('vsCloseBtn', vt('close'))
 }
 window._vsApplyI18n = _vsApplyI18n
+// 📶 ローカル対戦 (P2P) の文言 4言語 — VS_T に追加して vt() で使う
+Object.assign(VS_T.ja, {
+  pTitle:'📶 ローカル対戦', pIntro:'同じWi-Fi内の友達と<b>回数無制限</b>で対戦できます。<br>サーバーを使わないので通信料も制限もありません。<br><span style="color:#fbbf24;">※ 接続コードをLINE等で送り合ってください</span>',
+  pHost:'🏠 部屋を作る（ホスト）', pGuest:'🚪 参加する（ゲスト）', pCopyCode:'📋 コードをコピー', pInPh:'相手のコードを貼り付け', pOk:'✅ 決定', pRetry:'↩ やり直す',
+  pConnected:'接続しました！', pConnectedPeer:'相手と接続済み', pPeer:'相手: {n}', pRematch:'そのまま再戦できます', pResult:'📶 ローカル対戦 結果', pYou:'あなた',
+  pUnsupported:'この端末/ブラウザはローカル対戦に対応していません', pDisconnected:'接続が切れました', pNotConnected:'接続が切れています',
+  pH1Title:'① あなたのコードを相手に送る', pH1Desc:'コードをコピーして相手に送ってください。相手から返ってきたコードを②に貼り付けます。', pPreparing:'接続情報を準備中…',
+  pGenFail:'コード生成に失敗しました', pH2Title:'① コードを送る → ② 相手のコードを貼る', pWaitPeer:'相手のコード待ち', pError:'エラー: {e}',
+  pG1Title:'① 相手のコードを貼り付ける', pG1Desc:'ホストから送られたコードを貼り付けて決定を押すと、返信用コードが出ます。', pPasteCode:'コードを貼り付けてください',
+  pBadCode:'コードの形式が正しくありません', pNeedHostCode:'ホストのコードを貼ってください', pConnecting:'接続中…', pAnsFail:'返信コードの生成に失敗',
+  pG2Title:'② このコードをホストに送り返す', pG2Wait:'ホストが貼り付けると接続されます', pNeedAnswer:'相手の返信コードを貼ってください', pConnErr:'接続エラー: {e}',
+  pCopied:'コピーしました', pCopyFail:'コピーできませんでした。手動で選択してください', pStartSoon:'📶 まもなく開始', pStartIn:'📶 開始まで {s}'
+})
+Object.assign(VS_T.en, {
+  pTitle:'📶 Local VS', pIntro:'Battle friends on the same Wi-Fi with <b>no match limit</b>.<br>No server is used, so there are no data charges or limits.<br><span style="color:#fbbf24;">* Send each other the connection code (via LINE, etc.)</span>',
+  pHost:'🏠 Create a room (host)', pGuest:'🚪 Join (guest)', pCopyCode:'📋 Copy code', pInPh:'Paste the other player’s code', pOk:'✅ OK', pRetry:'↩ Start over',
+  pConnected:'Connected!', pConnectedPeer:'Connected to opponent', pPeer:'Opponent: {n}', pRematch:'You can play again right away', pResult:'📶 Local VS result', pYou:'You',
+  pUnsupported:'This device/browser does not support Local VS', pDisconnected:'Disconnected', pNotConnected:'Not connected',
+  pH1Title:'① Send your code to the other player', pH1Desc:'Copy the code and send it to the other player. Then paste the code they send back in step ②.', pPreparing:'Preparing connection info…',
+  pGenFail:'Could not create the code', pH2Title:'① Send your code → ② Paste their code', pWaitPeer:'Waiting for their code', pError:'Error: {e}',
+  pG1Title:'① Paste the other player’s code', pG1Desc:'Paste the code from the host and tap OK. A reply code will appear.', pPasteCode:'Please paste a code',
+  pBadCode:'The code format is not valid', pNeedHostCode:'Please paste the host’s code', pConnecting:'Connecting…', pAnsFail:'Could not create the reply code',
+  pG2Title:'② Send this code back to the host', pG2Wait:'You will connect when the host pastes it', pNeedAnswer:'Please paste the other player’s reply code', pConnErr:'Connection error: {e}',
+  pCopied:'Copied', pCopyFail:'Could not copy. Please select it manually', pStartSoon:'📶 Starting soon', pStartIn:'📶 Starts in {s}'
+})
+Object.assign(VS_T.ko, {
+  pTitle:'📶 로컬 대전', pIntro:'같은 Wi-Fi의 친구와 <b>횟수 제한 없이</b> 대전할 수 있습니다.<br>서버를 사용하지 않아 통신료도 제한도 없습니다.<br><span style="color:#fbbf24;">※ 접속 코드를 LINE 등으로 서로 보내 주세요</span>',
+  pHost:'🏠 방 만들기 (호스트)', pGuest:'🚪 참가하기 (게스트)', pCopyCode:'📋 코드 복사', pInPh:'상대의 코드 붙여넣기', pOk:'✅ 확인', pRetry:'↩ 다시 하기',
+  pConnected:'연결되었습니다!', pConnectedPeer:'상대와 연결됨', pPeer:'상대: {n}', pRematch:'바로 재대전할 수 있습니다', pResult:'📶 로컬 대전 결과', pYou:'나',
+  pUnsupported:'이 기기/브라우저는 로컬 대전을 지원하지 않습니다', pDisconnected:'연결이 끊겼습니다', pNotConnected:'연결이 끊겨 있습니다',
+  pH1Title:'① 내 코드를 상대에게 보내기', pH1Desc:'코드를 복사해서 상대에게 보내 주세요. 상대가 보내 준 코드를 ②에 붙여넣습니다.', pPreparing:'연결 정보 준비 중…',
+  pGenFail:'코드를 만들지 못했습니다', pH2Title:'① 코드 보내기 → ② 상대 코드 붙여넣기', pWaitPeer:'상대의 코드를 기다리는 중', pError:'오류: {e}',
+  pG1Title:'① 상대의 코드 붙여넣기', pG1Desc:'호스트가 보낸 코드를 붙여넣고 확인을 누르면 답장용 코드가 나옵니다.', pPasteCode:'코드를 붙여넣어 주세요',
+  pBadCode:'코드 형식이 올바르지 않습니다', pNeedHostCode:'호스트의 코드를 붙여넣어 주세요', pConnecting:'연결 중…', pAnsFail:'답장 코드를 만들지 못했습니다',
+  pG2Title:'② 이 코드를 호스트에게 돌려보내기', pG2Wait:'호스트가 붙여넣으면 연결됩니다', pNeedAnswer:'상대의 답장 코드를 붙여넣어 주세요', pConnErr:'연결 오류: {e}',
+  pCopied:'복사했습니다', pCopyFail:'복사하지 못했습니다. 직접 선택해 주세요', pStartSoon:'📶 곧 시작', pStartIn:'📶 시작까지 {s}'
+})
+Object.assign(VS_T.zh, {
+  pTitle:'📶 本地对战', pIntro:'与同一Wi-Fi下的朋友<b>不限次数</b>对战。<br>不使用服务器，没有流量费用也没有限制。<br><span style="color:#fbbf24;">※ 请通过LINE等互相发送连接码</span>',
+  pHost:'🏠 创建房间（房主）', pGuest:'🚪 加入（客人）', pCopyCode:'📋 复制连接码', pInPh:'粘贴对方的连接码', pOk:'✅ 确定', pRetry:'↩ 重新开始',
+  pConnected:'已连接！', pConnectedPeer:'已与对手连接', pPeer:'对手: {n}', pRematch:'可以直接再战', pResult:'📶 本地对战 结果', pYou:'你',
+  pUnsupported:'此设备/浏览器不支持本地对战', pDisconnected:'连接已断开', pNotConnected:'未连接',
+  pH1Title:'① 把你的连接码发给对方', pH1Desc:'复制连接码发给对方，然后把对方发回的连接码粘贴到②。', pPreparing:'正在准备连接信息…',
+  pGenFail:'无法生成连接码', pH2Title:'① 发送连接码 → ② 粘贴对方的连接码', pWaitPeer:'等待对方的连接码', pError:'错误: {e}',
+  pG1Title:'① 粘贴对方的连接码', pG1Desc:'粘贴房主发来的连接码并点确定，就会出现回复用的连接码。', pPasteCode:'请粘贴连接码',
+  pBadCode:'连接码格式不正确', pNeedHostCode:'请粘贴房主的连接码', pConnecting:'连接中…', pAnsFail:'无法生成回复连接码',
+  pG2Title:'② 把这个连接码发回给房主', pG2Wait:'房主粘贴后即可连接', pNeedAnswer:'请粘贴对方的回复连接码', pConnErr:'连接错误: {e}',
+  pCopied:'已复制', pCopyFail:'无法复制，请手动选择', pStartSoon:'📶 即将开始', pStartIn:'📶 距开始 {s}'
+})
+// 🌐 ローカル対戦モーダル(静的部分)に今の言語を反映
+function _p2pApplyI18n(){
+  const set = function(id, txt, html){ const e = document.getElementById(id); if(!e) return; if(html) e.innerHTML = txt; else e.textContent = txt }
+  set('p2pTitle', vt('pTitle')); set('p2pIntro', vt('pIntro'), true)
+  set('p2pHostBtn', vt('pHost')); set('p2pGuestBtn', vt('pGuest')); set('p2pCopyBtn', vt('pCopyCode'))
+  const ic = document.getElementById('p2pInCode'); if(ic) ic.placeholder = vt('pInPh')
+  set('p2pInBtn', vt('pOk')); set('p2pRetryBtn', vt('pRetry')); set('p2pConnectedLbl', vt('pConnected'))
+  set('p2pTimeLbl', vt('timeLbl')); set('p2pStartBtn', vt('startBtn')); set('p2pCloseBtn', vt('close'))
+  const sel = document.getElementById('p2pTimeLimit')
+  if(sel){ Array.prototype.forEach.call(sel.options, function(o){ o.textContent = vt('min', { n: Math.round(parseInt(o.value, 10) / 60) }) })
+    const lb = document.getElementById('p2pTimeLimitLabel'); if(lb && sel.selectedIndex >= 0) lb.textContent = sel.options[sel.selectedIndex].textContent }
+  if(_p2pPeerName){ const pn = document.getElementById('p2pPeerName'); if(pn) pn.textContent = vt('pPeer', { n: _p2pPeerName }) }
+}
+window._p2pApplyI18n = _p2pApplyI18n
+
 
 window.openVsModal = function(){
   // ⚔️ ログインは「インターネット対戦」だけの条件にする。
@@ -59547,7 +59611,7 @@ function _p2pNewPc(){
   const pc = new RTCPeerConnection({ iceServers: [] })
   pc.addEventListener('connectionstatechange', function(){
     if(pc.connectionState === 'failed' || pc.connectionState === 'disconnected'){
-      _p2pSetStatus('接続が切れました', '#fca5a5')
+      _p2pSetStatus(vt('pDisconnected'), '#fca5a5')
       _p2pConnected = false
     }
   })
@@ -59557,10 +59621,10 @@ function _p2pBindChannel(ch){
   _p2pCh = ch
   ch.onopen = function(){
     _p2pConnected = true
-    _p2pSend('n' + (typeof getLocalUsername === 'function' ? (getLocalUsername()||'相手') : '相手'))
+    _p2pSend('n' + (typeof getLocalUsername === 'function' ? (getLocalUsername()||'') : ''))   // 名前なしなら受け手側の言語で「相手」と出す
     _p2pShow('p2pScreenReady')
     const el = document.getElementById('p2pPeerName')
-    if(el) el.textContent = '相手と接続済み'
+    if(el) el.textContent = vt('pConnectedPeer')
   }
   ch.onclose = function(){ _p2pConnected = false }
   ch.onmessage = function(ev){ _p2pOnMessage(String(ev.data||'')) }
@@ -59571,30 +59635,30 @@ window.p2pHostStart = async function(){
   try {
     _p2pRole = 'host'
     _p2pShow('p2pScreenStep')
-    document.getElementById('p2pStepTitle').textContent = '① あなたのコードを相手に送る'
-    document.getElementById('p2pStepDesc').textContent = 'コードをコピーして相手に送ってください。相手から返ってきたコードを②に貼り付けます。'
+    document.getElementById('p2pStepTitle').textContent = vt('pH1Title')
+    document.getElementById('p2pStepDesc').textContent = vt('pH1Desc')
     document.getElementById('p2pOutArea').style.display = ''
     document.getElementById('p2pInArea').style.display = 'none'
-    _p2pSetStatus('接続情報を準備中…')
+    _p2pSetStatus(vt('pPreparing'))
     _p2pPc = _p2pNewPc()
     _p2pBindChannel(_p2pPc.createDataChannel('g', { ordered: false, maxRetransmits: 0 }))
     const offer = await _p2pPc.createOffer()
     await _p2pPc.setLocalDescription(offer)
     await _p2pWaitIce(_p2pPc)
     const code = _p2pPack(_p2pPc.localDescription.sdp, 'offer')
-    if(!code){ _p2pSetStatus('コード生成に失敗しました', '#fca5a5'); return }
+    if(!code){ _p2pSetStatus(vt('pGenFail'), '#fca5a5'); return }
     document.getElementById('p2pOutCode').value = code
     document.getElementById('p2pInArea').style.display = ''
-    document.getElementById('p2pStepTitle').textContent = '① コードを送る → ② 相手のコードを貼る'
-    _p2pSetStatus('相手のコード待ち')
-  } catch(e){ _p2pSetStatus('エラー: ' + (e.message||e), '#fca5a5') }
+    document.getElementById('p2pStepTitle').textContent = vt('pH2Title')
+    _p2pSetStatus(vt('pWaitPeer'))
+  } catch(e){ _p2pSetStatus(vt('pError', { e: (e.message||e) }), '#fca5a5') }
 }
 // 🚪 ゲスト: 相手のコードを待つ
 window.p2pGuestStart = function(){
   _p2pRole = 'guest'
   _p2pShow('p2pScreenStep')
-  document.getElementById('p2pStepTitle').textContent = '① 相手のコードを貼り付ける'
-  document.getElementById('p2pStepDesc').textContent = 'ホストから送られたコードを貼り付けて決定を押すと、返信用コードが出ます。'
+  document.getElementById('p2pStepTitle').textContent = vt('pG1Title')
+  document.getElementById('p2pStepDesc').textContent = vt('pG1Desc')
   document.getElementById('p2pOutArea').style.display = 'none'
   document.getElementById('p2pInArea').style.display = ''
   document.getElementById('p2pInCode').value = ''
@@ -59603,13 +59667,13 @@ window.p2pGuestStart = function(){
 // 貼り付けたコードを処理
 window.p2pSubmitIn = async function(){
   const code = (document.getElementById('p2pInCode').value||'').trim()
-  if(!code){ _p2pSetStatus('コードを貼り付けてください', '#fca5a5'); return }
+  if(!code){ _p2pSetStatus(vt('pPasteCode'), '#fca5a5'); return }
   const d = _p2pUnpack(code)
-  if(!d){ _p2pSetStatus('コードの形式が正しくありません', '#fca5a5'); return }
+  if(!d){ _p2pSetStatus(vt('pBadCode'), '#fca5a5'); return }
   try {
     if(_p2pRole === 'guest'){
-      if(d.type !== 'offer'){ _p2pSetStatus('ホストのコードを貼ってください', '#fca5a5'); return }
-      _p2pSetStatus('接続中…')
+      if(d.type !== 'offer'){ _p2pSetStatus(vt('pNeedHostCode'), '#fca5a5'); return }
+      _p2pSetStatus(vt('pConnecting'))
       _p2pPc = _p2pNewPc()
       _p2pPc.ondatachannel = function(ev){ _p2pBindChannel(ev.channel) }
       await _p2pPc.setRemoteDescription({ type:'offer', sdp: d.sdp })
@@ -59618,19 +59682,19 @@ window.p2pSubmitIn = async function(){
       await _p2pPc.setLocalDescription(ans)
       await _p2pWaitIce(_p2pPc)
       const out = _p2pPack(_p2pPc.localDescription.sdp, 'answer')
-      if(!out){ _p2pSetStatus('返信コードの生成に失敗', '#fca5a5'); return }
+      if(!out){ _p2pSetStatus(vt('pAnsFail'), '#fca5a5'); return }
       document.getElementById('p2pOutArea').style.display = ''
       document.getElementById('p2pOutCode').value = out
-      document.getElementById('p2pStepTitle').textContent = '② このコードをホストに送り返す'
+      document.getElementById('p2pStepTitle').textContent = vt('pG2Title')
       document.getElementById('p2pInArea').style.display = 'none'
-      _p2pSetStatus('ホストが貼り付けると接続されます')
+      _p2pSetStatus(vt('pG2Wait'))
     } else {
-      if(d.type !== 'answer'){ _p2pSetStatus('相手の返信コードを貼ってください', '#fca5a5'); return }
-      _p2pSetStatus('接続中…')
+      if(d.type !== 'answer'){ _p2pSetStatus(vt('pNeedAnswer'), '#fca5a5'); return }
+      _p2pSetStatus(vt('pConnecting'))
       await _p2pPc.setRemoteDescription({ type:'answer', sdp: d.sdp })
       await _p2pAddCands(_p2pPc, d.cands)
     }
-  } catch(e){ _p2pSetStatus('接続エラー: ' + (e.message||e), '#fca5a5') }
+  } catch(e){ _p2pSetStatus(vt('pConnErr', { e: (e.message||e) }), '#fca5a5') }
 }
 window.p2pCopyOut = function(){
   const ta = document.getElementById('p2pOutCode')
@@ -59638,8 +59702,8 @@ window.p2pCopyOut = function(){
   try {
     ta.select(); document.execCommand('copy')
     if(navigator.clipboard) navigator.clipboard.writeText(ta.value).catch(function(){})
-    _p2pSetStatus('コピーしました', '#4ade80')
-  } catch(e){ _p2pSetStatus('コピーできませんでした。手動で選択してください', '#fca5a5') }
+    _p2pSetStatus(vt('pCopied'), '#4ade80')
+  } catch(e){ _p2pSetStatus(vt('pCopyFail'), '#fca5a5') }
 }
 window.p2pReset = function(){
   try { if(_p2pCh) _p2pCh.close() } catch(e){}
@@ -59651,9 +59715,10 @@ window.p2pReset = function(){
 window.openP2pModal = function(){
   const m = document.getElementById('p2pModal'); if(!m) return
   if(!window.RTCPeerConnection){
-    alert('この端末/ブラウザはローカル対戦に対応していません')
+    if(typeof appAlert === 'function') appAlert(vt('pUnsupported'), { icon:'📶', title:vt('pTitle') }); else alert(vt('pUnsupported'))
     return
   }
+  try { _p2pApplyI18n() } catch(e){}
   _p2pShow('p2pScreenMenu')
   m.classList.add('open'); m.setAttribute('aria-hidden','false')
 }
@@ -59687,12 +59752,12 @@ function _p2pOnMessage(msg){
     // 攻撃を受けた → 既存のVS受信処理をそのまま使う
     const type = (body === '2') ? 'milestone_ice' : 'bigbomb'
     if(typeof window.onVsAttackReceived === 'function'){
-      try { window.onVsAttackReceived({ type: type, fromName: _p2pPeerName || '相手' }) } catch(e){}
+      try { window.onVsAttackReceived({ type: type, fromName: _p2pPeerName || vt('opponent') }) } catch(e){}
     }
   } else if(k === 'n'){
     _p2pPeerName = body.slice(0, 20)
     const el = document.getElementById('p2pPeerName')
-    if(el) el.textContent = '相手: ' + _p2pPeerName
+    if(el) el.textContent = vt('pPeer', { n: _p2pPeerName || vt('opponent') })
   } else if(k === 's'){
     window._p2pPeerScore = Number(body) || 0
   } else if(k === 'd'){
@@ -59719,7 +59784,7 @@ let _p2pSendTimer = null, _p2pTickTimer = null
 let _p2pIceThreshold = 0
 
 window.p2pStartBattle = function(){
-  if(!window.p2pIsActive()){ _p2pSetStatus('接続が切れています', '#fca5a5'); return }
+  if(!window.p2pIsActive()){ _p2pSetStatus(vt('pNotConnected'), '#fca5a5'); return }
   const sel = document.getElementById('p2pTimeLimit')
   const sec = sel ? (parseInt(sel.value,10)||120) : 120
   _p2pSend('g' + sec)          // 相手にも同じ合図を送る
@@ -59758,7 +59823,7 @@ function _p2pBeginBattle(sec){
   // 3秒カウントダウン → 開始 (両者が合図受信時点から数えるので揃う)
   const startAt = Date.now() + P2P_COUNTDOWN_MS
   _p2pEndAt = startAt + sec * 1000
-  _vsShowOverlay('📶 まもなく開始', true)
+  _vsShowOverlay(vt('pStartSoon'), true)
   const cd = setInterval(function(){
     const remain = startAt - Date.now()
     if(remain <= 0){
@@ -59769,7 +59834,7 @@ function _p2pBeginBattle(sec){
       window._vsWaiting = false
       _p2pStartLoops()
     } else {
-      _vsShowOverlay('📶 開始まで ' + Math.ceil(remain/1000), true)
+      _vsShowOverlay(vt('pStartIn', { s: Math.ceil(remain/1000) }), true)
     }
   }, 100)
 }
@@ -59827,11 +59892,11 @@ function _p2pUpdateHud(remainMs){
   const lead = (my > pe) ? '#4ade80' : (my < pe ? '#fca5a5' : '#fbbf24')
   hud.innerHTML =
       '<div style="font-size:18px;font-weight:bold;color:#fff;text-align:center;">' + mm + ':' + ss + '</div>'
-    + '<div style="font-size:11px;color:#9fb3c8;text-align:center;margin-bottom:4px;">📶 ローカル対戦</div>'
+    + '<div style="font-size:11px;color:#9fb3c8;text-align:center;margin-bottom:4px;">' + vt('pTitle') + '</div>'
     + '<div style="display:flex;justify-content:space-between;font-size:12px;color:' + lead + ';font-weight:bold;">'
-    +   '<span>あなた</span><span>' + _vsFmtScore(my) + '</span></div>'
+    +   '<span>' + vt('pYou') + '</span><span>' + _vsFmtScore(my) + '</span></div>'
     + '<div style="display:flex;justify-content:space-between;font-size:12px;color:#cbd5e1;">'
-    +   '<span>' + _vsEsc(_p2pPeerName || '相手') + '</span><span>' + _vsFmtScore(pe) + (window._p2pPeerDead ? ' 💀' : '') + '</span></div>'
+    +   '<span>' + _vsEsc(_p2pPeerName || vt('opponent')) + '</span><span>' + _vsFmtScore(pe) + (window._p2pPeerDead ? ' 💀' : '') + '</span></div>'
 }
 
 // 🏁 終了処理: 最終得点を送り合ってから勝敗を判定
@@ -59861,13 +59926,13 @@ function _p2pShowResult(my, peer){
   const color = verdict === 'win' ? '#ffd93d' : (verdict === 'lose' ? '#fca5a5' : '#cbd5e1')
   let html = '<div style="position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);">'
     + '<div style="background:linear-gradient(145deg,#0f2027,#203a43);border-radius:16px;padding:24px;max-width:340px;width:90%;color:#eee;border:1px solid rgba(255,255,255,0.15);">'
-    + '<h2 style="text-align:center;margin:0 0 4px;color:#7dd3fc;font-size:18px;">📶 ローカル対戦 結果</h2>'
+    + '<h2 style="text-align:center;margin:0 0 4px;color:#7dd3fc;font-size:18px;">' + vt('pResult') + '</h2>'
     + '<div style="text-align:center;font-size:30px;font-weight:bold;margin:12px 0;color:' + color + ';">' + label + '</div>'
     + '<div style="display:flex;justify-content:space-between;padding:9px 12px;border-radius:8px;background:rgba(255,217,61,0.15);margin-bottom:6px;">'
-    +   '<span>あなた</span><span style="font-weight:bold;">' + _vsFmtScore(my) + '</span></div>'
+    +   '<span>' + vt('pYou') + '</span><span style="font-weight:bold;">' + _vsFmtScore(my) + '</span></div>'
     + '<div style="display:flex;justify-content:space-between;padding:9px 12px;border-radius:8px;background:rgba(255,255,255,0.05);">'
-    +   '<span>' + _vsEsc(_p2pPeerName || '相手') + '</span><span style="font-weight:bold;">' + _vsFmtScore(peer) + '</span></div>'
-    + '<button onclick="p2pResultClose()" style="margin-top:16px;width:100%;padding:12px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#06b6d4,#0369a1);color:#fff;">閉じる</button>'
+    +   '<span>' + _vsEsc(_p2pPeerName || vt('opponent')) + '</span><span style="font-weight:bold;">' + _vsFmtScore(peer) + '</span></div>'
+    + '<button onclick="p2pResultClose()" style="margin-top:16px;width:100%;padding:12px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#06b6d4,#0369a1);color:#fff;">' + vt('close') + '</button>'
     + '</div></div>'
   let box = document.getElementById('vsResultBox')
   if(!box){ box = document.createElement('div'); box.id = 'vsResultBox'; document.body.appendChild(box) }
@@ -59882,7 +59947,7 @@ window.p2pResultClose = function(){
   if(window.p2pIsActive()){
     _p2pShow('p2pScreenReady')
     const m = document.getElementById('p2pReadyMsg')
-    if(m) m.textContent = 'そのまま再戦できます'
+    if(m) m.textContent = vt('pRematch')
     window.openP2pModal()
   } else {
     window._vsAllowModeChange = true
