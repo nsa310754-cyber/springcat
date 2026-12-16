@@ -61175,8 +61175,10 @@ window._renderBillingUI = function(){
   const bal = document.getElementById('billingBalance');
   if(bal){
     const st = window.billingState || {};
-    const g = (st.ready && typeof st.gems === 'number') ? st.gems : null;
-    let txt = '購入ジェム残高: ' + (g === null ? '取得中…' : ('💎 ' + g.toLocaleString()));
+    // 💎 購入した💎はこの端末のゲーム内💎に直接入るので、ゲーム内の所持数を表示する
+    //   (以前は旧Web決済用のサーバー残高を表示していて、買っても0のままに見えていた)
+    const g = (typeof _currentGems === 'number') ? _currentGems : 0;
+    let txt = '💎 所持ジェム: ' + ((typeof _fmtGem === 'function') ? _fmtGem(g) : g.toLocaleString());
     if(st.vsPass && typeof st.vsPass.matchesRemaining === 'number'){
       let exp = '';
       try {
@@ -61245,10 +61247,7 @@ window.closeBillingModal = function(){
   const m = document.getElementById('billingModal');
   if(m){ m.classList.remove('open'); m.setAttribute('aria-hidden','true'); }
 };
-// 決済ページから戻ってきた時の処理 (?purchase=success / cancel)
-//   Firestore(Webフック)への反映は数分かかるため、購入完了モーダルが出た時点で
-//   購入品をローカルに即反映しておく(ジェムは _currentGems に加算)。
-//   controlPurchase を消してURLもクリーンにするので、リロードで二重付与はしない。
+// 💎 各パックの💎数 (購入可否の判定・ギフトコードの付与で使う)
 window._PURCHASE_GEM_REWARDS = { gems_100:100, gems_525:525, gems_1300:1300, gems_14000:14000 };
 window.GEM_CAP = (typeof GEM_HARD_CAP === 'number') ? GEM_HARD_CAP : 9999999999.9;
 // この商品を今買えるか判定する。買えない場合は { ok:false, reason, short }。
@@ -61452,13 +61451,6 @@ window.submitPromoCode = async function(){
   }
   if(btn && window._promoBlockRemaining() === 0) btn.disabled = false;
 };
-window._applyPendingPurchaseLocally = function(){
-  let pending = null;
-  try { pending = JSON.parse(localStorage.getItem('_pendingPurchase') || 'null'); } catch(e){}
-  try { localStorage.removeItem('_pendingPurchase'); } catch(e){}   // 二重付与防止
-  if(!pending || !pending.sku) return null;
-  return window._grantPurchaseBySku(pending.sku);
-};
 // セーブデータ復元(loadDailyBonus)が終わってから fn を実行する。
 //   ⚠️ 復元前に購入付与を走らせると、_gemsInvested=0 のまま saveDailyBonus され
 //      20×20ブーストの投資💎が消える。最大10秒はフォールバックで待つ。
@@ -61470,32 +61462,7 @@ window._afterGameLoaded = function(fn){
     setTimeout(poll, 50);
   })();
 };
-try {
-  if(/[?&]purchase=success/.test(location.search)){
-    // 二重付与を防ぐため、成功を検知したら URL から purchase パラメータを消す
-    try { history.replaceState(null, '', location.pathname + location.hash); } catch(e){}
-    window._afterGameLoaded(function(){
-      let granted = null;
-      try { granted = window._applyPendingPurchaseLocally(); } catch(e){}
-      let head = 'ご購入ありがとうございます!💎\n\n';
-      if(granted && granted.type === 'gems'){
-        head = 'ご購入ありがとうございます!💎\n\n💎 ' + granted.amount.toLocaleString() + ' をこの端末に反映しました。\n\n';
-      } else if(granted && granted.type === 'vspass'){
-        head = 'ご購入ありがとうございます!💎\n\nVSオンライン 5回パック(1週間)を反映しました。\n\n';
-      } else if(granted && granted.type === 'premium'){
-        let d = '';
-        try { if(_premiumSub && _premiumSub.periodEnd) d = '(〜' + new Date(_premiumSub.periodEnd).toLocaleDateString() + ')'; } catch(e){}
-        head = 'ご購入ありがとうございます!👑\n\n月額プレミアムを有効化しました' + d + '。広告非表示・プレミアム無料・各種倍率が有効になり、初回分の 300💎 を付与しました。\n\n';
-      }
-      if(typeof appAlert === 'function') appAlert(head + '決済は完了しています。サーバー側の残高への自動反映には数分〜十数分ほどかかる場合があります(混雑時はもう少し)。\n\nもし反映が見当たらなくても購入自体は済んでいますので、しばらく待つか、あとでアプリを開き直してください。それでも反映されない場合はお問い合わせください。', { icon:'✅', title:'💎 購入完了' });
-    });
-  } else if(/[?&]purchase=cancel/.test(location.search)){
-    // キャンセル時は付与しない。控えておいた pending は破棄する。
-    try { localStorage.removeItem('_pendingPurchase'); } catch(e){}
-    try { history.replaceState(null, '', location.pathname + location.hash); } catch(e){}
-    setTimeout(function(){ if(typeof appAlert === 'function') appAlert('購入をキャンセルしました。', { icon:'↩️' }); }, 900);
-  }
-} catch(e){}
+// (旧Web決済から戻ってきた時の処理は削除。購入は Google Play → _onBillingPurchase で反映する)
 
 // 💳 起動時: 課金記録の未受取分を無料付与 (初期化後などに💎/追加要素/貢献ptを自動で戻す)
 try { window._afterGameLoaded(function(){ if(typeof window._applyPurchaseRecordGrant === 'function') window._applyPurchaseRecordGrant(); }); } catch(e){}
