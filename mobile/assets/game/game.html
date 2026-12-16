@@ -4297,7 +4297,7 @@ Tブロック専用: 1</div>
   window._checkBlockStatus = async function(){
     if(_blkChecking) return;
     const u = _cAuth.currentUser;
-    if(!u || !u.email) return;           // メールでログインしていない場合は確認できない (ローカルの値を維持)
+    if(!u || !u.uid) return;             // ログインしていない場合は確認できない (ローカルの値を維持)
     try { if(typeof navigator !== 'undefined' && navigator.onLine === false) return; } catch(e){}
     _blkChecking = true;
     try {
@@ -4305,12 +4305,15 @@ Tブロック専用: 1</div>
       const regKey = 'blockdestory_emailReg';
       const tag = u.uid + '|' + u.email;
       let reg = ''; try { reg = localStorage.getItem(regKey) || ''; } catch(e){}
-      if(reg !== tag){
+      if(u.email && reg !== tag){
         try { await set(ref(_cDb, 'userEmails/' + u.uid), { email: u.email, ts: Date.now() }); localStorage.setItem(regKey, tag); }
         catch(e){ console.warn('[block] email register', e); }
       }
-      const snap = await get(ref(_cDb, 'blocklist/' + _emailKey(u.email)));
-      if(typeof window.setBdBlocked === 'function') window.setBdBlocked(snap.exists());
+      // メールでのブロック と 利用者IDでのブロック のどちらか
+      let blocked = false;
+      if(u.email){ const snap = await get(ref(_cDb, 'blocklist/' + _emailKey(u.email))); blocked = snap.exists(); }
+      if(!blocked){ try { const s2 = await get(ref(_cDb, 'blockedUids/' + u.uid)); blocked = s2.exists(); } catch(e){} }
+      if(typeof window.setBdBlocked === 'function') window.setBdBlocked(blocked);
     } catch(e){ console.warn('[block] check failed', e); }
     finally { _blkChecking = false; }
   };
@@ -4332,45 +4335,182 @@ Tブロック専用: 1</div>
   const _esc = function(v){ return String(v==null?'':v).replace(/[<>&"']/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'})[c]; }); };
   function _bAlert(msg, icon){ try { if(typeof window.appAlert === 'function'){ window.appAlert(msg, { icon: icon || '🚫', title: 'ブロック管理' }); return; } } catch(e){} try { console.warn('[block]', msg); } catch(e){} }
 
-  // 管理者: メールでブロック
-  window.blockAdminAdd = function(email, note, done){
-    if(!_isCommentAdmin()){ _bAlert('管理者のメール (' + _ADMIN_EMAIL + ') でログインしている時だけ操作できます', '🔒'); return; }
-    const e = String(email||'').trim().toLowerCase();
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){ _bAlert('メールアドレスの形式が正しくありません', '⚠️'); return; }
-    if(_isAdminEmail(e)){ _bAlert('管理者本人はブロックできません', '⚠️'); return; }
-    if(_moderators && _moderators[_emailKey(e)]){ _bAlert('モデレーターはブロックできません\n(先にモデレーターから外してください)', '⚠️'); return; }
-    const go = async function(){
+  // ------------------------------------------------------------
+  // 🆔 利用者IDでのブロック (blockedUids/<uid>)
+  //   メール対応表が無い相手 (新しいバージョンでまだログインしていない等) も止められる。
+  //   メールでブロックした時も、分かっている uid は一緒に登録する (メールを変えても止まる)。
+  // ------------------------------------------------------------
+  function _modUidSet(){ const s = {}; try { for(const k in (_moderators || {})){ const m = _moderators[k] || {}; if(m.uid) s[m.uid] = 1; } } catch(e){} return s; }
+  async function _uidsForEmail(e){
+    const out = [];
+    try {
+      const s = await get(query(ref(_cDb, 'userEmails'), orderByChild('email'), equalTo(e)));
+      s.forEach(function(c){ out.push(c.key); });
+    } catch(err){ console.warn('[block] uid lookup', err); }
+    return out;
+  }
+  async function _loadBlockedUids(){
+    try { const s = await get(ref(_cDb, 'blockedUids')); return s.exists() ? (s.val() || {}) : {}; } catch(e){ return {}; }
+  }
+  // 🧹 記録のまとめ削除: 世界ランキング(全モード)・イベント・VSキーランキング
+  async function _purgeRecordsFor(uids){
+    const r = { world: 0, event: 0, keys: 0, fail: 0 };
+    const modes = {};
+    for(const uid of uids){
       try {
-        await set(ref(_cDb, 'blocklist/' + _emailKey(e)), { email: e, at: Date.now(), by: _myEmail(), note: String(note||'').slice(0, 100) });
-        _bAlert('🚫 ブロックしました: ' + e + '\n\n相手が次にオンラインで起動した時に反映されます。', '✅');
-        try { if(typeof done === 'function') done(); } catch(_){}
+        const s = await get(query(ref(_cDb, 'world_rankings'), orderByChild('uid'), equalTo(uid)));
+        const ks = [];
+        s.forEach(function(c){ ks.push(c.key); const v = c.val() || {}; if(v.mode) modes[v.mode] = 1; });
+        for(const k of ks){ try { await remove(ref(_cDb, 'world_rankings/' + k)); r.world++; } catch(e){ r.fail++; } }
+      } catch(e){ r.fail++; }
+      try { const s = await get(ref(_cDb, 'event_rankings/' + uid)); if(s.exists()){ await remove(ref(_cDb, 'event_rankings/' + uid)); r.event++; modes.event = 1; } } catch(e){ r.fail++; }
+      try { const s = await get(ref(_cDb, 'vs_key_ranking/' + uid)); if(s.exists()){ await remove(ref(_cDb, 'vs_key_ranking/' + uid)); r.keys++; } } catch(e){ r.fail++; }
+    }
+    try { for(const m in modes) window._bustRankCacheAndRefresh(m); } catch(e){}
+    if(r.keys){ try { localStorage.removeItem('blockdestory_vsKeyRankCache'); } catch(e){} }
+    return r;
+  }
+
+  // 🚫 ブロック確認モーダル (理由メモ + 記録のまとめ削除)
+  //   opts: { email, uid, name, note, done }
+  let _blkPurge = true;
+  function _blockModalEl(){
+    let m = document.getElementById('bdBlockModal');
+    if(m) return m;
+    m = document.createElement('div');
+    m.id = 'bdBlockModal';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:100001;display:none;align-items:center;justify-content:center;padding:16px;';
+    m.innerHTML = '<div style="background:linear-gradient(135deg,#1e293b,#0f172a);color:#fff;border:2px solid rgba(239,68,68,0.6);border-radius:12px;padding:16px;max-width:380px;width:100%;box-sizing:border-box;">'
+      + '<div style="font-weight:bold;color:#f87171;margin-bottom:6px;">🚫 ブロック</div>'
+      + '<div id="bdBlkTarget" style="font-size:13px;margin-bottom:4px;word-break:break-all;"></div>'
+      + '<div id="bdBlkInfo" style="font-size:11px;color:#94a3b8;margin-bottom:8px;line-height:1.5;"></div>'
+      + '<input id="bdBlkNote" maxlength="100" placeholder="理由メモ (任意・100字まで。解除の判断用)" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #475569;margin-bottom:8px;font-size:13px;">'
+      + '<button type="button" id="bdBlkPurge" style="display:flex;gap:8px;align-items:flex-start;width:100%;text-align:left;padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #475569;margin-bottom:10px;cursor:pointer;font-size:12px;line-height:1.5;"></button>'
+      + '<div style="display:flex;gap:8px;justify-content:flex-end;">'
+      + '<button type="button" id="bdBlkCancel" style="padding:8px 14px;border-radius:6px;border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.1);color:#fff;cursor:pointer;">キャンセル</button>'
+      + '<button type="button" id="bdBlkOk" style="padding:8px 14px;border-radius:6px;border:none;background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff;font-weight:bold;cursor:pointer;">ブロックする</button>'
+      + '</div></div>';
+    document.body.appendChild(m);
+    return m;
+  }
+  function _renderPurgeToggle(){
+    const b = document.getElementById('bdBlkPurge'); if(!b) return;
+    b.innerHTML = '<span style="font-size:16px;line-height:1;">' + (_blkPurge ? '✅' : '⬜') + '</span>'
+      + '<span>この人の記録もまとめて削除<br><span style="color:#94a3b8;font-size:11px;">世界ランキング(全モード)・イベント・VSキーランキング</span></span>';
+    b.style.borderColor = _blkPurge ? '#ef4444' : '#475569';
+  }
+  window.blockAdminOpen = function(opts){
+    opts = opts || {};
+    if(!_isCommentAdmin()){ _bAlert('管理者のメール (' + _ADMIN_EMAIL + ') でログインしている時だけ操作できます', '🔒'); return; }
+    const e = String(opts.email || '').trim().toLowerCase();
+    const uid = String(opts.uid || '');
+    if(!e && !uid){ _bAlert('メールアドレスを入力してください', '⚠️'); return; }
+    if(e){
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){ _bAlert('メールアドレスの形式が正しくありません', '⚠️'); return; }
+      if(_isAdminEmail(e)){ _bAlert('管理者本人はブロックできません', '⚠️'); return; }
+      if(_moderators && _moderators[_emailKey(e)]){ _bAlert('モデレーターはブロックできません\n(先にモデレーターから外してください)', '⚠️'); return; }
+    }
+    if(uid){
+      const me = _cAuth.currentUser ? _cAuth.currentUser.uid : '';
+      if(uid === me){ _bAlert('管理者本人はブロックできません', '⚠️'); return; }
+      if(_modUidSet()[uid]){ _bAlert('モデレーターはブロックできません\n(先にモデレーターから外してください)', '⚠️'); return; }
+    }
+    const m = _blockModalEl();
+    const nm = String(opts.name || '');
+    document.getElementById('bdBlkTarget').textContent = (nm ? '対象: ' + nm + '  ' : '対象: ') + (e || ('🆔 ' + uid));
+    document.getElementById('bdBlkInfo').textContent = e
+      ? '世界ランキング・イベント・VS・コメント・通報・ギフトコードが使えなくなります。(あとで解除できます)'
+      : 'メールアドレスが分からないため、利用者IDでブロックします。世界ランキング・イベント・VS・コメント・通報・ギフトコードが使えなくなります。(あとで解除できます)';
+    document.getElementById('bdBlkNote').value = String(opts.note || '').slice(0, 100);
+    _blkPurge = true; _renderPurgeToggle();
+    document.getElementById('bdBlkPurge').onclick = function(){ _blkPurge = !_blkPurge; _renderPurgeToggle(); };
+    document.getElementById('bdBlkCancel').onclick = function(){ m.style.display = 'none'; };
+    const okBtn = document.getElementById('bdBlkOk');
+    okBtn.disabled = false; okBtn.style.opacity = '1';
+    okBtn.onclick = async function(){
+      okBtn.disabled = true; okBtn.style.opacity = '0.6';
+      const note = document.getElementById('bdBlkNote').value.trim().slice(0, 100);
+      const purge = _blkPurge;
+      try {
+        const now = Date.now(), by = _myEmail();
+        let uids = uid ? [uid] : [];
+        if(e){ (await _uidsForEmail(e)).forEach(function(u){ if(uids.indexOf(u) < 0) uids.push(u); }); }
+        const me = _cAuth.currentUser ? _cAuth.currentUser.uid : '';
+        const modU = _modUidSet();
+        uids = uids.filter(function(u){ return u && u !== me && !modU[u]; });
+        if(e) await set(ref(_cDb, 'blocklist/' + _emailKey(e)), { email: e, at: now, by: by, note: note });
+        for(const u of uids){
+          const rec = { at: now, by: by, note: note };
+          if(e) rec.email = e;
+          if(nm) rec.name = nm.slice(0, 40);
+          await set(ref(_cDb, 'blockedUids/' + u), rec);
+        }
+        let msg = '🚫 ブロックしました: ' + (e || ('🆔 ' + uid)) + (nm ? ' (' + nm + ')' : '');
+        if(uids.length) msg += '\n利用者ID: ' + uids.length + '件';
+        if(purge){
+          const r = await _purgeRecordsFor(uids);
+          msg += '\n\n🧹 記録を削除: 世界ランキング ' + r.world + '件・イベント ' + r.event + '件・VSキー ' + r.keys + '件';
+          if(r.fail) msg += '\n(⚠️ ' + r.fail + '件は削除に失敗しました)';
+          if(!uids.length) msg += '\n(利用者IDが見つからないため、記録は削除できませんでした)';
+        }
+        msg += '\n\nサーバー側の制限はすぐに有効です。';
+        m.style.display = 'none';
+        _bAlert(msg, '✅');
+        try { if(typeof opts.done === 'function') opts.done(); } catch(_){}
         window.blockAdminLoad();
-      } catch(err){ _bAlert('ブロックに失敗しました (権限/通信)\n' + (err && err.message ? err.message : ''), '❌'); }
+      } catch(err){
+        okBtn.disabled = false; okBtn.style.opacity = '1';
+        _bAlert('ブロックに失敗しました (権限/通信)\n' + (err && err.message ? err.message : ''), '❌');
+      }
     };
-    if(typeof window.appConfirm === 'function') window.appConfirm(e + ' をブロックしますか？\n\n世界ランキング・イベント・VSの一部機能が使えなくなります。(あとで解除できます)', go, { icon:'🚫', title:'ブロック' });
+    m.style.display = 'flex';
   };
-  // 管理者: ブロック解除
+  // 互換: メールでブロック
+  window.blockAdminAdd = function(email, note, done){ window.blockAdminOpen({ email: email, note: note, done: done }); };
+  // 管理者: ブロック解除 (メール。同じメールで登録した利用者IDも一緒に解除)
   window.blockAdminRemove = function(key, email){
     if(!_isCommentAdmin()){ _bAlert('管理者のみ操作できます', '🔒'); return; }
     const go = async function(){
-      try { await remove(ref(_cDb, 'blocklist/' + key)); _bAlert('✅ ブロックを解除しました: ' + (email || key) + '\n\n相手が次にオンラインで起動した時に反映されます。', '✅'); window.blockAdminLoad(); }
-      catch(err){ _bAlert('解除に失敗しました (権限/通信)', '❌'); }
+      try {
+        await remove(ref(_cDb, 'blocklist/' + key));
+        const bu = await _loadBlockedUids();
+        const em = String(email || '').toLowerCase();
+        for(const u in bu){ if(em && String((bu[u] || {}).email || '').toLowerCase() === em){ try { await remove(ref(_cDb, 'blockedUids/' + u)); } catch(e){} } }
+        _bAlert('✅ ブロックを解除しました: ' + (email || key) + '\n\n相手が次にオンラインで起動した時に反映されます。', '✅');
+        window.blockAdminLoad();
+      } catch(err){ _bAlert('解除に失敗しました (権限/通信)', '❌'); }
     };
     if(typeof window.appConfirm === 'function') window.appConfirm((email || key) + ' のブロックを解除しますか？', go, { icon:'🔓', title:'ブロック解除' });
   };
-  // 管理者: 申請を却下 (削除)
-  window.blockRequestDismiss = async function(id){
+  // 管理者: ブロック解除 (利用者ID)
+  window.blockAdminRemoveUid = function(uid, label){
+    if(!_isCommentAdmin()){ _bAlert('管理者のみ操作できます', '🔒'); return; }
+    const go = async function(){
+      try { await remove(ref(_cDb, 'blockedUids/' + uid)); _bAlert('✅ ブロックを解除しました: ' + (label || uid), '✅'); window.blockAdminLoad(); }
+      catch(err){ _bAlert('解除に失敗しました (権限/通信)', '❌'); }
+    };
+    if(typeof window.appConfirm === 'function') window.appConfirm((label || uid) + ' のブロックを解除しますか？', go, { icon:'🔓', title:'ブロック解除' });
+  };
+
+  // 🚩 申請は「相手ごと」にまとめて扱う
+  let _reqGroups = {};
+  async function _removeRequests(ids){ for(const id of (ids || [])){ try { await remove(ref(_cDb, 'block_requests/' + id)); } catch(e){} } }
+  // 管理者: 申請を却下 / 片付け (同じ相手の申請をまとめて削除)
+  window.blockRequestDismiss = async function(target){
     if(!_isCommentAdmin()) return;
-    try { await remove(ref(_cDb, 'block_requests/' + id)); } catch(e){ _bAlert('削除に失敗しました', '❌'); }
+    const g = _reqGroups[target]; if(!g) return;
+    await _removeRequests(g.ids);
     window.blockAdminLoad();
   };
-  // 管理者: 申請からブロック (uid → メールを引いてブロック)
-  window.blockRequestApprove = async function(id, uid){
+  // 管理者: 申請からブロック (メールが分かればメール+ID、分からなければ利用者IDでブロック)
+  window.blockRequestApprove = async function(target){
     if(!_isCommentAdmin()) return;
-    const m = await window.adminEmailsFor([uid]);
-    const em = m[uid] || '';
-    if(!em){ _bAlert('この利用者のメールアドレスが見つかりません\n(相手が新しいバージョンでまだログインしていない可能性があります)', '⚠️'); return; }
-    window.blockAdminAdd(em, 'モデレーター申請', async function(){ try { await remove(ref(_cDb, 'block_requests/' + id)); } catch(e){} });
+    const g = _reqGroups[target]; if(!g) return;
+    const m = await window.adminEmailsFor([target]);
+    const first = g.items[0] || {};
+    window.blockAdminOpen({ email: m[target] || '', uid: target, name: first.name || '',
+      note: ('モデレーター申請: ' + (first.reason || '')).slice(0, 100),
+      done: function(){ _removeRequests(g.ids).then(function(){ window.blockAdminLoad(); }); } });
   };
   // 管理者パネル内のブロック管理欄を描画
   window.blockAdminLoad = async function(){
@@ -4388,39 +4528,74 @@ Tブロック専用: 1</div>
     listBox.innerHTML = '<span style="color:#64748b;">読み込み中...</span>';
     reqBox.innerHTML = '<span style="color:#64748b;">読み込み中...</span>';
     const BTN = 'flex:0 0 auto;padding:4px 10px;border:none;border-radius:6px;cursor:pointer;font-weight:bold;font-size:12px;color:#fff;';
+    let v = {}, bu = {};
     try {
       const s = await get(ref(_cDb, 'blocklist'));
-      const v = s.exists() ? (s.val() || {}) : {};
-      const keys = Object.keys(v).sort(function(a,b){ return ((v[b]||{}).at||0) - ((v[a]||{}).at||0); });
-      listBox.innerHTML = keys.length ? keys.map(function(k){
-        const it = v[k] || {};
+      v = s.exists() ? (s.val() || {}) : {};
+      bu = await _loadBlockedUids();
+      // メールごとの利用者ID数
+      const uidCount = {}, uidOnly = [];
+      for(const u in bu){
+        const it = bu[u] || {}; const ek = it.email ? _emailKey(it.email) : '';
+        if(ek && v[ek]) uidCount[ek] = (uidCount[ek] || 0) + 1; else uidOnly.push(u);
+      }
+      const rows = [];
+      Object.keys(v).forEach(function(k){ rows.push({ kind:'email', key:k, it: v[k] || {} }); });
+      uidOnly.forEach(function(u){ rows.push({ kind:'uid', key:u, it: bu[u] || {} }); });
+      rows.sort(function(a,b){ return (b.it.at || 0) - (a.it.at || 0); });
+      listBox.innerHTML = rows.length ? rows.map(function(r){
+        const it = r.it;
         const dt = it.at ? new Date(it.at).toLocaleString('ja-JP') : '';
+        let label, btn;
+        if(r.kind === 'email'){
+          label = '🚫 ' + _esc(it.email || r.key) + (uidCount[r.key] ? ' <span style="font-size:10px;color:#94a3b8;">🆔×' + uidCount[r.key] + '</span>' : '');
+          btn = '<button onclick="blockAdminRemove(\'' + _esc(r.key) + '\',\'' + _esc(it.email || '') + '\')" style="' + BTN + 'background:#16a34a;">解除</button>';
+        } else {
+          const lb = (it.name ? it.name + ' ' : '') + '🆔' + r.key.slice(0, 8) + '…';
+          label = '🚫 ' + _esc(lb) + (it.email ? ' <span style="font-size:10px;color:#94a3b8;">' + _esc(it.email) + '</span>' : '');
+          btn = '<button onclick="blockAdminRemoveUid(\'' + _esc(r.key) + '\',\'' + _esc(lb) + '\')" style="' + BTN + 'background:#16a34a;">解除</button>';
+        }
         return '<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.3);border-radius:8px;margin-bottom:6px;">'
-          + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🚫 ' + _esc(it.email || k)
+          + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + label
           + '<br><span style="font-size:10px;color:#94a3b8;">' + _esc(dt) + (it.note ? ' ・ ' + _esc(it.note) : '') + '</span></span>'
-          + '<button onclick="blockAdminRemove(\'' + _esc(k) + '\',\'' + _esc(it.email || '') + '\')" style="' + BTN + 'background:#16a34a;">解除</button>'
-          + '</div>';
-      }).join('') + '<div style="color:#64748b;font-size:11px;">' + keys.length + ' 件</div>'
+          + btn + '</div>';
+      }).join('') + '<div style="color:#64748b;font-size:11px;">' + rows.length + ' 件</div>'
       : '<span style="color:#64748b;">ブロック中の利用者はいません</span>';
     } catch(e){ listBox.innerHTML = '<span style="color:#fc8181;">読み込みに失敗しました</span>'; }
     try {
       const s = await get(ref(_cDb, 'block_requests'));
-      const v = s.exists() ? (s.val() || {}) : {};
-      const ids = Object.keys(v).sort(function(a,b){ return ((v[b]||{}).ts||0) - ((v[a]||{}).ts||0); });
-      if(!ids.length){ reqBox.innerHTML = '<span style="color:#64748b;">申請はありません</span>'; return; }
-      const emails = await window.adminEmailsFor(ids.map(function(i){ return (v[i]||{}).target; }));
-      reqBox.innerHTML = ids.map(function(id){
-        const it = v[id] || {};
-        const em = emails[it.target] || '(メール不明)';
-        const dt = it.ts ? new Date(it.ts).toLocaleString('ja-JP') : '';
+      const rv = s.exists() ? (s.val() || {}) : {};
+      const groups = {};
+      Object.keys(rv).forEach(function(id){
+        const it = rv[id] || {}; const tg = String(it.target || '?');
+        const g = groups[tg] || (groups[tg] = { target: tg, ids: [], items: [], last: 0 });
+        g.ids.push(id); g.items.push(it); g.last = Math.max(g.last, it.ts || 0);
+      });
+      _reqGroups = groups;
+      const list = Object.keys(groups).map(function(k){ return groups[k]; }).sort(function(a,b){ return b.last - a.last; });
+      if(!list.length){ reqBox.innerHTML = '<span style="color:#64748b;">申請はありません</span>'; return; }
+      const emails = await window.adminEmailsFor(list.map(function(g){ return g.target; }));
+      const uniq = function(arr){ const o = []; arr.forEach(function(x){ x = String(x || '').trim(); if(x && o.indexOf(x) < 0) o.push(x); }); return o; };
+      reqBox.innerHTML = list.map(function(g){
+        g.items.sort(function(a,b){ return (b.ts || 0) - (a.ts || 0); });
+        const em = emails[g.target] || '';
+        const blocked = !!bu[g.target] || !!(em && v[_emailKey(em)]);
+        const names = uniq(g.items.map(function(i){ return i.name; })).slice(0, 3).join(' / ') || '?';
+        const reasons = uniq(g.items.map(function(i){ return i.reason + (i.mode ? ' ・ ' + i.mode : ''); })).slice(0, 3);
+        const bys = uniq(g.items.map(function(i){ return i.by; }));
+        const dt = g.last ? new Date(g.last).toLocaleString('ja-JP') : '';
+        const tgA = _esc(g.target);
+        const btns = blocked
+          ? '<span style="font-size:12px;color:#f87171;font-weight:bold;align-self:center;">🚫 ブロック済</span>'
+            + '<button onclick="blockRequestDismiss(\'' + tgA + '\')" style="' + BTN + 'background:#475569;">申請を片付ける</button>'
+          : '<button onclick="blockRequestApprove(\'' + tgA + '\')" style="' + BTN + 'background:#dc2626;">ブロック</button>'
+            + '<button onclick="blockRequestDismiss(\'' + tgA + '\')" style="' + BTN + 'background:#475569;">却下' + (g.ids.length > 1 ? ' (' + g.ids.length + '件)' : '') + '</button>';
         return '<div style="padding:6px 8px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.3);border-radius:8px;margin-bottom:6px;">'
-          + '<div>🚩 <b>' + _esc(it.name || '?') + '</b> <span style="font-size:11px;color:#94a3b8;">' + _esc(em) + '</span></div>'
-          + '<div style="font-size:11px;color:#cbd5e1;">理由: ' + _esc(it.reason || '') + (it.mode ? ' ・ ' + _esc(it.mode) : '') + '</div>'
-          + '<div style="font-size:10px;color:#94a3b8;">申請: ' + _esc(it.by || '') + ' ・ ' + _esc(dt) + '</div>'
-          + '<div style="display:flex;gap:6px;margin-top:4px;">'
-          + '<button onclick="blockRequestApprove(\'' + _esc(id) + '\',\'' + _esc(it.target || '') + '\')" style="' + BTN + 'background:#dc2626;">ブロック</button>'
-          + '<button onclick="blockRequestDismiss(\'' + _esc(id) + '\')" style="' + BTN + 'background:#475569;">却下</button>'
-          + '</div></div>';
+          + '<div>🚩 <b>' + _esc(names) + '</b> <span style="font-size:11px;color:#fbbf24;font-weight:bold;">申請 ' + g.ids.length + '件</span>'
+          + ' <span style="font-size:11px;color:#94a3b8;">' + _esc(em || '(メール不明・IDでブロック可)') + '</span></div>'
+          + reasons.map(function(r){ return '<div style="font-size:11px;color:#cbd5e1;">理由: ' + _esc(r) + '</div>'; }).join('')
+          + '<div style="font-size:10px;color:#94a3b8;">申請者: ' + _esc(bys.join(', ')) + ' ・ 最新 ' + _esc(dt) + '</div>'
+          + '<div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">' + btns + '</div></div>';
       }).join('');
     } catch(e){ reqBox.innerHTML = '<span style="color:#fc8181;">読み込みに失敗しました</span>'; }
   };
@@ -4485,19 +4660,24 @@ Tブロック専用: 1</div>
     const emails = await window.adminEmailsFor(cells.map(function(c){ return c.getAttribute('data-bd-uid'); }));
     let blocked = {};
     try { const s = await get(ref(_cDb, 'blocklist')); blocked = s.exists() ? (s.val() || {}) : {}; } catch(e){}
+    const blockedU = await _loadBlockedUids();
+    const modU = _modUidSet();
+    const myUid = _cAuth.currentUser ? _cAuth.currentUser.uid : '';
     cells.forEach(function(c){
       const uid = c.getAttribute('data-bd-uid'); if(!uid || c.querySelector('.bd-mail')) return;
       const em = emails[uid] || '';
       const d = document.createElement('div'); d.className = 'bd-mail';
       d.style.cssText = 'font-size:10px;color:#93c5fd;word-break:break-all;font-weight:normal;';
       d.textContent = em ? ('✉ ' + em) : '✉ (メール未登録)';
-      if(em && !_isAdminEmail(em) && !(_moderators && _moderators[_emailKey(em)])){
-        if(blocked[_emailKey(em)]){
+      const isProtected = (em && (_isAdminEmail(em) || (_moderators && _moderators[_emailKey(em)]))) || uid === myUid || modU[uid];
+      if(!isProtected){
+        if(blockedU[uid] || (em && blocked[_emailKey(em)])){
           const t = document.createElement('span'); t.textContent = ' 🚫ブロック中'; t.style.color = '#f87171'; d.appendChild(t);
         } else {
+          // メールが無くても利用者IDでブロックできる
           const b = document.createElement('button'); b.textContent = '🚫 ブロック'; b.style.cssText = SB + 'background:#dc2626;';
-          b.onclick = function(ev){ ev.stopPropagation(); window.blockAdminAdd(em, 'ランキングから', function(){
-            const t = document.createElement('span'); t.textContent = ' 🚫ブロック中'; t.style.color = '#f87171'; b.replaceWith(t); }); };
+          b.onclick = function(ev){ ev.stopPropagation(); window.blockAdminOpen({ email: em, uid: uid, name: c.getAttribute('data-bd-name') || '', note: 'ランキングから (' + (mode || '') + ')', done: function(){
+            const t = document.createElement('span'); t.textContent = ' 🚫ブロック中'; t.style.color = '#f87171'; b.replaceWith(t); } }); };
           d.appendChild(b);
         }
       }
@@ -4875,6 +5055,7 @@ Tブロック専用: 1</div>
     if(typeof appAlert === 'function') appAlert('✅ ブロックをすべて解除しました。', { icon:'✅' });
   };
   window.reportComment = function(id){
+    if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){ if(typeof window.bdBlockedNotice === 'function') window.bdBlockedNotice('通報'); return; }
     const c = _allComments.find(function(x){ return x.id === id; }); if(!c) return;
     const go = async function(){
       const rec = { cid: String(id).slice(0,64), name: String(c.name||'').slice(0,40), text: String(c.text||'').slice(0,300), reason: 'inappropriate', ts: Date.now() };
@@ -60836,6 +61017,7 @@ window.submitPromoCode = async function(){
         notLoggedIn: 'コードを使うには、設定からメールアドレスでログインしてください。',
         used:        'このコードは既に使用されています（一人様1回限りです）。',
         ownGift:     '自分が発行したギフトコードは使えません。ほかの人に配ってください。',
+        blocked:     'このアカウントは管理者によって利用制限されているため、ギフトコードは使えません。',
         error:       '通信エラーが発生しました。時間をおいてお試しください。'
       };
       setMsg('❌ ' + (map[reason] || map.error), '#ff8a8a');
@@ -61539,6 +61721,8 @@ function _doResetAllSaveData(){
           if(gv.used) return { ok:false, reason:'used' };
           // 🔒 発行したモデレーター本人は使えない (ルールでも拒否)
           if(user.email && String(gv.by||'').toLowerCase() === String(user.email).trim().toLowerCase()) return { ok:false, reason:'ownGift' };
+          // 🚫 利用制限中はギフトコードを使えない (ルールでも拒否)
+          if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()) return { ok:false, reason:'blocked' };
           await update(giftRef, { used: true, usedBy: user.uid, usedAt: Date.now() });
           return { ok:true, sku:'gems_100', label:'🛡️ モデレーターギフト' };
         }
@@ -64610,7 +64794,7 @@ function renderRefinedNodePanel(){
     // ===== 🚫 ブロック管理 =====
     html += '<div id="adminBlockSection" style="margin-bottom:20px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.35);border-radius:10px;padding:14px;">';
     html += '<div style="font-weight:bold;font-size:15px;color:#f87171;margin-bottom:4px;">🚫 ブロック管理</div>';
-    html += '<div style="font-size:11px;color:#94a3b8;margin-bottom:8px;line-height:1.5;">メールアドレスでブロックします。ブロックされた人は次にオンラインで起動した時に、世界ランキング・イベント・VSの一部機能が使えなくなります。管理者本人とモデレーターはブロックできません。</div>';
+    html += '<div style="font-size:11px;color:#94a3b8;margin-bottom:8px;line-height:1.5;">メールアドレス(または利用者ID)でブロックします。ブロックされた人は、世界ランキング・イベント・VS・コメント・通報・ギフトコードが使えなくなります(サーバー側ですぐ有効)。ブロック時に記録のまとめ削除と理由メモができます。管理者本人とモデレーターはブロックできません。</div>';
     html += '<div id="adminBlockWarn" style="display:none;font-size:12px;color:#fbbf24;margin-bottom:8px;">⚠️ 管理者メール (nsa310754@gmail.com) で ⚙️設定 からログインしている時だけ操作できます</div>';
     html += '<div style="display:flex;gap:6px;margin-bottom:10px;">';
     html += '<input id="adminBlockEmail" type="email" placeholder="user@example.com" style="flex:1;min-width:0;box-sizing:border-box;padding:9px 10px;border-radius:8px;border:1px solid #ef4444;background:#0f172a;color:#fff;font-size:13px;">';
