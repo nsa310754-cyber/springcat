@@ -1,0 +1,674 @@
+package site.springcat.bionicrunner;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.OpenableColumns;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/**
+ * 標準アプリ「AI に作らせる」。APK・Belf・Gelf・EXE を選び、作りたいものを書いて AI への指示をコピーする。
+ * AI が自分の環境でビルドして渡したファイルを選ぶ (か共有で受け取る) と、作業領域の ai/名前/received/ に写して
+ * 形式を確かめ ({@link AiCheck})、APK はこの端末の鍵で署名し直してから、ファイルを開いたときと同じ流れ
+ * (検査 → インストール・登録) へ渡す。頼んだものと違えば、AI に直してもらう指示を作る。
+ * 書いた文は保存しない (この画面を閉じると消える)。
+ */
+public class AiMakeActivity extends Activity {
+
+    private static final int REQ_OPEN = 1;
+    /** 受け取るファイルの大きさの上限 */
+    private static final long MAX_RECEIVE = 512L * 1024 * 1024;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private AiMake.Kind kind = AiMake.Kind.APK;
+    /** 使う人が種類を選んだか (共有で開かれたばかりなら、頼んだ種類は分からない) */
+    private boolean chosen;
+    private final Button[] kindButtons = new Button[AiMake.Kind.values().length];
+    private TextView kindNote, nameHint, toolsStatus;
+    private EditText nameField, wantField, problemField;
+    private LinearLayout examples, toolsBox;
+    private boolean busy;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setTitle("AI に作らせる");
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(0xFF111827);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(8), dp(16), dp(32));
+        sv.addView(col);
+        setContentView(sv);
+
+        col.addView(body("作りたいものを書いて、AI (ChatGPT・Claude・Gemini など、コードを実行できる AI) への指示をコピーします。"
+                + "AI が自分の環境でビルドして、できあがったファイル (APK・実行ファイル) を渡してくれます。"
+                + "AI はこのアプリに入っていないので、API キーは要りません。", 0xFFCBD5E1, 13));
+
+        col.addView(heading("1. 作るもの"));
+        LinearLayout kinds = new LinearLayout(this);
+        for (AiMake.Kind k : AiMake.Kind.values()) {
+            Button b = small(k == AiMake.Kind.APK ? "APK" : k == AiMake.Kind.BELF ? "Belf" : k == AiMake.Kind.GELF ? "Gelf" : "EXE",
+                    v -> {
+                        chosen = true;
+                        select(k);
+                    });
+            kindButtons[k.ordinal()] = b;
+            kinds.addView(b);
+        }
+        col.addView(scroll(kinds));
+        kindNote = body("", 0xFF94A3B8, 12);
+        col.addView(kindNote);
+
+        col.addView(heading("2. 名前と、作りたいもの"));
+        nameField = field("名前 (例: メモ帳)", false);
+        col.addView(nameField);
+        nameHint = body("", 0xFF6B7280, 11);
+        col.addView(nameHint);
+        wantField = field("作りたいもの (例: 買い物リスト。チェックを付けられて、閉じても残る)", true);
+        col.addView(wantField);
+        examples = new LinearLayout(this);
+        col.addView(scroll(examples));
+        col.addView(button("指示をコピー", v -> copy(prompt(null))));
+        col.addView(button("AI アプリへ送る", v -> send(prompt(null))));
+        col.addView(link("ほかの形 (シェルスクリプト・Python など) で作ってもらう指示をコピー", v -> copyOtherPrompt()));
+        nameField.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                updateNameHint();
+            }
+        });
+
+        col.addView(heading("3. できたファイルを開く"));
+        col.addView(body("AI から受け取ったファイルをダウンロードして、ここで選びます。AI のアプリの「共有」から "
+                + "「Bionic Runner で開く (AI が作ったもの)」を選んでも開けます。開く前に、頼んだ形になっているか確かめ、"
+                + "ふだんのファイルと同じ検査をします。APK は、この端末の鍵で署名し直してから入れます。", 0xFF94A3B8, 12));
+        Button open = button("できたファイルを選ぶ", v -> pickFile());
+        open.setTextColor(0xFF86EFAC);
+        col.addView(open);
+
+        col.addView(heading("4. うまく動かないとき"));
+        col.addView(body("起きたこと (エラーの文・おかしなところ) を書くと、AI に直して作り直してもらう指示を作ります。"
+                + "同じ AI の会話に貼ると、話の続きとして直してくれます。", 0xFF94A3B8, 12));
+        problemField = field("起きたこと (例: 開くとすぐ止まる / ボタンを押しても何も起きない)", true);
+        col.addView(problemField);
+        LinearLayout fix = new LinearLayout(this);
+        fix.addView(small("直してもらう指示をコピー", v -> copyFixPrompt()));
+        fix.addView(small("AI アプリへ送る", v -> {
+            String p = fixPrompt();
+            if (p != null) send(p);
+        }));
+        col.addView(scroll(fix));
+
+        col.addView(heading("この端末の上で作る道具"));
+        col.addView(body("AI がファイルではなくソースを渡してきたときや、ほかのアプリが aimake で作るときは、この端末の上でビルドします。"
+                + "APK (1 枚の HTML)・Belf・Gelf はそのまま作れます。EXE には amd64 の環境と mingw-w64 が要ります。", 0xFF94A3B8, 12));
+        toolsStatus = body("", 0xFFCBD5E1, 12);
+        col.addView(toolsStatus);
+        toolsBox = new LinearLayout(this);
+        toolsBox.setOrientation(LinearLayout.VERTICAL);
+        col.addView(toolsBox);
+
+        col.addView(heading("ほかのアプリから使う"));
+        col.addView(body("ほかのアプリも、Bionic Runner に指示文を作らせたり (aiprompt)、ソースを渡して作らせたり (aimake) できます。"
+                + "使い方は 設定 → 作業領域へのアクセス の「アプリを作る人へ」。", 0xFF94A3B8, 12));
+
+        select(AiMake.Kind.APK);
+        updateTools();
+        handleShare(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleShare(intent);
+    }
+
+    // ------------------------------------------------------------------ 部品
+
+    private int dp(float v) {
+        return GameKeys.dp(this, v);
+    }
+
+    private TextView heading(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(0xFF60A5FA);
+        t.setTextSize(15);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(0, dp(18), 0, dp(6));
+        return t;
+    }
+
+    private TextView body(String text, int color, float size) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(color);
+        t.setTextSize(size);
+        t.setLineSpacing(0, 1.2f);
+        return t;
+    }
+
+    private GradientDrawable bg(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(8));
+        g.setStroke(dp(1), 0x33FFFFFF);
+        return g;
+    }
+
+    private Button button(String label, View.OnClickListener l) {
+        Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(14);
+        b.setTextColor(Color.WHITE);
+        b.setBackground(bg(0xFF1F2937));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        lp.topMargin = dp(8);
+        b.setLayoutParams(lp);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private Button small(String label, View.OnClickListener l) {
+        Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(14);
+        b.setTextColor(Color.WHITE);
+        b.setBackground(bg(0xFF1F2937));
+        b.setPadding(dp(14), 0, dp(14), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42));
+        lp.setMargins(0, dp(6), dp(8), 0);
+        b.setLayoutParams(lp);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private HorizontalScrollView scroll(View v) {
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(v);
+        return hs;
+    }
+
+    private TextView link(String text, View.OnClickListener l) {
+        TextView t = body(text, 0xFF93C5FD, 13);
+        t.setPadding(0, dp(10), 0, dp(4));
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private EditText field(String hint, boolean multi) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setTextColor(Color.WHITE);
+        e.setHintTextColor(0xFF6B7280);
+        e.setTextSize(14);
+        if (multi) {
+            e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            e.setMinLines(3);
+            e.setGravity(Gravity.TOP | Gravity.START);
+        } else {
+            e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            e.setSingleLine(true);
+        }
+        return e;
+    }
+
+    // ------------------------------------------------------------------ 選ぶ
+
+    private void select(AiMake.Kind k) {
+        kind = k;
+        for (AiMake.Kind x : AiMake.Kind.values()) {
+            kindButtons[x.ordinal()].setBackground(bg(x == k ? 0xFF2563EB : 0xFF1F2937));
+        }
+        RootCheck.Result rc = RootCheck.last();
+        boolean root = rc != null && rc.state == RootCheck.State.GRANTED;
+        String what;
+        switch (k) {
+            case APK:
+                what = "Android アプリ。AI に APK を作ってもらい、この端末の鍵で署名し直してインストールします。";
+                break;
+            case BELF:
+                what = "Android 用の実行ファイル。コマンドプロンプト・デスクトップから動かせます。"
+                        + (root ? "" : "\nroot が無いので、AI には Android NDK で作ってもらいます "
+                        + "(NDK を使えない AI なら、Gelf を選ぶと作ってもらいやすい)。");
+                break;
+            case GELF:
+                what = "Linux (glibc) 用の実行ファイル。同梱の glibc で動かします (root は要りません)。"
+                        + "AI は zig cc などで作りやすい形です。";
+                break;
+            default:
+                what = "Windows のプログラム (x86_64)。Wine で動かします。";
+        }
+        kindNote.setText(k.label + "\n" + what);
+        examples.removeAllViews();
+        TextView ex = body("例:", 0xFF6B7280, 12);
+        ex.setPadding(0, dp(6), dp(8), 0);
+        examples.addView(ex);
+        for (String[] e : AiMake.examples(k)) {
+            examples.addView(small(e[0], v -> {
+                nameField.setText(e[0]);
+                wantField.setText(e[1]);
+            }));
+        }
+        updateNameHint();
+    }
+
+    private void updateNameHint() {
+        String n = AiMake.safeName(nameField.getText().toString());
+        String file = kind == AiMake.Kind.APK ? n + ".apk" : kind == AiMake.Kind.EXE ? n + ".exe" : n;
+        nameHint.setText("ファイル名: " + file + (kind == AiMake.Kind.APK ? "  ・  パッケージ名: " + AiMake.packageName(n) : ""));
+    }
+
+    // ------------------------------------------------------------------ 指示
+
+    private String prompt(String problem) {
+        return AiMake.filePrompt(this, kind, nameField.getText().toString(), wantField.getText().toString(), problem);
+    }
+
+    private void copy(String text) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("指示", text));
+        Toast.makeText(this, "指示をコピーしました。AI に貼り付けてください", Toast.LENGTH_LONG).show();
+    }
+
+    private void send(String text) {
+        Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+        try {
+            startActivity(Intent.createChooser(i, "指示を送るアプリ"));
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "送れるアプリがありません", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private String fixPrompt() {
+        String p = problemField.getText().toString().trim();
+        if (p.isEmpty()) {
+            Toast.makeText(this, "起きたことを書いてください", Toast.LENGTH_SHORT).show();
+            problemField.requestFocus();
+            return null;
+        }
+        return prompt(p);
+    }
+
+    private void copyFixPrompt() {
+        String p = fixPrompt();
+        if (p != null) copy(p);
+    }
+
+    /** 今までの「AI に作らせる」の指示 (シェルスクリプト・静的リンクの ELF など) */
+    private void copyOtherPrompt() {
+        RootCheck.Result r = RootCheck.last();
+        copy(AiPrompt.build(wantField.getText().toString(), Build.SUPPORTED_ABIS[0], Build.MANUFACTURER + " " + Build.MODEL,
+                Build.VERSION.RELEASE, Build.VERSION.SDK_INT, MainActivity.pageSize(),
+                r != null && r.state == RootCheck.State.GRANTED));
+    }
+
+    // ------------------------------------------------------------------ 受け取る
+
+    private void pickFile() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        try {
+            startActivityForResult(i, REQ_OPEN);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "ファイルを選ぶ画面を開けません", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_OPEN || res != RESULT_OK || data == null || data.getData() == null) return;
+        receive(data.getData(), kind);
+    }
+
+    /** AI のアプリの「共有」で送られてきたファイル */
+    @SuppressWarnings("deprecation")
+    private void handleShare(Intent i) {
+        if (i == null || !Intent.ACTION_SEND.equals(i.getAction())) return;
+        Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
+        setIntent(new Intent(this, AiMakeActivity.class)); // 画面の作り直しで二重に開かない
+        // このアプリ自身の窓口 (作業領域など) の URI は受け取らない (ほかのアプリに中を読ませないため)
+        if (u == null || !"content".equals(u.getScheme())
+                || (u.getAuthority() != null && u.getAuthority().startsWith(getPackageName()))) {
+            Toast.makeText(this, "ファイルが送られてきませんでした", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // 共有で開かれたばかりなら、何を頼んだかは分からない (形と CPU だけ確かめる)
+        receive(u, chosen ? kind : null);
+    }
+
+    /**
+     * 受け取ったファイルを作業領域の ai/名前/received/ に写して確かめ、よければ開く。
+     * すぐに写すので、共有元の読む許可がこの画面と一緒に切れても困らない
+     */
+    private void receive(Uri u, AiMake.Kind expected) {
+        if (busy) {
+            Toast.makeText(this, "いま前のファイルを確かめています", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        busy = true;
+        final String typed = nameField.getText().toString();
+        final AlertDialog wait = new AlertDialog.Builder(this).setMessage("受け取ったファイルを確かめています…")
+                .setCancelable(false).show();
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            File saved = null;
+            AiCheck.Result r = null;
+            String err = null;
+            // 名前が書いてなければ、受け取ったファイルの名前を使う
+            String name = typed;
+            try {
+                String display = displayName(u);
+                if (typed.trim().isEmpty()) name = stripExt(fileName(display));
+                File dir = AiMake.receivedDir(app, name);
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("フォルダを作れません: " + dir);
+                saved = new File(dir, fileName(display));
+                copyTo(u, saved);
+                RootCheck.Result rc = RootCheck.last();
+                r = AiCheck.inspect(saved, expected, Build.SUPPORTED_ABIS, MainActivity.pageSize(),
+                        rc != null && rc.state == RootCheck.State.GRANTED);
+                if (r.type == AiCheck.Type.APK) {
+                    AiCheck.apkManifest(app, saved, r, typed.trim().isEmpty() ? null : AiMake.packageName(AiMake.safeName(typed)));
+                }
+            } catch (Exception e) {
+                err = e.getMessage() == null ? e.toString() : e.getMessage();
+            }
+            final File f = saved;
+            final AiCheck.Result fr = r;
+            final String fe = err;
+            final String n = name;
+            ui.post(() -> {
+                busy = false;
+                dismiss(wait);
+                if (isFinishing()) return;
+                if (fe != null) {
+                    new AlertDialog.Builder(this).setTitle("受け取れませんでした").setMessage(fe)
+                            .setPositiveButton("閉じる", null).show();
+                } else if (fr.ok()) {
+                    Toast.makeText(this, "確かめました: " + fr.what, Toast.LENGTH_SHORT).show();
+                    proceed(f, fr, n);
+                } else {
+                    showProblems(f, fr, n, expected);
+                }
+            });
+        }, "aimake-receive").start();
+    }
+
+    /** 頼んだものと違う・動かないところがあったとき */
+    private void showProblems(File f, AiCheck.Result r, String name, AiMake.Kind expected) {
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle("⚠ 確かめてください")
+                .setMessage(r.report() + (r.source() ? "\n\nソースなので、この端末の上で作ることもできます。" : ""))
+                .setNeutralButton("直してもらう指示をコピー", (d, w) -> {
+                    if (expected != null && expected != kind) select(expected);
+                    else if (expected == null && r.kind != null) select(r.kind);
+                    problemField.setText(r.problemText());
+                    copy(prompt(r.problemText()));
+                })
+                .setNegativeButton("やめる", null);
+        if (r.source()) {
+            b.setPositiveButton("この端末で作る", (d, w) -> buildFromSource(r, name, expected));
+        } else if (r.kind != null || r.type == AiCheck.Type.ZIP || r.type == AiCheck.Type.SCRIPT) {
+            b.setPositiveButton("それでも開く", (d, w) -> proceed(f, r, name));
+        }
+        b.show();
+    }
+
+    /** 開く。APK はこの端末の鍵で署名し直してから */
+    private void proceed(File f, AiCheck.Result r, String name) {
+        if (r.type != AiCheck.Type.APK) {
+            open(f);
+            return;
+        }
+        final android.content.Context app = getApplicationContext();
+        final File out = new File(new File(AiMake.dir(app), AiMake.safeName(name)), AiMake.safeName(name) + ".apk");
+        final AlertDialog wait = new AlertDialog.Builder(this).setMessage("この端末の鍵で署名し直しています…")
+                .setCancelable(false).show();
+        new Thread(() -> {
+            String err = null;
+            try {
+                AiMake.resign(f, out);
+            } catch (Exception e) {
+                err = e.getMessage() == null ? e.toString() : e.getMessage();
+            }
+            final String fe = err;
+            ui.post(() -> {
+                dismiss(wait);
+                if (isFinishing()) return;
+                if (fe == null) {
+                    open(out);
+                } else {
+                    new AlertDialog.Builder(this).setTitle("署名し直せませんでした")
+                            .setMessage(fe + "\n\n受け取ったままの APK を開きますか? (署名が無い・古い形だけなら、インストールに失敗します)")
+                            .setPositiveButton("そのまま開く", (d, w) -> open(f))
+                            .setNegativeButton("やめる", null).show();
+                }
+            });
+        }, "aimake-resign").start();
+    }
+
+    /** コマンドプロンプトの「実行ファイル」と同じ流れ (検査 → インストール・登録) へ渡す */
+    private void open(File f) {
+        Uri u = AiOutputProvider.uri(this, f);
+        MainActivity.setPending(MainActivity.ACTION_OPEN_URI, u.toString(), null);
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    // ------------------------------------------------------------------ ソースから作る (AI がファイルを作れなかったとき)
+
+    private void buildFromSource(AiCheck.Result r, String name, AiMake.Kind expected) {
+        final AiMake.Kind k = r.type == AiCheck.Type.HTML ? AiMake.Kind.APK
+                : expected == AiMake.Kind.GELF || expected == AiMake.Kind.EXE ? expected : AiMake.Kind.BELF;
+        String why = AiMake.unavailable(this, k);
+        if (why != null) {
+            new AlertDialog.Builder(this).setTitle("この端末では作れません").setMessage(why)
+                    .setPositiveButton("閉じる", null).show();
+            return;
+        }
+        final String label = nameField.getText().toString().trim();
+        LogDialog log = new LogDialog(k.label + " を作っています…");
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            File out = null;
+            String err = null;
+            try {
+                out = AiMake.make(app, k, name, label.isEmpty() ? null : label, r.text, log::line);
+            } catch (Exception e) {
+                err = e.getMessage() == null ? e.toString() : e.getMessage();
+            }
+            final File fo = out;
+            final String fe = err;
+            ui.post(() -> {
+                log.dismiss();
+                if (isFinishing()) return;
+                if (fe == null) {
+                    open(fo);
+                    return;
+                }
+                String tail = log.tail(3000);
+                new AlertDialog.Builder(this).setTitle("作れませんでした")
+                        .setMessage(fe + (tail.isEmpty() ? "" : "\n\n" + tail))
+                        .setNeutralButton("直してもらう指示をコピー", (d, w) -> {
+                            String p = "この端末の上でビルドしたら、エラーになりました:\n" + fe + (tail.isEmpty() ? "" : "\n" + tail);
+                            if (kind != k) select(k);
+                            problemField.setText(p);
+                            copy(prompt(p));
+                        })
+                        .setPositiveButton("閉じる", null).show();
+            });
+        }, "aimake-build").start();
+    }
+
+    // ------------------------------------------------------------------ EXE を作る道具
+
+    private void updateTools() {
+        toolsBox.removeAllViews();
+        if (!Amd64.ready(this)) {
+            toolsStatus.setText("EXE: amd64 の環境がありません (設定 → 追加機能 → Linux の「amd64 (x86_64)」を入れると使えます)");
+        } else if (AiMake.exeToolsReady(this)) {
+            toolsStatus.setText("EXE: ✅ mingw-w64 が入っています");
+        } else {
+            toolsStatus.setText("EXE: mingw-w64 が入っていません");
+            toolsBox.addView(button("EXE を作る道具 (mingw-w64・約 230MB) を入れる", v -> installTools()));
+        }
+    }
+
+    private void installTools() {
+        new AlertDialog.Builder(this)
+                .setTitle("EXE を作る道具を入れる")
+                .setMessage("amd64 の環境に mingw-w64 (Windows 用の gcc。約 230MB) を入れます。QEMU を通すので、"
+                        + "数分〜十数分かかります。Wi-Fi での利用をおすすめします。")
+                .setPositiveButton("入れる", (d, w) -> {
+                    LogDialog log = new LogDialog("EXE を作る道具を入れています…");
+                    final android.content.Context app = getApplicationContext();
+                    new Thread(() -> {
+                        String err = null;
+                        try {
+                            AiMake.installExeTools(app, log::line);
+                        } catch (Exception e) {
+                            err = e.getMessage() == null ? e.toString() : e.getMessage();
+                        }
+                        final String fe = err;
+                        ui.post(() -> {
+                            log.dismiss();
+                            if (isFinishing()) return;
+                            updateTools();
+                            Toast.makeText(this, fe == null ? "入れました" : "入れられませんでした: " + fe, Toast.LENGTH_LONG).show();
+                        });
+                    }, "aimake-tools").start();
+                })
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
+    /** 進み具合の記録を出す画面 (閉じられない。終わったら dismiss) */
+    private final class LogDialog {
+        private final StringBuilder text = new StringBuilder();
+        private final TextView view;
+        private final ScrollView scroll;
+        private final AlertDialog dialog;
+
+        LogDialog(String title) {
+            view = body("", 0xFFE5E7EB, 11);
+            view.setTypeface(Typeface.MONOSPACE);
+            scroll = new ScrollView(AiMakeActivity.this);
+            scroll.setPadding(dp(16), dp(8), dp(16), dp(8));
+            scroll.addView(view);
+            dialog = new AlertDialog.Builder(AiMakeActivity.this).setTitle(title).setView(scroll).setCancelable(false).show();
+        }
+
+        void line(String s) {
+            ui.post(() -> {
+                text.append(s).append('\n');
+                if (text.length() > 20000) text.delete(0, text.length() - 20000);
+                view.setText(text);
+                scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+            });
+        }
+
+        String tail(int max) {
+            String t = text.toString().trim();
+            return t.length() > max ? "…" + t.substring(t.length() - max) : t;
+        }
+
+        void dismiss() {
+            AiMakeActivity.dismiss(dialog);
+        }
+    }
+
+    // ------------------------------------------------------------------ 小さな道具
+
+    private static void dismiss(AlertDialog d) {
+        try {
+            if (d.isShowing()) d.dismiss();
+        } catch (RuntimeException ignored) {
+            // 画面がもう無い
+        }
+    }
+
+    private String displayName(Uri u) {
+        try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
+        } catch (RuntimeException ignored) {
+            // 名前が分からない
+        }
+        String last = u.getLastPathSegment();
+        return last == null ? "received" : last.substring(last.lastIndexOf('/') + 1);
+    }
+
+    /** 保存に使えるファイル名 (区切りや制御文字を除き、隠しファイルにしない) */
+    static String fileName(String display) {
+        String s = display == null ? "" : display.replaceAll("[/\\\\:*?\"<>|\\p{Cntrl}]", "_").trim();
+        while (s.contains("..")) s = s.replace("..", "."); // 「..」を含む名前は AiOutputProvider が開かない
+        while (s.startsWith(".")) s = s.substring(1);
+        if (s.length() > 100) s = s.substring(s.length() - 100);
+        return s.isEmpty() ? "received" : s;
+    }
+
+    private static String stripExt(String name) {
+        String n = name == null ? "" : name;
+        int dot = n.lastIndexOf('.');
+        return dot > 0 ? n.substring(0, dot) : n;
+    }
+
+    private void copyTo(Uri u, File out) throws IOException {
+        File tmp = new File(out.getParentFile(), out.getName() + ".part");
+        try (InputStream in = getContentResolver().openInputStream(u); OutputStream os = new FileOutputStream(tmp)) {
+            if (in == null) throw new IOException("開けませんでした");
+            byte[] buf = new byte[65536];
+            long total = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > MAX_RECEIVE) throw new IOException("大きすぎます (" + MAX_RECEIVE / 1024 / 1024 + "MB まで)");
+                os.write(buf, 0, n);
+            }
+        } catch (IOException | RuntimeException e) {
+            tmp.delete();
+            throw e instanceof IOException ? (IOException) e : new IOException(e.getMessage(), e);
+        }
+        if (out.exists() && !out.delete()) throw new IOException("前のファイルを消せません: " + out.getName());
+        if (!tmp.renameTo(out)) throw new IOException("保存できませんでした: " + out.getName());
+    }
+}
