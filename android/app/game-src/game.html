@@ -3932,7 +3932,7 @@ Tブロック専用: 1</div>
     { sku:'gems_525',     label:'ジェム 500 + 25',         price:'¥700' },
     { sku:'gems_1300',    label:'ジェム 1000 + 300',       price:'¥1,500' },
     { sku:'gems_14000',   label:'ジェム 10000 + 4000',     price:'¥16,000' },
-    { sku:'vs_pass_week', label:'VSオンライン 5回パック(1週間)', price:'¥50,000' },
+    { sku:'vs_pass_week', label:'VSオンライン 5回パック(1週間)', price:'¥1,500' },
     // 🎁 追加要素パック: ☆ショップまでスキップ + 2500💎 + 特別ノード解禁 (1回限り)
     { sku:'pack_starskip', label:'🎁 追加要素パック（☆ショップまでスキップ＋2500💎＋特別ノード解禁）', price:'¥5,700' },
   ];
@@ -6684,7 +6684,7 @@ Tブロック専用: 1</div>
     </p>
     <div id="logoutWarnResult" style="font-size:13px;font-weight:bold;margin:8px 0;"></div>
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px;">
-      <button onclick="logoutSaveThenOut()" style="padding:12px;background:linear-gradient(135deg,#4facfe,#00f2fe);color:#0a3a5c;font-weight:bold;border:none;border-radius:8px;cursor:pointer;font-size:14px;" data-i18n="logoutSaveAndOut">☁️ セーブしてログアウト</button>
+      <button id="logoutSaveBtn" onclick="logoutSaveThenOut()" style="padding:12px;background:linear-gradient(135deg,#4facfe,#00f2fe);color:#0a3a5c;font-weight:bold;border:none;border-radius:8px;cursor:pointer;font-size:14px;" data-i18n="logoutSaveAndOut">☁️ セーブしてログアウト</button>
       <button onclick="logoutWithoutSave()" style="padding:12px;background:rgba(220,53,69,0.15);color:#c0392b;font-weight:bold;border:1px solid rgba(220,53,69,0.4);border-radius:8px;cursor:pointer;font-size:14px;" data-i18n="logoutJustOut">そのままログアウト</button>
       <button onclick="closeLogoutWarn()" style="padding:12px;background:rgba(0,0,0,0.06);color:#4a5568;font-weight:bold;border:1px solid #cbd5e0;border-radius:8px;cursor:pointer;font-size:14px;" data-i18n="logoutCancel">やめる</button>
     </div>
@@ -45176,10 +45176,18 @@ function updateCloudSaveUI(){
 }
 
 // 🚪 ログアウト警告 (クラウド保存し忘れ防止)
+// 🚫 ブロック中はクラウド保存できないので「そのままログアウト」だけ案内する
+function _logoutBlockedNote(){
+  return '🚫 ' + (window.BD_BLOCKED_MSG || 'error 202 Blocked.') + '\nクラウドに保存できません。「そのままログアウト」でログアウトできます (この端末のデータは消えます)。'
+}
 window.logoutWithSaveWarning = function(){
   const m = document.getElementById('logoutWarnModal')
   const r = document.getElementById('logoutWarnResult')
-  if(r) r.textContent = ''
+  if(r){ r.textContent = ''; r.style.whiteSpace = 'pre-line' }
+  const _blk = (typeof window.isBdBlocked === 'function' && window.isBdBlocked())
+  const sb = document.getElementById('logoutSaveBtn')
+  if(sb) sb.style.display = _blk ? 'none' : ''
+  if(_blk && r){ r.textContent = _logoutBlockedNote(); r.style.color = '#c0392b' }
   if(m){ m.classList.add('open'); m.setAttribute('aria-hidden','false') }
 }
 window.closeLogoutWarn = function(){
@@ -45218,8 +45226,8 @@ window.logoutSaveThenOut = async function(){
       const res = await window.cloudSaveData()
       saved = !!(res && res.ok)
       if(!saved && res && res.reason === 'bdBlocked'){
-        if(r){ r.textContent = '🚫 ' + res.message; r.style.color = 'red' }
-        if(typeof window.bdBlockedNotice === 'function') window.bdBlockedNotice()
+        if(r){ r.style.whiteSpace = 'pre-line'; r.textContent = _logoutBlockedNote(); r.style.color = '#c0392b' }
+        const sb = document.getElementById('logoutSaveBtn'); if(sb) sb.style.display = 'none'
         return
       }
       if(!saved){
