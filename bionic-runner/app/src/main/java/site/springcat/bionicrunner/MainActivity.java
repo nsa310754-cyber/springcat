@@ -1040,12 +1040,15 @@ public class MainActivity extends Activity {
     static String shellEnv(android.content.Context c) {
         final GameHost gameHost = GameHost.get(c);
         final Control control = Control.get(c);
-        // 同梱のコマンド (br・7z・yara) は files/tools に置いたリンクから呼ぶ (スクリプトからも使えるように)
+        // 同梱のコマンド (br・7z・yara・wget・busybox など) は files/tools に置いたリンクから呼ぶ (スクリプトからも使えるように)
         final File tools = Tools.install(c);
+        // wget (OpenSSL) が https の相手を確かめるための証明書の束 (端末の CA 証明書から作る)
+        final File ca = Tools.caFile(c);
         return "export PATH=" + sq(new File(c.getFilesDir(), "bin").getAbsolutePath()) + ":"
                 + sq(tools.getAbsolutePath()) + ":$PATH"
                 + "; export HOME=" + sq(new File(c.getFilesDir(), "home").getAbsolutePath())
                 + "; export TMPDIR=" + sq(c.getCacheDir().getAbsolutePath())
+                + (ca != null ? "; export SSL_CERT_FILE=" + sq(ca.getAbsolutePath()) : "")
                 // root なしでも実行できる補助プログラム (glibc のローダなど) の置き場所
                 + "; export BR_NATIVE=" + sq(c.getApplicationInfo().nativeLibraryDir)
                 + "; export BR_YARA_RULES=" + sq(Yara.rulesDir(c).getAbsolutePath())

@@ -98,7 +98,7 @@ final class AiPrompt {
                 : "\n")
                 + "- /usr、/etc/resolv.conf、/etc/passwd、/tmp は無い。一時ファイルは $TMPDIR に置く\n"
                 + "- 外部コマンドは /system/bin の toybox のもの (ls, cat, grep, sed など) と、アプリ同梱の"
-                + " bash・curl・7z・python3 (MicroPython)・lua だけを当てにする (どれも PATH にある)\n"
+                + " bash・curl・wget・busybox・7z・python3 (MicroPython)・lua だけを当てにする (どれも PATH にある)\n"
                 + "\n"
                 + "# 実行できるファイルの形式 (どれか 1 つで作る)\n"
                 + "1. シェルスクリプト。1 行目は #!/usr/bin/env bash (アプリが同梱の bash 5.3 に直して動かす) か"

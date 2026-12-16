@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.73.0.apk.part0`・`.part1` (すべての CPU 用が入ったもの。112MB あり GitHub の上限を超えるので 2 つに分けてある。つなげ方は [`dist/BionicRunner-1.73.0.README.txt`](dist/BionicRunner-1.73.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.74.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.74.0.README.txt`](dist/BionicRunner-1.74.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.73)
+## 最近の主な追加 (1.35〜1.74)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.74 | **wget・busybox を同梱**: GNU wget 1.25 (OpenSSL 3.5 で証明書を確かめる) と BusyBox 1.38 (`busybox vi` など 380 のコマンド) をコマンドプロンプトとスクリプトから使える。証明書は端末の CA 証明書から作る (curl は前から同梱) |
 | 1.73 | **AI に作らせる: 受け取ったものを確かめる・APK の署名し直し・直してもらう指示・例**: 開く前に形式・CPU・ページ・DLL・APK の設定を調べ、違えば AI に直してもらう指示を作る。AI の APK は端末の鍵で署名し直す (署名不要・作り直しても更新できる)。ソースが来たら端末の上で作れる。日本語の名前・EXE の道具・ビルドの終了コードなどを直した |
 | 1.72 | **AI に作らせる: AI がファイルを直接作る**: 答えを貼る欄をなくした。AI が自分の環境でビルドした APK・Belf・Gelf・EXE を、「できたファイルを選ぶ」か「共有」で開く |
 | 1.71 | **AI に作らせる: APK・Belf・Gelf・EXE**: 標準アプリになった。AI の答えを貼ると、この端末の上で APK (WebView・端末の鍵で署名)・Belf・Gelf (mkexe)・EXE (amd64 の環境の mingw-w64) を作る。ほかのアプリからも `aiprompt`・`aimake` で使える |
@@ -388,6 +389,16 @@ APK もインストールできるアプリ。
   (`native/build-bash.sh`・`native/build-curl.sh`)、4 種類の CPU 用がある。コマンドプロンプトでも
   スクリプトからでも `bash`・`curl` で呼べる。`#!/bin/bash`・`#!/usr/bin/env bash` のスクリプトは、
   登録するときに同梱の bash を指すよう直すので、配列などの bash 専用の書き方もそのまま動く。
+- **wget と BusyBox** — GNU wget 1.25.0 (HTTPS は OpenSSL 3.5.4。`native/build-wget.sh`) と
+  BusyBox 1.38.0 (`native/build-busybox.sh`) を同梱。どちらも NDK で静的リンクしたもので、4 種類の CPU 用がある。
+  - `wget` は相手の証明書を必ず確かめる。証明書の束 (`files/tools/cacert.pem`) は、端末が信頼する
+    CA 証明書 (`/apex/com.android.conscrypt/cacerts` か `/system/etc/security/cacerts`) からアプリが作り、
+    環境変数 `SSL_CERT_FILE` で渡す。証明書が更新されると作り直す。NTLM 認証・国際化ドメイン名は外してある。
+  - BusyBox は `busybox vi メモ.txt`・`busybox unzip a.zip`・`busybox httpd -p 8080` のように、
+    `busybox` の後にコマンド名を書いて使う (`busybox --list` で一覧)。`ls` などの名前のリンクは作らない
+    (Android 本来のコマンドを隠さないため)。`busybox wget` は証明書を確かめられないので https は外してあり、
+    http だけ。https は `wget` か `curl` を使う。
+  - 取ってくるソースは、すべて SHA-256 で照合してから使う (wget は GNU の署名も確かめた値)。
 - **ほかの CPU 用の Linux のプログラム** — Termux が Android 用にビルドしているユーザーモードの
   CPU エミュレータ (QEMU) をすべて同梱し、端末の CPU では直接動かないプログラムを挟んで動かす。
   対応: 32bit の ARM・PC 用の x86_64 / x86 (i386)・RISC-V (64bit / 32bit)・PowerPC (32bit)・
@@ -398,7 +409,7 @@ APK もインストールできるアプリ。
   ときも同じこの文言を出すので、原因が分からない。そこで:
   - 登録するスクリプトを Android で動く形に直す: 1 行目の `#!/bin/bash`・`#!/usr/bin/env python3` などを
     端末にある処理系 (`/system/bin/sh`・同梱の python3・lua) に置き換え、Windows の改行 (CR LF) を直す。
-  - 同梱のコマンド (`bash`・`curl`・`br`・`7z`・`yara`・`python3`・`lua`・`gorun`) は PATH 上の本物のコマンドにしてある
+  - 同梱のコマンド (`bash`・`curl`・`wget`・`busybox`・`br`・`7z`・`yara`・`python3`・`lua`・`gorun`) は PATH 上の本物のコマンドにしてある
     (スクリプトからも呼べる)。
   - それでも出力にこの文言が出たら、名前の挙がったファイルを調べて「見つからない」「CPU が違う」
     「ローダが無い」「SD カード上にあって実行できない」「1 行目の処理系が無い」などの本当の原因と
