@@ -3947,6 +3947,15 @@ Tブロック専用: 1</div>
   window.startPurchase = function(sku){
     // 🚫 ブロック中は購入も不可
     if (typeof window.isBdBlocked === 'function' && window.isBdBlocked()) { window.bdBlockedNotice(); return; }
+    // 🔒 ログイン必須の商品 (VSオンラインパス) は、未ログインなら購入させずにログイン案内
+    try {
+      var _need = (typeof window.canPurchaseSku === 'function') ? window.canPurchaseSku(String(sku || '')) : null;
+      if (_need && _need.needLogin) {
+        if (typeof window.showLoginBenefits === 'function') window.showLoginBenefits('vs');
+        else if (typeof window.appAlert === 'function') window.appAlert(_need.reason, { icon:'🔒' });
+        return;
+      }
+    } catch(e){}
     // 🔞 年齢確認: 「私は18歳以上です」にチェックが無いと購入不可 (アプリ内購入の有効化条件)
     var _verified = false;
     try { _verified = (typeof window.isAgeVerified === 'function') ? !!window.isAgeVerified() : false; } catch(e){ _verified = false; }
@@ -61209,6 +61218,13 @@ window._renderBillingUI = function(){
       const chk = (typeof window.canPurchaseSku === 'function') ? window.canPurchaseSku(s.sku) : { ok:true };
       const blocked = !!(chk && chk.ok === false);
       const base = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 16px;border:none;border-radius:10px;font-weight:bold;font-size:14px;text-align:left;';
+      if(blocked && chk.needLogin){
+        // 🔒 ログインが必要な商品: 押すとログインでできることの案内 → ログイン欄へ
+        return '<button data-needlogin="' + s.sku + '" onclick="closeBillingModal();showLoginBenefits(\'vs\')" style="' + base
+          + 'cursor:pointer;opacity:0.75;background:#1f2937;color:#cbd5e1;">'
+          + '<span>' + s.label + '<br><small style="font-weight:normal;color:#fbbf24;">🔒 ' + chk.short + '</small></span>'
+          + '<span style="color:#64748b;white-space:nowrap;">' + s.price + '</span></button>';
+      }
       if(blocked){
         return '<button disabled title="' + (chk.reason || '') + '" style="' + base
           + 'cursor:not-allowed;opacity:0.5;background:#1f2937;color:#94a3b8;">'
@@ -61265,6 +61281,13 @@ window.canPurchaseSku = function(sku){
     return { ok:true };
   }
   if(sku === 'vs_pass_week'){
+    // 🔒 インターネット対戦はログイン必須 → 未ログインで買うと使えないので、購入もログイン必須
+    let _li = false;
+    try { _li = (typeof window.isGoogleLoggedIn === 'function') && window.isGoogleLoggedIn(); } catch(e){}
+    if(!_li){
+      return { ok:false, needLogin:true, short:'ログインが必要です（タップでログイン）',
+        reason:'VSオンラインパスはインターネット対戦で使います。インターネット対戦はログインが必要なため、先にログインしてから購入してください。' };
+    }
     const vp = window.billingState && window.billingState.vsPass;
     if(vp){
       let ea = vp.expiresAt;
