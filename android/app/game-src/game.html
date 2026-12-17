@@ -1582,6 +1582,9 @@ body.perf-mode{ background-attachment:scroll!important; }
   filter:drop-shadow(0 6px 18px rgba(56,189,248,.45));
   animation:scCatBob 2.6s ease-in-out infinite;
 }
+/* 📰 お知らせの新着: メイン画面の「☰ その他」ボタンに NEW バッジ */
+#othersBtn.has-news{ position:relative; }
+#othersBtn.has-news::after{ content:'NEW'; position:absolute; top:-8px; right:-8px; background:#ef4444; color:#fff; border-radius:999px; padding:1px 6px; font-size:10px; font-weight:bold; line-height:1.4; box-shadow:0 0 0 2px rgba(255,255,255,0.85); pointer-events:none; }
 /* SpringCat の黄色い猫 (正面) */
 .sc-splash-cat-img{ display:block; height:100px; width:auto; -webkit-user-drag:none; user-select:none; }
 @keyframes scCatBob{
@@ -60466,9 +60469,21 @@ function _newsSeen(){ try { return Number(localStorage.getItem(NEWS_SEEN_KEY)) |
 function _newsUpdateDot(){
   const on = _newsUpdatedAt > 0 && _newsUpdatedAt > _newsSeen()
   document.querySelectorAll('.news-new-dot').forEach(function(d){ d.style.display = on ? '' : 'none' })
+  // 📰 メイン画面の「☰ その他」ボタンにも NEW を出す
+  //   (ボタンの文字は言語切替で textContent ごと書き換わるので、子要素ではなく CSS の ::after で表示)
+  const ob = document.getElementById('othersBtn'); if(ob) ob.classList.toggle('has-news', on)
 }
+// アプリに戻ってきたときにも新着を確認する (起動し直さなくても NEW が出るように)。連続確認は1分あける
+let _newsLastCheck = 0
+document.addEventListener('visibilitychange', function(){
+  if(document.hidden) return
+  const now = Date.now(); if(now - _newsLastCheck < 60000) return
+  _newsLastCheck = now
+  try { window.checkNewsUpdate() } catch(e){}
+})
 // 新着確認 (更新日時だけ取得する軽い通信)
 window.checkNewsUpdate = function(){
+  _newsLastCheck = Date.now()
   if(typeof window.isOnlineAvailable === 'function' && !window.isOnlineAvailable()) return
   try {
     fetch(NEWS_META_API, { cache:'no-store' }).then(function(r){ return r.ok ? r.json() : {} }).then(function(v){
