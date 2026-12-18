@@ -11015,9 +11015,9 @@ function renderCardModal(){
     { idx: 2, name: tt('cardName3', '#3: ポイント△ブロック確率'), effect: () => {
         const lv = getCardLevel(2)
         if(lv <= 0) return tt('cardNotOwned', '(未所持)')
-        let pct = 0.01 * lv * 100
-        let txt = '+' + pct.toFixed(2) + '%'
-        if(lv >= CARD_LV_MAX) txt += ' + 2% (lv10)'
+        let pct = 0.2 * lv          // 0.2% × lv
+        let txt = '+' + pct.toFixed(1) + '%'
+        if(lv >= CARD_LV_MAX) txt += ' + 1% (lv10)'
         return tt('cardEff3Prefix', '△確率') + ': ' + txt
       }
     },
@@ -11042,9 +11042,9 @@ function renderCardModal(){
     { idx: 5, name: tt('cardName6', '#6: ポイントモード © 確率'), effect: () => {
         const lv = getCardLevel(5)
         if(lv <= 0) return tt('cardNotOwned', '(未所持)')
-        let pct = 0.2 * lv         // 0.2% × lv
-        let txt = '+' + pct.toFixed(1) + '%'
-        if(lv >= CARD_LV_MAX) txt += ' + 1% (lv10)'
+        let pct = 1 * lv           // 1% × lv
+        let txt = '+' + pct.toFixed(0) + '%'
+        if(lv >= CARD_LV_MAX) txt += ' + 2% (lv10)'
         return tt('cardEff6Prefix', '©確率') + ': ' + txt
       }
     },
@@ -24444,12 +24444,12 @@ function getCardMultBonus(){
   if(lv >= CARD_LV_MAX) mul += 0.03
   return mul
 }
-// #3: ポイント集めモードで△ブロック確率 +0.01 × lv (lv10ボーナス +0.02)
+// #3: ポイント稼ぎモードで△ブロック確率 +0.2% × lv (lv10ボーナス +1%)  ※#6 と倍率を入れ替え
 function getCardTriProbBonus(){
   const lv = getCardLevel(2)
   if(lv <= 0) return 0
-  let bonus = 0.01 * lv
-  if(lv >= CARD_LV_MAX) bonus += 0.02
+  let bonus = 0.002 * lv     // 0.2% = 0.002
+  if(lv >= CARD_LV_MAX) bonus += 0.01   // +1%
   return bonus
 }
 // #4: 20×20でジェムブロック (破壊数1500〜) 出現率 +0.002% × lv (lv10ボーナス +0.005%)
@@ -24469,12 +24469,12 @@ function getCard5Mult(){
   if(lv >= CARD_LV_MAX) mul += 0.003
   return mul
 }
-// #6: ポイント稼ぎモードのコイン© 出現確率 +0.2% × lv (lv10ボーナス +1%)
+// #6: ポイント稼ぎモードのコイン© 出現確率 +1% × lv (lv10ボーナス +2%)  ※#3 と倍率を入れ替え
 function getCard6CoinBonus(){
   const lv = getCardLevel(5)
   if(lv <= 0) return 0
-  let bonus = 0.002 * lv      // 0.2% = 0.002
-  if(lv >= CARD_LV_MAX) bonus += 0.01   // +1%
+  let bonus = 0.01 * lv       // 1% = 0.01
+  if(lv >= CARD_LV_MAX) bonus += 0.02   // +2%
   return bonus
 }
 
@@ -38774,7 +38774,7 @@ function generateCell(){
     if(score >= 500){
       // スコア500〜1999: 2%、スコア2000以上: 5% でポイントブロック出現
       let spawnRate = score >= 2000 ? 0.05 : 0.02
-      // 🃏 カード#6: コイン© 出現確率 +0.2%×lv (lv10ボーナス +1%)
+      // 🃏 カード#6: コイン© 出現確率 +1%×lv (lv10ボーナス +2%)
       if(typeof getCard6CoinBonus === 'function') spawnRate += getCard6CoinBonus()
       if(Math.random() < spawnRate) return createPointBlock()
     }
@@ -38790,7 +38790,7 @@ function generateCell(){
       if(triBoostCnt > 0) triRate += 0.0003 * triBoostCnt
       // チャレンジ3達成: △ポイント+0.02%
       triRate += getChallengeRewardTriBonus()
-      // 🃏 カード#3: △ブロック確率 +0.01×lv (lv10ボーナス +0.02)
+      // 🃏 カード#3: △ブロック確率 +0.2%×lv (lv10ボーナス +1%)
       if(typeof getCardTriProbBonus === 'function') triRate += getCardTriProbBonus()
       if(Math.random() < triRate) return createTriangleBlock()
     }
