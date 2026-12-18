@@ -10189,13 +10189,49 @@ function fmtLog2Score(l2){
 function computeLnScore(v){
   // 📏 BigNum 対応: ln(v) = log10(v) * ln(10)
   if(typeof isBigNum === 'function' && isBigNum(v)){
-    const log10v = v.e + Math.log10(v.m || 1)
+    // ★ 指数 e 自体が BigNum の超巨大値では v.e + log10(m) が NaN → 0.00 表示になっていた。
+    //   bnLog10Num で有限値(上限 Number.MAX_VALUE)に丸める。表示は _fmtLogScore を使う。
+    const log10v = (typeof bnLog10Num === 'function') ? bnLog10Num(v) : (v.e + Math.log10(v.m || 1))
     const lnv = log10v * Math.log(10)
+    if(!isFinite(lnv)) return Number.MAX_VALUE
+    if(lnv >= 1e15) return lnv   // 小数切り捨ては不要(×100 で溢れるのも防ぐ)
     return Math.floor(lnv * 100) / 100
   }
   v = +v || 0
   if(v <= 1) return 0
   return Math.floor(Math.log(v) * 100) / 100
+}
+
+// 📏 log₂ / ln の表示用フォーマット (超巨大 digitScore 対応)
+//   factor: log₂ は 1/log10(2)、ln は ln(10)。log10(v) に掛けて換算する。
+//   ・log10(v) が BigNum (指数がさらに巨大) → BigNum のまま換算して e+ 表示
+//   ・1e+5 未満は小数第2位まで、それ以上は得点表示と同じ fmtDigitScore
+function _fmtLogScore(v, factor, floor2){
+  try{
+    const l10 = (typeof bnLog10 === 'function') ? bnLog10(v) : Math.log10(+v)
+    if(typeof isBigNum === 'function' && isBigNum(l10)){
+      if(!isBigNum(l10.e)){
+        return fmtDigitScore(bnNormalize({ m: l10.m * factor, e: l10.e, _isBigNum: true }))
+      }
+      return fmtDigitScore(l10)   // 指数が天文学的: 係数は誤差なので無視
+    }
+    let r = (Number(l10) || 0) * factor
+    if(!isFinite(r)){
+      // log10 が Number 範囲内でも換算で溢れた場合
+      const n = Number(l10) || 0
+      if(n > 0 && isFinite(n)){
+        const e = Math.floor(Math.log10(n))
+        return fmtDigitScore(bnNormalize({ m: (n / Math.pow(10, e)) * factor, e: e, _isBigNum: true }))
+      }
+      return '0.00'
+    }
+    if(r <= 0) return '0.00'
+    if(r < 1e5){
+      if(floor2) r = Math.floor(r * 100) / 100
+      return r.toFixed(2)
+    }
+    return fmtDigitScore(r)
+  }catch(e){ return '0.00' }
 }
 
 // ============================================================
@@ -56950,13 +56986,11 @@ window.render = function(){
       _sc6i.push(`√: ${fmtDigitScore(_sv)}`)
     }
     if(log2ScoreUnlocked){
-      const _lv = computeLog2Score(_dv)
-      _sc6i.push(`log₂: ${(typeof isBigNum==='function' && isBigNum(_lv)) ? fmtDigitScore(_lv) : (+_lv||0).toFixed(2)}`)
+      _sc6i.push(`log₂: ${_fmtLogScore(_dv, 1 / Math.log10(2), false)}`)
     }
     // 💎 プラチナ#9: 自然対数(ln)スコア
     if(typeof isPlatinumOre9Active === 'function' && isPlatinumOre9Active()){
-      const _ln = computeLnScore(_dv)
-      _sc6i.push(`ln: ${(typeof isBigNum==='function' && isBigNum(_ln)) ? fmtDigitScore(_ln) : (+_ln||0).toFixed(2)}`)
+      _sc6i.push(`ln: ${_fmtLogScore(_dv, Math.LN10, true)}`)
     }
   }
   let _scExtrai = ''
