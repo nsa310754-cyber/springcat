@@ -26314,7 +26314,7 @@ function applyDigitscoreSettings(){
   const msg=document.getElementById('dsMsg')
   if(msg && typeof bnToString==='function'){
     const f=_dsComputeFinal()
-    msg.textContent = '最終得点(現在) = ' + (typeof fmtDigitScore==='function' ? fmtDigitScore(f) : String(f))
+    msg.textContent = t('dsFinalNow') + ' = ' + (typeof fmtDigitScore==='function' ? fmtDigitScore(f) : String(f))
   }
 }
 // digitscore コントロールの表示切替 + 入力欄を現在値に同期
@@ -48029,7 +48029,7 @@ const I18N = {
     achTierHardcore20:               '🏔️ 20×20 専用',
     achTierDigitscore:               '🔢 digitscore',
     dsHint:'🔢 digitScore の倍率・指数を自由に設定 (最終得点 = (digitScore × 倍率) ^ 指数)',
-    dsMultLabel:'倍率 (1e-100〜1e100)', dsExpLabel:'指数 (1e-30〜1e30)', dsApply:'適用',
+    dsMultLabel:'倍率 (1e-100〜1e100)', dsExpLabel:'指数 (1e-30〜1e30)', dsApply:'適用', dsFinalNow:'最終得点(現在)',
     // 🌙 隠し実績UI
     achTabNormal:                   '📋 通常',
     achTabHidden:                   '🌙 隠し',
@@ -50604,7 +50604,7 @@ const I18N = {
     achTierHardcore20:               '🏔️ 20×20 Exclusive',
     achTierDigitscore:               '🔢 digitscore',
     dsHint:'🔢 Freely set the digitScore multiplier & exponent (final = (digitScore × mult) ^ exp)',
-    dsMultLabel:'Multiplier (1e-100 to 1e100)', dsExpLabel:'Exponent (1e-30 to 1e30)', dsApply:'Apply',
+    dsMultLabel:'Multiplier (1e-100 to 1e100)', dsExpLabel:'Exponent (1e-30 to 1e30)', dsApply:'Apply', dsFinalNow:'Final score (now)',
     // 🌙 Hidden Achievements UI
     achTabNormal:                   '📋 Normal',
     achTabHidden:                   '🌙 Hidden',
@@ -53667,7 +53667,7 @@ const I18N = {
     achTierHardcore20:               '🏔️ 20×20 전용',
     achTierDigitscore:               '🔢 digitscore',
     dsHint:'🔢 digitScore의 배율·지수를 자유롭게 설정 (최종 점수 = (digitScore × 배율) ^ 지수)',
-    dsMultLabel:'배율 (1e-100〜1e100)', dsExpLabel:'지수 (1e-30〜1e30)', dsApply:'적용',
+    dsMultLabel:'배율 (1e-100〜1e100)', dsExpLabel:'지수 (1e-30〜1e30)', dsApply:'적용', dsFinalNow:'최종 점수(현재)',
     // 🌙 숨겨진 업적 UI
     achTabNormal:                   '📋 일반',
     achTabHidden:                   '🌙 숨겨진',
@@ -56146,7 +56146,7 @@ const I18N = {
     achTierHardcore20:               '🏔️ 20×20 专属',
     achTierDigitscore:               '🔢 digitscore',
     dsHint:'🔢 自由设置 digitScore 的倍率与指数 (最终得分 = (digitScore × 倍率) ^ 指数)',
-    dsMultLabel:'倍率 (1e-100〜1e100)', dsExpLabel:'指数 (1e-30〜1e30)', dsApply:'应用',
+    dsMultLabel:'倍率 (1e-100〜1e100)', dsExpLabel:'指数 (1e-30〜1e30)', dsApply:'应用', dsFinalNow:'最终得分(当前)',
     // 🌙 隐藏成就 UI
     achTabNormal:                   '📋 普通',
     achTabHidden:                   '🌙 隐藏',
