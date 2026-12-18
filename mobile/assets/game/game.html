@@ -10179,6 +10179,12 @@ function computeLog2Score(v){
   const r = Math.log2(v)
   return isFinite(r) ? r : Number.MAX_VALUE
 }
+// 🌸 SV1 マイルストーン等の整数表示: 1e+6 以上は e+ 表記 (|0 で 32bit に潰さない)
+function _fmtSv1Num(n){
+  n = Number(n) || 0
+  if(!isFinite(n)) return (1.79e+308).toExponential(2)
+  return (n >= 1e6) ? n.toExponential(2) : String(Math.floor(n))
+}
 // 🌸 log₂Score の表示用フォーマット: 1,000,000 以上は科学表記(例 1.00e+6)
 function fmtLog2Score(l2){
   if(!(isFinite(l2) && l2 > 0)) return '-'
@@ -19147,13 +19153,14 @@ function updateSpringLog2CheckUI(){
   wrap.style.display = 'block'
   const finalV = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : digitScore
   const l2 = (typeof computeLog2Score === 'function' && (currentMode === 'hardcore' || (typeof isBronzeOre8Active === 'function' && isBronzeOre8Active()))) ? computeLog2Score(finalV) : 0
-  const l2Disp = (typeof fmtLog2Score === 'function') ? fmtLog2Score(l2) : ((isFinite(l2) && l2 > 0) ? l2.toFixed(2) : '-')
+  // 超巨大スコアでも正しい値を出すため log₂ は digitScore から直接整形 (_fmtLogScore)
+  const l2Disp = (isFinite(l2) && l2 > 0) ? ((typeof _fmtLogScore === 'function') ? _fmtLogScore(finalV, 1 / Math.log10(2), false) : fmtLog2Score(l2)) : '-'
   const valEl = document.getElementById('springLog2Value')
   if(valEl) valEl.textContent = l2Disp
   // 次のマイルストーン = (現在のmilestone + 1) × 100
   const nextMs = (_springSV1Milestone + 1) * SPRINGSHOP_SV1_INTERVAL
   const nextEl = document.getElementById('springLog2NextMs')
-  if(nextEl) nextEl.textContent = nextMs
+  if(nextEl) nextEl.textContent = _fmtSv1Num(nextMs)
   // ボタンの有効/無効: 次のマイルストーンに到達していれば押せる
   const btn = document.getElementById('springLog2CheckBtn')
   if(btn){
@@ -19191,7 +19198,7 @@ function springLog2Claim(){
     alert((typeof t === 'function' ? t('springLog2Claimed') : '🌸 SP獲得!') + '\n+' + fmtFn(gain) + '🌸SP')
   } else {
     const nextMs = (_springSV1Milestone + 1) * SPRINGSHOP_SV1_INTERVAL
-    alert((typeof t === 'function' ? t('springLog2NotYet') : 'まだ次のマイルストーンに達していません') + '\nlog₂' + nextMs + ' ' + (typeof t === 'function' ? t('springLog2NeedReach') : 'に到達が必要'))
+    alert((typeof t === 'function' ? t('springLog2NotYet') : 'まだ次のマイルストーンに達していません') + '\nlog₂' + _fmtSv1Num(nextMs) + ' ' + (typeof t === 'function' ? t('springLog2NeedReach') : 'に到達が必要'))
   }
 }
 function closeSpringShop(){
@@ -19485,11 +19492,11 @@ function renderSpringShop(){
       const lblMs  = tt('springSV1Milestone', 'マイルストーン')
       const finalV = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : digitScore
       const l2 = (typeof computeLog2Score === 'function' && (currentMode === 'hardcore' || (typeof isBronzeOre8Active === 'function' && isBronzeOre8Active()))) ? computeLog2Score(finalV) : 0
-      const l2Disp = (isFinite(l2) && l2 > 0) ? l2.toFixed(2) : '-'
+      const l2Disp = (isFinite(l2) && l2 > 0) ? ((typeof _fmtLogScore === 'function') ? _fmtLogScore(finalV, 1 / Math.log10(2), false) : fmtLog2Score(l2)) : '-'
       extraInfo = `
         <div style="display:flex;justify-content:space-between;font-size:11px;color:#f9a8d4;margin-top:4px;padding-top:4px;border-top:1px dashed rgba(244,114,182,0.25);">
           <span>${lblCur}: <strong style="color:#fce7f3;">${l2Disp}</strong></span>
-          <span>${lblMs}: <strong style="color:#fce7f3;">${_springSV1Milestone|0}</strong></span>
+          <span>${lblMs}: <strong style="color:#fce7f3;">${_fmtSv1Num(_springSV1Milestone)}</strong></span>
         </div>`
     }
     // 🆕 SV2: 現在倍率 + 購入回数
