@@ -4172,7 +4172,7 @@ Tブロック専用: 1</div>
   <div class="modal-content" id="luckOreNodeContent" style="max-width:440px;background:linear-gradient(135deg,#1f2937,#111827);color:white;border:2px solid rgba(148,163,184,0.5);">
     <h2 id="luckOreNodeTitle" style="color:#f1f5f9;">⛏️ 鉱物ノード</h2>
     <div id="luckOreNodeBody" style="font-size:13px;color:#cbd5e1;line-height:1.6;margin-bottom:14px;padding:20px 0;text-align:center;">
-      <span data-i18n="luckOreNodeComingSoon">🚧 鉱物ノードの内容は今後追加予定 🚧</span>
+      <span data-i18n="luckOreNodeComingSoon">⛏️ 鉱物ノードを読み込み中…</span>
     </div>
     <button class="modal-close" onclick="closeLuckOreNode()" style="background:rgba(255,255,255,0.1);color:white;border-color:rgba(255,255,255,0.2);">
       <span data-i18n="cardClose">閉じる</span>
@@ -7044,8 +7044,8 @@ Tブロック専用: 1</div>
 
       <!-- 📅 週間チャレンジ (ログイン限定) -->
       <div style="margin-top:16px;background:rgba(167,139,250,0.08);border:1px solid rgba(167,139,250,0.3);border-radius:10px;padding:12px;">
-        <div style="font-weight:bold;color:#a78bfa;font-size:15px;margin-bottom:4px;">📅 週間チャレンジ</div>
-        <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">毎週月曜 0:00 に全部リセット。1つクリアするごとに +1WP!</div>
+        <div id="wcStaticTitle" style="font-weight:bold;color:#a78bfa;font-size:15px;margin-bottom:4px;">📅 週間チャレンジ</div>
+        <div id="wcStaticDesc" style="font-size:11px;color:#94a3b8;margin-bottom:4px;">毎週月曜 0:00 に全部リセット。1つクリアするごとに +1WP!</div>
         <div id="weeklyChallengeHead" style="font-size:12px;color:#e2e8f0;margin-bottom:10px;"></div>
         <div id="weeklyChallengeList"></div>
         <div id="weeklyChallengeLoginNote" style="display:none;font-size:12px;color:#f87171;">🔒 週間チャレンジはログインすると利用できます。</div>
@@ -11787,7 +11787,7 @@ function renderLuckShop(){
       items.push({
         id: 'oreNodeBronze',
         title: tt('luckOreNodeBronzeTitle', '🟫 銅 鉱物ノード'),
-        desc:  tt('luckOreNodeBronzeDesc',  '銅の鉱物ノード (内容は今後追加予定)'),
+        desc:  tt('luckOreNodeBronzeDesc',  '銅の鉱物ノード (10種類・brで購入)'),
         cost: 0, currency: '', balance: _luckBronzeBalance,
         owned: false,
         oreNode: true, oreTier: 'bronze',
@@ -11830,7 +11830,7 @@ function renderLuckShop(){
       items.push({
         id: 'oreNodeSilver',
         title: tt('luckOreNodeSilverTitle', '⬜ 銀 鉱物ノード'),
-        desc:  tt('luckOreNodeSilverDesc',  '銀の鉱物ノード (内容は今後追加予定)'),
+        desc:  tt('luckOreNodeSilverDesc',  '銀の鉱物ノード (10種類・slで購入)'),
         cost: 0, currency: '', balance: _luckSilverBalance,
         owned: false,
         oreNode: true, oreTier: 'silver',
@@ -11867,7 +11867,7 @@ function renderLuckShop(){
       items.push({
         id: 'oreNodeGold',
         title: tt('luckOreNodeGoldTitle', '🟨 金 鉱物ノード'),
-        desc:  tt('luckOreNodeGoldDesc',  '金の鉱物ノード (内容は今後追加予定)'),
+        desc:  tt('luckOreNodeGoldDesc',  '金の鉱物ノード (10種類・grで購入)'),
         cost: 0, currency: '', balance: _luckGoldBalance,
         owned: false,
         oreNode: true, oreTier: 'gold',
@@ -12771,14 +12771,14 @@ function getMilestone4Bronze6Bonus(){
   return MILESTONE_4_BRONZE6_ADD
 }
 
-// 🎲⑦ MV (M5): 1e+7⑦ で 水ノード7 (log底 -1) の効果を ×2 (= さらに底 -1) (1回限り)
+// 🎲⑦ M5: 1e+7⑦ で 水ノード7 (log底 -1) の効果を ×2 (= さらに底 -1) (1回限り)
 //   解釈: W7 の効果差分 (-1) を 2倍 = 全体で底 -2 (= log10 → log8)
 const MILESTONE_5_COST = 1e7
 function isMilestone5Purchased(){
   return !!(_milestonePurchased && _milestonePurchased.m5)
 }
 
-// 🎲⑦ MVI (M6): 1e+8⑦ で 7×7得点 (starMult) ×3 (sevenモード時のみ、1回限り)
+// 🎲⑦ M6: 1e+8⑦ で 7×7得点 (starMult) ×3 (sevenモード時のみ、1回限り)
 const MILESTONE_6_COST = 1e8
 const MILESTONE_6_MULT = 3
 function isMilestone6Purchased(){
@@ -12789,7 +12789,7 @@ function getMilestone6MultMultiplier(){
   return isMilestone6Purchased() ? MILESTONE_6_MULT : 1
 }
 
-// 🎲⑦ MVII (M7): 1e+10⑦ で 20×20得点指数 ×1.01 (1回限り)
+// 🎲⑦ M7: 1e+10⑦ で 20×20得点指数 ×1.01 (1回限り)
 const MILESTONE_7_COST     = 1e10
 const MILESTONE_7_EXP_MULT = 1.01
 function isMilestone7Purchased(){
@@ -12799,7 +12799,7 @@ function getMilestone7ExpMultiplier(){
   return isMilestone7Purchased() ? MILESTONE_7_EXP_MULT : 1
 }
 
-// 🎲⑦ MVIII (M8): 1e+15⑦ で 20×20得点指数 +0.5 (加算、1回限り)
+// 🎲⑦ M8: 1e+15⑦ で 20×20得点指数 +0.5 (加算、1回限り)
 const MILESTONE_8_COST     = 1e15
 const MILESTONE_8_EXP_ADD  = 0.5
 function isMilestone8Purchased(){
@@ -12809,7 +12809,7 @@ function getMilestone8ExpBonus(){
   return isMilestone8Purchased() ? MILESTONE_8_EXP_ADD : 0
 }
 
-// 🎲⑦ MVIV (M9): 1e+20⑦ で 20×20得点 ×10 (1回限り)
+// 🎲⑦ M9: 1e+20⑦ で 20×20得点 ×10 (1回限り)
 const MILESTONE_9_COST = 1e20
 const MILESTONE_9_MULT = 10
 function isMilestone9Purchased(){
@@ -12819,7 +12819,7 @@ function getMilestone9MultMultiplier(){
   return isMilestone9Purchased() ? MILESTONE_9_MULT : 1
 }
 
-// 🎲⑦ MX (M10): 1e+30⑦ で t獲得量 ×10 (M2と同枠で乗算、1回限り)
+// 🎲⑦ M10: 1e+30⑦ で t獲得量 ×10 (M2と同枠で乗算、1回限り)
 const MILESTONE_10_COST   = 1e30
 const MILESTONE_10_T_MULT = 10
 function isMilestone10Purchased(){
@@ -12925,12 +12925,12 @@ function renderMilestoneShop(){
     { id:'m2', cost:MILESTONE_2_COST, owned:isMilestone2Purchased(), title:tt('milestone2Title', '🎲🌳 M2: t 獲得 ×10'),      desc:tt('milestone2Desc', '木ノード t 獲得量を ×10 (TN13/W2/水ファクター2 と乗算で合成)') },
     { id:'m3', cost:MILESTONE_3_COST, owned:isMilestone3Purchased(), title:tt('milestone3Title', '🎲 M3: 20×20得点 ×3'),       desc:tt('milestone3Desc', '20×20モード得点 (starMult) を ×3 (乗算)') },
     { id:'m4', cost:MILESTONE_4_COST, owned:isMilestone4Purchased(), title:tt('milestone4Title', '🎲🟫 M4: 銅#6 効果 +0.02'), desc:tt('milestone4Desc', '銅ノード#6 の効果に +0.02 を加算 (銅#6 購入済み時のみ効果、+0.02 → +0.04)') },
-    { id:'m5', cost:MILESTONE_5_COST, owned:isMilestone5Purchased(), title:tt('milestone5Title', '🎲💧 MV: W7 効果 ×2'),       desc:tt('milestone5Desc', '水ノード7 (W7: log底 -1) の効果を ×2 (= さらに -1、W7 購入済み時のみ効果、log10→log8)') },
-    { id:'m6', cost:MILESTONE_6_COST, owned:isMilestone6Purchased(), title:tt('milestone6Title', '🎲🎲 MVI: 7×7得点 ×3'),       desc:tt('milestone6Desc', '7×7モード得点 (starMult) を ×3 (7×7モード時のみ効果)') },
-    { id:'m7', cost:MILESTONE_7_COST, owned:isMilestone7Purchased(), title:tt('milestone7Title', '🎲 MVII: 20×20指数 ×1.01'),  desc:tt('milestone7Desc', '20×20モード得点指数 (starExp) を ×1.01 (乗算)') },
-    { id:'m8', cost:MILESTONE_8_COST, owned:isMilestone8Purchased(), title:tt('milestone8Title', '🎲 MVIII: 20×20指数 +0.5'),  desc:tt('milestone8Desc', '20×20モード得点指数 (starExp) に +0.5 を加算 (大幅強化)') },
-    { id:'m9', cost:MILESTONE_9_COST, owned:isMilestone9Purchased(), title:tt('milestone9Title', '🎲 MVIV: 20×20得点 ×10'),    desc:tt('milestone9Desc', '20×20モード得点 (starMult) を ×10 (乗算)') },
-    { id:'m10',cost:MILESTONE_10_COST,owned:isMilestone10Purchased(),title:tt('milestone10Title','🎲🌳 MX: t 獲得 ×10'),       desc:tt('milestone10Desc','木ノード t 獲得量を ×10 (M2 と同枠で乗算、合計 ×100)') },
+    { id:'m5', cost:MILESTONE_5_COST, owned:isMilestone5Purchased(), title:tt('milestone5Title', '🎲💧 M5: W7 効果 ×2'),       desc:tt('milestone5Desc', '水ノード7 (W7: log底 -1) の効果を ×2 (= さらに -1、W7 購入済み時のみ効果、log10→log8)') },
+    { id:'m6', cost:MILESTONE_6_COST, owned:isMilestone6Purchased(), title:tt('milestone6Title', '🎲🎲 M6: 7×7得点 ×3'),       desc:tt('milestone6Desc', '7×7モード得点 (starMult) を ×3 (7×7モード時のみ効果)') },
+    { id:'m7', cost:MILESTONE_7_COST, owned:isMilestone7Purchased(), title:tt('milestone7Title', '🎲 M7: 20×20指数 ×1.01'),  desc:tt('milestone7Desc', '20×20モード得点指数 (starExp) を ×1.01 (乗算)') },
+    { id:'m8', cost:MILESTONE_8_COST, owned:isMilestone8Purchased(), title:tt('milestone8Title', '🎲 M8: 20×20指数 +0.5'),  desc:tt('milestone8Desc', '20×20モード得点指数 (starExp) に +0.5 を加算 (大幅強化)') },
+    { id:'m9', cost:MILESTONE_9_COST, owned:isMilestone9Purchased(), title:tt('milestone9Title', '🎲 M9: 20×20得点 ×10'),    desc:tt('milestone9Desc', '20×20モード得点 (starMult) を ×10 (乗算)') },
+    { id:'m10',cost:MILESTONE_10_COST,owned:isMilestone10Purchased(),title:tt('milestone10Title','🎲🌳 M10: t 獲得 ×10'),       desc:tt('milestone10Desc','木ノード t 獲得量を ×10 (M2 と同枠で乗算、合計 ×100)') },
   ]
   mDefs.forEach(m => {
     const mHave = (typeof bnLog10 === 'function') ? bnLog10(_sevenPoints) : Math.log10(Math.max(1e-300, +_sevenPoints || 0))
@@ -18840,7 +18840,7 @@ function closeLuckOreNode(){
   m.classList.remove('open')
   m.setAttribute('aria-hidden','true')
 }
-// 鉱物ノードの中身を描画 (現在は銅のみ実装)
+// 鉱物ノードの中身を描画 (銅/銀/金/プラチナ)
 function renderLuckOreNodeContent(tier){
   const body = document.getElementById('luckOreNodeBody')
   if(!body) return
@@ -22420,6 +22420,49 @@ const BOARD_PERSIST_BLACKLIST=['vs','timeattack','premium','attack','specialmode
 //   新規盤面で上書きしない (アイテム復活バグ対策)。
 let _resumePending=false
 function _boardPersistSupported(mode){ return BOARD_PERSIST_BLACKLIST.indexOf(mode)<0 }
+// 🔒 「1ゲーム1回」系の受け取り状態を盤面と一緒に保存/復元 (再起動→続きからで再受け取りできないように)
+function _collectGameClaims(){
+  const gid=(typeof _currentGameId!=='undefined')?_currentGameId:1, o={}
+  try{ o.star=(_starClaimedGameId===gid) }catch(e){}
+  try{ o.seven=(_sevenClaimedGameId===gid) }catch(e){}
+  try{ o.cash=(_cashCardClaimedGameId===gid) }catch(e){}
+  try{ o.earth=(_earthConvertClaimedGameId===gid) }catch(e){}
+  try{ o.tree=(_treePointClaimedGameId===gid) }catch(e){}
+  try{ o.bt=!!_btClaimedThisGame }catch(e){}
+  try{ o.dn=!!_dnClaimedThisGame }catch(e){}
+  try{ o.ts=!!_tsproutClaimedThisGame }catch(e){}
+  try{ o.mt=!!_miniTreeClaimedThisGame }catch(e){}
+  try{ o.g3=!!_g3x3ClaimedThisGame }catch(e){}
+  try{ o.gem=!!_gemstoneSelectedThisGame }catch(e){}
+  try{ o.b3k=!!_hcBonus3000Claimed }catch(e){}
+  try{ o.miner=Number(_hcMinerEarned)||0 }catch(e){}
+  return o
+}
+function _applyGameClaims(o){
+  // 旧バージョンの保存(情報なし)は「全部受け取り済み」として扱う (不正な再受け取り防止)
+  const all=!o||typeof o!=='object'; if(all) o={}
+  const gid=(typeof _currentGameId!=='undefined')?_currentGameId:1
+  const on=function(k){ return all||!!o[k] }
+  try{ if(on('star'))  _starClaimedGameId=gid }catch(e){}
+  try{ if(on('seven')) _sevenClaimedGameId=gid }catch(e){}
+  try{ if(on('cash'))  _cashCardClaimedGameId=gid }catch(e){}
+  try{ if(on('earth')) _earthConvertClaimedGameId=gid }catch(e){}
+  try{ if(on('tree'))  _treePointClaimedGameId=gid }catch(e){}
+  try{ if(on('bt'))  _btClaimedThisGame=true }catch(e){}
+  try{ if(on('dn'))  _dnClaimedThisGame=true }catch(e){}
+  try{ if(on('ts'))  _tsproutClaimedThisGame=true }catch(e){}
+  try{ if(on('mt'))  _miniTreeClaimedThisGame=true }catch(e){}
+  try{ if(on('g3'))  _g3x3ClaimedThisGame=true }catch(e){}
+  try{ if(on('gem')) _gemstoneSelectedThisGame=true }catch(e){}
+  try{ if(on('b3k')) _hcBonus3000Claimed=true }catch(e){}
+  try{
+    // 採掘機: 保存値が無ければ現在の破壊数までは付与済みとみなす
+    let m=Number(o.miner)||0
+    if(all && typeof getMinerStart==='function' && typeof getMinerInterval==='function' && (Number(score)||0)>=getMinerStart())
+      m=Math.floor(((Number(score)||0)-getMinerStart())/getMinerInterval())+1
+    _hcMinerEarned=m
+  }catch(e){}
+}
 function _saveBoardState(){
   try{
     // 🚦 起動時「続きから?」の回答待ちの間は保存しない。
@@ -22436,7 +22479,7 @@ function _saveBoardState(){
       sc:Math.floor(Number(score)||0),
       ds:((typeof digitScore!=='undefined'&&isFinite(digitScore))?digitScore:0),
       ac:(Array.isArray(availableColors)?availableColors.slice():[]),
-      g:grid, t:Date.now() }
+      g:grid, t:Date.now(), cl:_collectGameClaims() }
     localStorage.setItem(BOARD_STATE_KEY, JSON.stringify(st))
   }catch(e){}
 }
@@ -22454,6 +22497,7 @@ function _restoreBoardState(){
     grid=st.g
     score=Number(st.sc)||0
     if(typeof digitScore!=='undefined') digitScore=Number(st.ds)||0
+    _applyGameClaims(st.cl)
     // 🚫 盤面維持のペナルティ: 続きから再開する場合は全アイテムを没収する。
     //   通常/特殊/爆弾/Tブロック、そして「最後の希望」もすべて 0 にする。
     //   (これによりアイテムが復活する不整合も原理的に発生しない)
@@ -25556,7 +25600,7 @@ window.renderDailyQuests = function(){
     const rewardTxt = q.reward>0 ? ('💎×'+q.reward) : '—'
     let right
     if(q.reward<=0){ right = done ? '<span style="color:#4ade80;font-weight:bold;font-size:12px;">✔ 達成</span>' : '<span style="color:#94a3b8;font-size:11px;">未達成</span>' }
-    else if(claimed){ right = '<span style="color:#4ade80;font-weight:bold;font-size:12px;">✔ 受取済</span>' }
+    else if(claimed){ right = '<span style="color:#4ade80;font-weight:bold;font-size:12px;">' + _wct('✔ 受取済') + '</span>' }
     else if(done){ right = '<button onclick="claimQuest(\''+q.id+'\')" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;border:none;padding:6px 12px;border-radius:7px;font-weight:bold;cursor:pointer;font-size:12px;">受け取る '+rewardTxt+'</button>' }
     else { right = '<span style="color:#94a3b8;font-size:11px;">'+rewardTxt+'</span>' }
     const barColor = done ? '#4ade80' : '#60a5fa'
@@ -25608,6 +25652,9 @@ function _wcEnsureWeek(){
   }
 }
 function _wcOn(){ return typeof _dqLoggedIn === 'function' && _dqLoggedIn() }
+// 🌐 週間チャレンジ / WPショップ の翻訳 (日本語文 → 各言語)
+window._WCT = {"en": {"6日間ログイン": "Log in on 6 days", "20×20モードで合計30万破壊": "Destroy 300,000 blocks in total in 20×20 mode", "20×20モードで爆弾を300個使用": "Use 300 bombs in 20×20 mode", "20×20モードで1回でも破壊数5000以上": "Destroy 5,000+ blocks in one 20×20 game", "20×20モードで💎ブロックを合計50個壊す": "Destroy 50 💎 blocks in total in 20×20 mode", "20×20モードでゴールデンを合計5000破壊": "Destroy 5,000 golden blocks in total in 20×20 mode", "高難易度モードで3回 破壊数5000以上": "Destroy 5,000+ blocks 3 times in Hard mode", "デイリークエストを3回クリア": "Clear daily quests 3 times", "拡張モードで爆弾専用ブロックを合計300個破壊": "Destroy 300 bomb-only blocks in total in Extended mode", "ランダムマッチで1回でも破壊数1300": "Destroy 1,300 blocks in one Random Match game", "カードモードで合計1000枚引く": "Draw 1,000 cards in total in Card mode", "20×20モードで合計10万ターン": "Play 100,000 turns in total in 20×20 mode", "不確定重力モードでスコア4500": "Score 4,500 in Uncertain Gravity mode", "ヘキサモードで1回でも破壊数3000": "Destroy 3,000 blocks in one Hexa game", "今週": "This week", "リセットまで": "Resets in", "日": "d ", "時間": "h", "✔ 受取済": "✔ Claimed", "+1WP 受け取る": "Claim +1WP", "📅 週間チャレンジ": "📅 Weekly Challenges", "毎週月曜 0:00 に全部リセット。1つクリアするごとに +1WP!": "All reset every Monday at 0:00. +1WP for each one you clear!", "🔒 週間チャレンジはログインすると利用できます。": "🔒 Log in to use Weekly Challenges.", "💠 WPショップ (一度買えばずっと)": "💠 WP Shop (buy once, keep forever)", "🏔️ 20×20得点指数 ×1.005": "🏔️ 20×20 score exponent ×1.005", "🎲 7×7得点指数 ×1.55": "🎲 7×7 score exponent ×1.55", "🎛️ 7×7・3×3でも自己制御を使える": "🎛️ Use Self-Control in 7×7 and 3×3 too", "自己制御の解禁後 (20×20チャレンジ10クリア) のみ": "Only after Self-Control is unlocked (clear 20×20 Challenge 10)", "🔳 3×3得点指数 ×1.03": "🔳 3×3 score exponent ×1.03", "💎 ジェムブロックの確率 +0.001%": "💎 Gem block chance +0.001%", "✔ 購入済み": "✔ Owned", "💠 WP投資 (3×3得点倍率)": "💠 WP Investment (3×3 score multiplier)", "WP 1つにつき 3×3 の得点倍率 <strong>+0.01</strong>。永続します。": "Each WP gives the 3×3 score multiplier <strong>+0.01</strong>. Permanent.", "投資済み:": "Invested:", "→ 3×3得点倍率": "→ 3×3 score multiplier", "1WP 投資": "Invest 1WP", "10WP 投資": "Invest 10WP", "全部投資": "Invest all"}, "ko": {"6日間ログイン": "6일간 로그인", "20×20モードで合計30万破壊": "20×20 모드에서 총 30만 개 파괴", "20×20モードで爆弾を300個使用": "20×20 모드에서 폭탄 300개 사용", "20×20モードで1回でも破壊数5000以上": "20×20 모드에서 한 번이라도 파괴 수 5000 이상", "20×20モードで💎ブロックを合計50個壊す": "20×20 모드에서 💎 블록 총 50개 파괴", "20×20モードでゴールデンを合計5000破壊": "20×20 모드에서 골든 블록 총 5000개 파괴", "高難易度モードで3回 破壊数5000以上": "고난이도 모드에서 3회 파괴 수 5000 이상", "デイリークエストを3回クリア": "데일리 퀘스트 3회 클리어", "拡張モードで爆弾専用ブロックを合計300個破壊": "확장 모드에서 폭탄 전용 블록 총 300개 파괴", "ランダムマッチで1回でも破壊数1300": "랜덤 매치에서 한 번이라도 파괴 수 1300", "カードモードで合計1000枚引く": "카드 모드에서 총 1000장 뽑기", "20×20モードで合計10万ターン": "20×20 모드에서 총 10만 턴", "不確定重力モードでスコア4500": "불확정 중력 모드에서 점수 4500", "ヘキサモードで1回でも破壊数3000": "헥사 모드에서 한 번이라도 파괴 수 3000", "今週": "이번 주", "リセットまで": "리셋까지", "日": "일 ", "時間": "시간", "✔ 受取済": "✔ 수령 완료", "+1WP 受け取る": "+1WP 받기", "📅 週間チャレンジ": "📅 주간 챌린지", "毎週月曜 0:00 に全部リセット。1つクリアするごとに +1WP!": "매주 월요일 0:00에 모두 리셋. 하나 클리어할 때마다 +1WP!", "🔒 週間チャレンジはログインすると利用できます。": "🔒 주간 챌린지는 로그인하면 이용할 수 있습니다.", "💠 WPショップ (一度買えばずっと)": "💠 WP 상점 (한 번 사면 영구)", "🏔️ 20×20得点指数 ×1.005": "🏔️ 20×20 점수 지수 ×1.005", "🎲 7×7得点指数 ×1.55": "🎲 7×7 점수 지수 ×1.55", "🎛️ 7×7・3×3でも自己制御を使える": "🎛️ 7×7·3×3에서도 자기 제어 사용 가능", "自己制御の解禁後 (20×20チャレンジ10クリア) のみ": "자기 제어 해금 후 (20×20 챌린지 10 클리어)만", "🔳 3×3得点指数 ×1.03": "🔳 3×3 점수 지수 ×1.03", "💎 ジェムブロックの確率 +0.001%": "💎 젬 블록 확률 +0.001%", "✔ 購入済み": "✔ 구매 완료", "💠 WP投資 (3×3得点倍率)": "💠 WP 투자 (3×3 점수 배율)", "WP 1つにつき 3×3 の得点倍率 <strong>+0.01</strong>。永続します。": "WP 1개당 3×3 점수 배율 <strong>+0.01</strong>. 영구적으로 유지됩니다.", "投資済み:": "투자 완료:", "→ 3×3得点倍率": "→ 3×3 점수 배율", "1WP 投資": "1WP 투자", "10WP 投資": "10WP 투자", "全部投資": "전부 투자"}, "zh": {"6日間ログイン": "登录6天", "20×20モードで合計30万破壊": "在20×20模式中累计破坏30万个", "20×20モードで爆弾を300個使用": "在20×20模式中使用300个炸弹", "20×20モードで1回でも破壊数5000以上": "在20×20模式中单局破坏数达到5000以上", "20×20モードで💎ブロックを合計50個壊す": "在20×20模式中累计破坏50个💎方块", "20×20モードでゴールデンを合計5000破壊": "在20×20模式中累计破坏5000个金色方块", "高難易度モードで3回 破壊数5000以上": "在高难度模式中3次破坏数达到5000以上", "デイリークエストを3回クリア": "完成3次每日任务", "拡張モードで爆弾専用ブロックを合計300個破壊": "在扩展模式中累计破坏300个炸弹专用方块", "ランダムマッチで1回でも破壊数1300": "在随机匹配中单局破坏数达到1300", "カードモードで合計1000枚引く": "在卡牌模式中累计抽1000张", "20×20モードで合計10万ターン": "在20×20模式中累计10万回合", "不確定重力モードでスコア4500": "在不确定重力模式中得分4500", "ヘキサモードで1回でも破壊数3000": "在六角模式中单局破坏数达到3000", "今週": "本周", "リセットまで": "距重置", "日": "天", "時間": "小时", "✔ 受取済": "✔ 已领取", "+1WP 受け取る": "领取 +1WP", "📅 週間チャレンジ": "📅 每周挑战", "毎週月曜 0:00 に全部リセット。1つクリアするごとに +1WP!": "每周一 0:00 全部重置。每完成1个 +1WP！", "🔒 週間チャレンジはログインすると利用できます。": "🔒 登录后即可使用每周挑战。", "💠 WPショップ (一度買えばずっと)": "💠 WP商店 (购买一次永久有效)", "🏔️ 20×20得点指数 ×1.005": "🏔️ 20×20得分指数 ×1.005", "🎲 7×7得点指数 ×1.55": "🎲 7×7得分指数 ×1.55", "🎛️ 7×7・3×3でも自己制御を使える": "🎛️ 在7×7・3×3中也可使用自我控制", "自己制御の解禁後 (20×20チャレンジ10クリア) のみ": "仅限自我控制解锁后 (完成20×20挑战10)", "🔳 3×3得点指数 ×1.03": "🔳 3×3得分指数 ×1.03", "💎 ジェムブロックの確率 +0.001%": "💎 宝石方块概率 +0.001%", "✔ 購入済み": "✔ 已购买", "💠 WP投資 (3×3得点倍率)": "💠 WP投资 (3×3得分倍率)", "WP 1つにつき 3×3 の得点倍率 <strong>+0.01</strong>。永続します。": "每1 WP使3×3得分倍率 <strong>+0.01</strong>。永久有效。", "投資済み:": "已投资:", "→ 3×3得点倍率": "→ 3×3得分倍率", "1WP 投資": "投资1WP", "10WP 投資": "投资10WP", "全部投資": "全部投资"}}
+function _wct(ja){ try{ const L=(typeof currentLang!=='undefined')?currentLang:'ja', d=window._WCT[L]; return (d && d[ja]) || ja }catch(e){ return ja } }
 const WC_LIST = [
   { id:'login',     goal:6,      label:'6日間ログイン' },
   { id:'hcBreak',   goal:300000, label:'20×20モードで合計30万破壊' },
@@ -25704,18 +25751,19 @@ window.renderWeeklyChallenges = function(){
   const end = _wcWeekStart(); end.setDate(end.getDate() + 7)
   const ms = end - Date.now(), dd = Math.floor(ms / 86400000), hh = Math.floor(ms % 86400000 / 3600000)
   const cleared = WC_LIST.filter(function(q){ return _wc.claimed[q.id] }).length
-  if(head) head.innerHTML = '💠 <strong style="color:#a78bfa;">' + _wp + ' WP</strong> ・ 今週 ' + cleared + ' / ' + WC_LIST.length + ' ・ リセットまで ' + dd + '日' + hh + '時間'
+  if(head) head.innerHTML = '💠 <strong style="color:#a78bfa;">' + _wp + ' WP</strong> ・ ' + _wct('今週') + ' ' + cleared + ' / ' + WC_LIST.length + ' ・ ' + _wct('リセットまで') + ' ' + dd + _wct('日') + hh + _wct('時間')
+  try{ const _st=document.getElementById('wcStaticTitle'); if(_st) _st.textContent=_wct('📅 週間チャレンジ'); const _sd=document.getElementById('wcStaticDesc'); if(_sd) _sd.textContent=_wct('毎週月曜 0:00 に全部リセット。1つクリアするごとに +1WP!'); if(note) note.textContent=_wct('🔒 週間チャレンジはログインすると利用できます。') }catch(e){}
   const sh = document.getElementById('wpShopList'); if(sh) sh.innerHTML = _wpShopHtml() + _wpInvestHtml()
   if(!_wcOn()){ wrap.innerHTML = ''; if(note) note.style.display = 'block'; return }
   if(note) note.style.display = 'none'
   _wcMarkLogin()
   wrap.innerHTML = WC_LIST.map(function(q){
     const done = _wcDone(q.id), claimed = !!_wc.claimed[q.id], p = Math.min(_wcProg(q.id), q.goal), pct = Math.floor(p / q.goal * 100)
-    const right = claimed ? '<span style="color:#4ade80;font-weight:bold;font-size:12px;">✔ 受取済</span>'
-      : done ? '<button data-wc="' + q.id + '" onclick="wcClaim(\'' + q.id + '\')" style="background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;border:none;padding:6px 12px;border-radius:7px;font-weight:bold;cursor:pointer;font-size:12px;">+1WP 受け取る</button>'
+    const right = claimed ? '<span style="color:#4ade80;font-weight:bold;font-size:12px;">' + _wct('✔ 受取済') + '</span>'
+      : done ? '<button data-wc="' + q.id + '" onclick="wcClaim(\'' + q.id + '\')" style="background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;border:none;padding:6px 12px;border-radius:7px;font-weight:bold;cursor:pointer;font-size:12px;">' + _wct('+1WP 受け取る') + '</button>'
       : '<span style="color:#94a3b8;font-size:11px;">+1WP</span>'
     return '<div style="margin-bottom:10px;">'
-      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span style="font-size:12px;color:#e2e8f0;">' + (done ? '✅ ' : '▫️ ') + q.label + '</span>' + right + '</div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span style="font-size:12px;color:#e2e8f0;">' + (done ? '✅ ' : '▫️ ') + _wct(q.label) + '</span>' + right + '</div>'
       + '<div style="height:6px;background:rgba(255,255,255,0.1);border-radius:4px;margin-top:4px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:' + (done ? '#a78bfa' : '#818cf8') + ';transition:width .3s;"></div></div>'
       + '<div style="font-size:10px;color:#94a3b8;text-align:right;margin-top:2px;">' + p.toLocaleString() + ' / ' + q.goal.toLocaleString() + '</div></div>'
   }).join('')
@@ -25760,10 +25808,10 @@ window.investWp = function(n){
 }
 function _wpInvestHtml(){
   const b = function(n, lab, bg){ return '<button onclick="investWp(' + (n === 'all' ? '\'all\'' : n) + ')" style="flex:1;background:' + bg + ';color:#fff;border:none;padding:8px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:12px;"' + ((n === 'all' ? _wp < 1 : _wp < n) ? ' disabled' : '') + '>' + lab + '</button>' }
-  return '<div style="margin-top:12px;border-top:1px solid rgba(167,139,250,0.3);padding-top:10px;"><div style="font-weight:bold;color:#c4b5fd;font-size:14px;margin-bottom:4px;">💠 WP投資 (3×3得点倍率)</div>'
-    + '<div style="font-size:12px;color:#cbd5e1;line-height:1.5;">WP 1つにつき 3×3 の得点倍率 <strong>+0.01</strong>。永続します。</div>'
-    + '<div id="wpInvestInfo" style="font-size:12px;color:#94a3b8;margin:6px 0;">投資済み: <strong>' + _wpInvest.toLocaleString() + '</strong> WP → 3×3得点倍率 <strong style="color:#a78bfa;">×' + getWpInvest3x3MultFactor().toFixed(2) + '</strong></div>'
-    + '<div style="display:flex;gap:8px;">' + b(1, '1WP 投資', 'linear-gradient(135deg,#8b5cf6,#6d28d9)') + b(10, '10WP 投資', 'linear-gradient(135deg,#a855f7,#7c3aed)') + b('all', '全部投資', 'linear-gradient(135deg,#ec4899,#be185d)') + '</div></div>'
+  return '<div style="margin-top:12px;border-top:1px solid rgba(167,139,250,0.3);padding-top:10px;"><div style="font-weight:bold;color:#c4b5fd;font-size:14px;margin-bottom:4px;">' + _wct('💠 WP投資 (3×3得点倍率)') + '</div>'
+    + '<div style="font-size:12px;color:#cbd5e1;line-height:1.5;">' + _wct('WP 1つにつき 3×3 の得点倍率 <strong>+0.01</strong>。永続します。') + '</div>'
+    + '<div id="wpInvestInfo" style="font-size:12px;color:#94a3b8;margin:6px 0;">' + _wct('投資済み:') + ' <strong>' + _wpInvest.toLocaleString() + '</strong> WP ' + _wct('→ 3×3得点倍率') + ' <strong style="color:#a78bfa;">×' + getWpInvest3x3MultFactor().toFixed(2) + '</strong></div>'
+    + '<div style="display:flex;gap:8px;">' + b(1, _wct('1WP 投資'), 'linear-gradient(135deg,#8b5cf6,#6d28d9)') + b(10, _wct('10WP 投資'), 'linear-gradient(135deg,#a855f7,#7c3aed)') + b('all', _wct('全部投資'), 'linear-gradient(135deg,#ec4899,#be185d)') + '</div></div>'
 }
 function getWpShopGemRateBonus(){ return _wpOwned('wp_gem_rate') ? 0.00001 : 0 }   // +0.001%
 // 🎛️ 7×7・3×3 で自己制御が効いているか (WP で解放 + 自己制御の解禁済み + 制御ON)
@@ -25773,7 +25821,7 @@ function _isSelfControlActive7x3(){
 }
 window.buyWpShopItem = function(id){
   const it = WP_SHOP.find(function(x){ return x.id === id }); if(!it || _wpShop[id]) return
-  if(it.need && !it.need()){ if(typeof appAlert === 'function') appAlert('🔒 ' + it.note, { icon:'🔒' }); return }
+  if(it.need && !it.need()){ if(typeof appAlert === 'function') appAlert('🔒 ' + _wct(it.note), { icon:'🔒' }); return }
   if(_wp < it.cost){ if(typeof appAlert === 'function') appAlert(_pm('wpShort',{h:_wp,c:it.cost}), { icon:'💠' }); return }
   const go = function(){
     if(_wpShop[id] || _wp < it.cost) return
@@ -25783,17 +25831,17 @@ window.buyWpShopItem = function(id){
     if(typeof updateSelfControlBtnVisibility === 'function') try { updateSelfControlBtnVisibility() } catch(e){}
     if(typeof render === 'function') try { render() } catch(e){}
     if(typeof saveAchievements === 'function') try { saveAchievements() } catch(e){}
-    if(typeof appAlert === 'function') appAlert(_pm('wpBought',{l:it.label}), { icon:'🛍', title:_pm('wpShopT') })
+    if(typeof appAlert === 'function') appAlert(_pm('wpBought',{l:_wct(it.label)}), { icon:'🛍', title:_pm('wpShopT') })
   }
-  if(typeof appConfirm === 'function') appConfirm(_pm('wpBuyAsk',{c:it.cost,l:it.label}), go, { icon:'💠' }); else go()
+  if(typeof appConfirm === 'function') appConfirm(_pm('wpBuyAsk',{c:it.cost,l:_wct(it.label)}), go, { icon:'💠' }); else go()
 }
 function _wpShopHtml(){
-  return '<div style="margin-top:12px;border-top:1px solid rgba(167,139,250,0.3);padding-top:10px;"><div style="font-weight:bold;color:#c4b5fd;font-size:14px;margin-bottom:6px;">💠 WPショップ (一度買えばずっと)</div>'
+  return '<div style="margin-top:12px;border-top:1px solid rgba(167,139,250,0.3);padding-top:10px;"><div style="font-weight:bold;color:#c4b5fd;font-size:14px;margin-bottom:6px;">' + _wct('💠 WPショップ (一度買えばずっと)') + '</div>'
     + WP_SHOP.map(function(it){
       const own = _wpOwned(it.id), lock = it.need && !it.need()
-      const btn = own ? '<span style="color:#4ade80;font-weight:bold;font-size:12px;">✔ 購入済み</span>'
+      const btn = own ? '<span style="color:#4ade80;font-weight:bold;font-size:12px;">' + _wct('✔ 購入済み') + '</span>'
         : '<button data-wps="' + it.id + '" onclick="buyWpShopItem(\'' + it.id + '\')" style="background:' + (lock ? '#475569' : 'linear-gradient(135deg,#8b5cf6,#6d28d9)') + ';color:#fff;border:none;padding:6px 10px;border-radius:7px;font-weight:bold;cursor:pointer;font-size:12px;white-space:nowrap;"' + (_wp < it.cost || lock ? ' disabled' : '') + '>' + (lock ? '🔒 ' : '') + '💠' + it.cost + 'WP</button>'
-      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;"><span style="font-size:12px;color:#e2e8f0;">' + it.label + (it.note ? '<br><span style="font-size:10px;color:#94a3b8;">' + it.note + '</span>' : '') + '</span>' + btn + '</div>'
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;"><span style="font-size:12px;color:#e2e8f0;">' + _wct(it.label) + (it.note ? '<br><span style="font-size:10px;color:#94a3b8;">' + _wct(it.note) + '</span>' : '') + '</span>' + btn + '</div>'
     }).join('') + '</div>'
 }
 
@@ -47485,14 +47533,14 @@ const I18N = {
     luckItemMX2Title:    'MX2: 銅銀金 鉱物ノードを解禁',
     luckItemMX2Desc:     '銅銀金それぞれの鉱物ノードをアンロック (各タブにノードボタンが追加・5br+5sl+5gr・1回のみ購入可能)',
     luckOreNodeBronzeTitle: '🟫 銅 鉱物ノード',
-    luckOreNodeBronzeDesc:  '銅の鉱物ノード (内容は今後追加予定)',
+    luckOreNodeBronzeDesc:  '銅の鉱物ノード (10種類・brで購入)',
     luckOreNodeSilverTitle: '⬜ 銀 鉱物ノード',
-    luckOreNodeSilverDesc:  '銀の鉱物ノード (内容は今後追加予定)',
+    luckOreNodeSilverDesc:  '銀の鉱物ノード (10種類・slで購入)',
     luckOreNodeGoldTitle:   '🟨 金 鉱物ノード',
-    luckOreNodeGoldDesc:    '金の鉱物ノード (内容は今後追加予定)',
+    luckOreNodeGoldDesc:    '金の鉱物ノード (10種類・grで購入)',
     luckOreNodeUnlocked:    '解禁済み',
     luckOreNodeOpen:        '⛏️ 鉱物ノードを開く',
-    luckOreNodeComingSoon:  '🚧 鉱物ノードの内容は今後追加予定 🚧',
+    luckOreNodeComingSoon:  '⛏️ 鉱物ノードを読み込み中…',
     bronzeOre1Desc:         '20×20モードの最終得点を ×1.1',
     bronzeOre2Desc:         '20×20モードの全体指数 +0.03 (銅ノード#6を購入するとさらに+0.02)',
     bronzeOre3Desc:         '銅ブロック破壊時のbr獲得 +4',
@@ -47838,17 +47886,17 @@ const I18N = {
     milestone3Desc:         '20×20モード得点 (starMult) を ×3 (乗算)',
     milestone4Title:        '🎲🟫 M4: 銅#6 効果 +0.02',
     milestone4Desc:         '銅ノード#6 の効果に +0.02 を加算 (銅#6 購入済み時のみ効果、+0.02 → +0.04)',
-    milestone5Title:        '🎲💧 MV: W7 効果 ×2',
+    milestone5Title:        '🎲💧 M5: W7 効果 ×2',
     milestone5Desc:         '水ノード7 (W7: log底 -1) の効果を ×2 (= さらに -1、W7 購入済み時のみ効果、log10→log8)',
-    milestone6Title:        '🎲🎲 MVI: 7×7得点 ×3',
+    milestone6Title:        '🎲🎲 M6: 7×7得点 ×3',
     milestone6Desc:         '7×7モード得点 (starMult) を ×3 (7×7モード時のみ効果)',
-    milestone7Title:        '🎲 MVII: 20×20指数 ×1.01',
+    milestone7Title:        '🎲 M7: 20×20指数 ×1.01',
     milestone7Desc:         '20×20モード得点指数 (starExp) を ×1.01 (乗算)',
-    milestone8Title:        '🎲 MVIII: 20×20指数 +0.5',
+    milestone8Title:        '🎲 M8: 20×20指数 +0.5',
     milestone8Desc:         '20×20モード得点指数 (starExp) に +0.5 を加算 (大幅強化)',
-    milestone9Title:        '🎲 MVIV: 20×20得点 ×10',
+    milestone9Title:        '🎲 M9: 20×20得点 ×10',
     milestone9Desc:         '20×20モード得点 (starMult) を ×10 (乗算)',
-    milestone10Title:       '🎲🌳 MX: t 獲得 ×10',
+    milestone10Title:       '🎲🌳 M10: t 獲得 ×10',
     milestone10Desc:        '木ノード t 獲得量を ×10 (M2 と同枠で乗算、合計 ×100)',
     treeClaimTitle:         '最終手段: digitScore から t 獲得',
     treeClaimDesc:          '現在の digitScore / 1e+100 を t に加算。1ゲーム1回のみ、ゲーム終了でリセット。',
@@ -50062,14 +50110,14 @@ const I18N = {
     luckItemMX2Title:    'MX2: Unlock Bronze/Silver/Gold Ore Nodes',
     luckItemMX2Desc:     'Unlock the ore nodes for bronze, silver and gold (adds a node button to each tab, 5br+5sl+5gr, one-time purchase)',
     luckOreNodeBronzeTitle: '🟫 Bronze Ore Node',
-    luckOreNodeBronzeDesc:  'Bronze ore node (contents coming soon)',
+    luckOreNodeBronzeDesc:  'Bronze ore node (10 nodes, bought with br)',
     luckOreNodeSilverTitle: '⬜ Silver Ore Node',
-    luckOreNodeSilverDesc:  'Silver ore node (contents coming soon)',
+    luckOreNodeSilverDesc:  'Silver ore node (10 nodes, bought with sl)',
     luckOreNodeGoldTitle:   '🟨 Gold Ore Node',
-    luckOreNodeGoldDesc:    'Gold ore node (contents coming soon)',
+    luckOreNodeGoldDesc:    'Gold ore node (10 nodes, bought with gr)',
     luckOreNodeUnlocked:    'Unlocked',
     luckOreNodeOpen:        '⛏️ Open Ore Node',
-    luckOreNodeComingSoon:  '🚧 Ore node contents coming soon 🚧',
+    luckOreNodeComingSoon:  '⛏️ Loading ore nodes…',
     bronzeOre1Desc:         '20×20 final score ×1.1',
     bronzeOre2Desc:         '20×20 global exponent +0.03 (purchase Bronze #6 for additional +0.02)',
     bronzeOre3Desc:         'br gain per bronze block +4',
@@ -50415,17 +50463,17 @@ const I18N = {
     milestone3Desc:         'Multiply 20×20 mode score (starMult) by ×3',
     milestone4Title:        '🎲🟫 M4: Bronze #6 +0.02',
     milestone4Desc:         'Add +0.02 to Bronze Node #6 effect (only when Bronze #6 is owned, +0.02 → +0.04)',
-    milestone5Title:        '🎲💧 MV: W7 effect ×2',
+    milestone5Title:        '🎲💧 M5: W7 effect ×2',
     milestone5Desc:         'Double W7\'s effect (= further -1 to log base, only when W7 is owned, log10 → log8)',
-    milestone6Title:        '🎲🎲 MVI: 7×7 score ×3',
+    milestone6Title:        '🎲🎲 M6: 7×7 score ×3',
     milestone6Desc:         'Multiply 7×7 mode score (starMult) by ×3 (only in 7×7 mode)',
-    milestone7Title:        '🎲 MVII: 20×20 exp ×1.01',
+    milestone7Title:        '🎲 M7: 20×20 exp ×1.01',
     milestone7Desc:         'Multiply 20×20 score exponent (starExp) by ×1.01',
-    milestone8Title:        '🎲 MVIII: 20×20 exp +0.5',
+    milestone8Title:        '🎲 M8: 20×20 exp +0.5',
     milestone8Desc:         'Add +0.5 to 20×20 score exponent (starExp) (major buff)',
-    milestone9Title:        '🎲 MVIV: 20×20 score ×10',
+    milestone9Title:        '🎲 M9: 20×20 score ×10',
     milestone9Desc:         'Multiply 20×20 mode score (starMult) by ×10',
-    milestone10Title:       '🎲🌳 MX: t gain ×10',
+    milestone10Title:       '🎲🌳 M10: t gain ×10',
     milestone10Desc:        'Multiply tree node t gain by ×10 (stacks with M2 = ×100)',
     treeClaimTitle:         'Final option: claim t from digitScore',
     treeClaimDesc:          'Add current digitScore / 1e+100 to t. Once per game, resets on game end.',
@@ -52548,14 +52596,14 @@ const I18N = {
     luckItemMX2Title:    'MX2: 동·은·금 광물 노드 해금',
     luckItemMX2Desc:     '동·은·금 각각의 광물 노드를 해금 (각 탭에 노드 버튼 추가, 5br+5sl+5gr·1회만 구매 가능)',
     luckOreNodeBronzeTitle: '🟫 동 광물 노드',
-    luckOreNodeBronzeDesc:  '동 광물 노드 (내용은 추후 추가 예정)',
+    luckOreNodeBronzeDesc:  '동 광물 노드 (10종·br로 구매)',
     luckOreNodeSilverTitle: '⬜ 은 광물 노드',
-    luckOreNodeSilverDesc:  '은 광물 노드 (내용은 추후 추가 예정)',
+    luckOreNodeSilverDesc:  '은 광물 노드 (10종·sl로 구매)',
     luckOreNodeGoldTitle:   '🟨 금 광물 노드',
-    luckOreNodeGoldDesc:    '금 광물 노드 (내용은 추후 추가 예정)',
+    luckOreNodeGoldDesc:    '금 광물 노드 (10종·gr로 구매)',
     luckOreNodeUnlocked:    '해금됨',
     luckOreNodeOpen:        '⛏️ 광물 노드 열기',
-    luckOreNodeComingSoon:  '🚧 광물 노드의 내용은 추후 추가 예정 🚧',
+    luckOreNodeComingSoon:  '⛏️ 광물 노드 불러오는 중…',
     bronzeOre1Desc:         '20×20 모드 최종 점수 ×1.1',
     bronzeOre2Desc:         '20×20 모드 전체 지수 +0.03 (동 노드#6 구매 시 추가로 +0.02)',
     bronzeOre3Desc:         '동 블록 파괴 시 br 획득 +4',
@@ -52901,17 +52949,17 @@ const I18N = {
     milestone3Desc:         '20×20 모드 점수 (starMult) ×3 (곱)',
     milestone4Title:        '🎲🟫 M4: 동#6 효과 +0.02',
     milestone4Desc:         '동 노드#6 효과에 +0.02 추가 (동#6 구매 시에만 효과, +0.02 → +0.04)',
-    milestone5Title:        '🎲💧 MV: W7 효과 ×2',
+    milestone5Title:        '🎲💧 M5: W7 효과 ×2',
     milestone5Desc:         '워터 노드7 (W7) 효과 ×2 (= log 밑 추가 -1, W7 구매 시에만, log10 → log8)',
-    milestone6Title:        '🎲🎲 MVI: 7×7 점수 ×3',
+    milestone6Title:        '🎲🎲 M6: 7×7 점수 ×3',
     milestone6Desc:         '7×7 모드 점수 (starMult) ×3 (7×7 모드만)',
-    milestone7Title:        '🎲 MVII: 20×20 지수 ×1.01',
+    milestone7Title:        '🎲 M7: 20×20 지수 ×1.01',
     milestone7Desc:         '20×20 모드 점수 지수 (starExp) ×1.01 (곱)',
-    milestone8Title:        '🎲 MVIII: 20×20 지수 +0.5',
+    milestone8Title:        '🎲 M8: 20×20 지수 +0.5',
     milestone8Desc:         '20×20 모드 점수 지수 (starExp) +0.5 (대폭 강화)',
-    milestone9Title:        '🎲 MVIV: 20×20 점수 ×10',
+    milestone9Title:        '🎲 M9: 20×20 점수 ×10',
     milestone9Desc:         '20×20 모드 점수 (starMult) ×10 (곱)',
-    milestone10Title:       '🎲🌳 MX: t 획득 ×10',
+    milestone10Title:       '🎲🌳 M10: t 획득 ×10',
     milestone10Desc:        '트리 노드 t 획득량 ×10 (M2와 같은 슬롯, 총 ×100)',
     treeClaimTitle:         '최종 수단: digitScore에서 t 획득',
     treeClaimDesc:          '현재 digitScore / 1e+100 을 t에 추가. 게임당 1회, 게임 종료시 리셋.',
@@ -55028,14 +55076,14 @@ const I18N = {
     luckItemMX2Title:    'MX2: 解锁铜银金矿物节点',
     luckItemMX2Desc:     '解锁铜银金各自的矿物节点 (各标签页添加节点按钮, 5br+5sl+5gr·限购1次)',
     luckOreNodeBronzeTitle: '🟫 铜 矿物节点',
-    luckOreNodeBronzeDesc:  '铜矿物节点 (内容即将添加)',
+    luckOreNodeBronzeDesc:  '铜矿物节点 (10种·用br购买)',
     luckOreNodeSilverTitle: '⬜ 银 矿物节点',
-    luckOreNodeSilverDesc:  '银矿物节点 (内容即将添加)',
+    luckOreNodeSilverDesc:  '银矿物节点 (10种·用sl购买)',
     luckOreNodeGoldTitle:   '🟨 金 矿物节点',
-    luckOreNodeGoldDesc:    '金矿物节点 (内容即将添加)',
+    luckOreNodeGoldDesc:    '金矿物节点 (10种·用gr购买)',
     luckOreNodeUnlocked:    '已解锁',
     luckOreNodeOpen:        '⛏️ 打开矿物节点',
-    luckOreNodeComingSoon:  '🚧 矿物节点内容即将添加 🚧',
+    luckOreNodeComingSoon:  '⛏️ 正在加载矿物节点…',
     bronzeOre1Desc:         '20×20模式最终分数 ×1.1',
     bronzeOre2Desc:         '20×20模式全体指数 +0.03 (购买铜节点#6后再 +0.02)',
     bronzeOre3Desc:         '破坏铜方块时br获得 +4',
@@ -55381,17 +55429,17 @@ const I18N = {
     milestone3Desc:         '20×20 模式分数 (starMult) ×3 (乘法)',
     milestone4Title:        '🎲🟫 M4: 铜#6 效果 +0.02',
     milestone4Desc:         '铜节点#6 效果 +0.02 (仅铜#6已购买时生效, +0.02 → +0.04)',
-    milestone5Title:        '🎲💧 MV: W7 效果 ×2',
+    milestone5Title:        '🎲💧 M5: W7 效果 ×2',
     milestone5Desc:         '水节点7 (W7) 效果 ×2 (= log 底再 -1, 仅W7已购买时, log10 → log8)',
-    milestone6Title:        '🎲🎲 MVI: 7×7分数 ×3',
+    milestone6Title:        '🎲🎲 M6: 7×7分数 ×3',
     milestone6Desc:         '7×7 模式分数 (starMult) ×3 (仅7×7模式)',
-    milestone7Title:        '🎲 MVII: 20×20指数 ×1.01',
+    milestone7Title:        '🎲 M7: 20×20指数 ×1.01',
     milestone7Desc:         '20×20 模式分数指数 (starExp) ×1.01 (乘法)',
-    milestone8Title:        '🎲 MVIII: 20×20指数 +0.5',
+    milestone8Title:        '🎲 M8: 20×20指数 +0.5',
     milestone8Desc:         '20×20 模式分数指数 (starExp) +0.5 (大幅强化)',
-    milestone9Title:        '🎲 MVIV: 20×20分数 ×10',
+    milestone9Title:        '🎲 M9: 20×20分数 ×10',
     milestone9Desc:         '20×20 模式分数 (starMult) ×10 (乘法)',
-    milestone10Title:       '🎲🌳 MX: t 获得 ×10',
+    milestone10Title:       '🎲🌳 M10: t 获得 ×10',
     milestone10Desc:        '树节点 t 获得量 ×10 (与M2同槽, 合计 ×100)',
     treeClaimTitle:         '最终手段: 从digitScore获得t',
     treeClaimDesc:          '将当前 digitScore / 1e+100 加到 t。每局1次, 游戏结束时重置。',
