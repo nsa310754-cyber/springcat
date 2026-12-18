@@ -540,6 +540,11 @@ window._pm = function(k, p){
   if(p) Object.keys(p).forEach(function(n){ s = s.split('{' + n + '}').join(String(p[n])) })
   return s
 }
+// 🎉 イベント関連のメッセージ
+Object.assign(window._PM.ja, {"evT": "🎉 イベント", "evResultT": "🏆 イベント結果発表", "evAutoStart": "自動開始の設定により、イベントを開始しました!", "evCollectNoSend": "本日は集計日のためイベントランキングへの登録はできません", "evNeedLogin": "イベントランキングへの参加にはログインが必要です\n⚙️設定 からログインしてください", "evCollecting": "集計中です。報酬配布までお待ちください", "evRunning": "イベント開催中です。終了後に報酬を受け取れます", "evExpired": "報酬の受取期限 (3日間) を過ぎたため消滅しました", "evNone": "現在受け取れる報酬はありません", "evPaid": "このイベントの報酬は受け取り済みです", "evFetchFail": "ランキングの取得に失敗しました", "evClaimLogin": "報酬の受け取りにはログインが必要です", "evNoEntry": "今回のイベントには参加記録がありませんでした", "evNoPrize": "イベント結果: {r}位\n\n残念ながら報酬対象は10位までです", "evClaimFail": "報酬の受け取りに失敗しました (通信エラー)\nもう一度お試しください", "evGot": "{r}位 → 💎×{g}{k} を獲得しました!", "evHeld": "所持キー: 🔑{n}", "evCapped": "⚠️ 💎が上限のため {n} 個は反映されませんでした"})
+Object.assign(window._PM.en, {"evT": "🎉 Event", "evResultT": "🏆 Event results", "evAutoStart": "The event started automatically (auto-start setting)!", "evCollectNoSend": "Today is the tally day, so you cannot submit to the event ranking", "evNeedLogin": "You need to log in to join the event ranking.\nPlease log in from ⚙️ Settings", "evCollecting": "Results are being tallied. Please wait for the rewards", "evRunning": "The event is running. You can get rewards after it ends", "evExpired": "The 3-day claim period has passed, so the rewards are gone", "evNone": "There are no rewards to claim right now", "evPaid": "You already received the rewards for this event", "evFetchFail": "Could not load the ranking", "evClaimLogin": "You need to log in to claim rewards", "evNoEntry": "You have no entry in this event", "evNoPrize": "Event result: rank {r}\n\nSorry, only the top 10 get rewards", "evClaimFail": "Could not claim the rewards (network error)\nPlease try again", "evGot": "Rank {r} → got 💎×{g}{k}!", "evHeld": "Keys held: 🔑{n}", "evCapped": "⚠️ {n} 💎 were not added because you are at the 💎 limit"})
+Object.assign(window._PM.ko, {"evT": "🎉 이벤트", "evResultT": "🏆 이벤트 결과 발표", "evAutoStart": "자동 시작 설정에 따라 이벤트를 시작했습니다!", "evCollectNoSend": "오늘은 집계일이라 이벤트 랭킹에 등록할 수 없습니다", "evNeedLogin": "이벤트 랭킹에 참가하려면 로그인이 필요합니다\n⚙️설정에서 로그인해 주세요", "evCollecting": "집계 중입니다. 보상 배포까지 기다려 주세요", "evRunning": "이벤트 진행 중입니다. 종료 후 보상을 받을 수 있습니다", "evExpired": "보상 수령 기한 (3일)이 지나 소멸되었습니다", "evNone": "현재 받을 수 있는 보상이 없습니다", "evPaid": "이 이벤트의 보상은 이미 받았습니다", "evFetchFail": "랭킹을 불러오지 못했습니다", "evClaimLogin": "보상을 받으려면 로그인이 필요합니다", "evNoEntry": "이번 이벤트에는 참가 기록이 없습니다", "evNoPrize": "이벤트 결과: {r}위\n\n아쉽게도 보상 대상은 10위까지입니다", "evClaimFail": "보상 수령에 실패했습니다 (통신 오류)\n다시 시도해 주세요", "evGot": "{r}위 → 💎×{g}{k} 획득!", "evHeld": "보유 키: 🔑{n}", "evCapped": "⚠️ 💎가 상한이라 {n}개는 반영되지 않았습니다"})
+Object.assign(window._PM.zh, {"evT": "🎉 活动", "evResultT": "🏆 活动结果公布", "evAutoStart": "已根据自动开始设置开始活动！", "evCollectNoSend": "今天是统计日，无法登记活动排行榜", "evNeedLogin": "参加活动排行榜需要登录\n请在 ⚙️设置 中登录", "evCollecting": "正在统计。请等待奖励发放", "evRunning": "活动进行中。结束后可领取奖励", "evExpired": "已超过领取期限 (3天)，奖励已失效", "evNone": "目前没有可领取的奖励", "evPaid": "本次活动的奖励已领取", "evFetchFail": "获取排行榜失败", "evClaimLogin": "领取奖励需要登录", "evNoEntry": "本次活动没有您的参加记录", "evNoPrize": "活动结果: 第{r}名\n\n很遗憾，奖励仅限前10名", "evClaimFail": "领取奖励失败 (通信错误)\n请重试", "evGot": "第{r}名 → 获得 💎×{g}{k}！", "evHeld": "持有钥匙: 🔑{n}", "evCapped": "⚠️ 由于💎已达上限，{n} 个未计入"})
 </script>
 <script>
 // 🪵 ログ出力 ON/OFF (⚙️設定 →「ログ出力」)。既定は ON。
@@ -4822,7 +4827,7 @@ Tブロック専用: 1</div>
   function _renderPurgeToggle(){
     const b = document.getElementById('bdBlkPurge'); if(!b) return;
     b.innerHTML = '<span style="font-size:16px;line-height:1;">' + (_blkPurge ? '✅' : '⬜') + '</span>'
-      + '<span>この人の記録もまとめて削除<br><span style="color:#94a3b8;font-size:11px;">世界ランキング(全モード)・イベント・VSキーランキング</span></span>';
+      + '<span>この人の記録もまとめて削除<br><span style="color:#94a3b8;font-size:11px;">世界ランキング(全モード)・イベント・イベントキーランキング</span></span>';
     b.style.borderColor = _blkPurge ? '#ef4444' : '#475569';
   }
   window.blockAdminOpen = function(opts){
@@ -4875,7 +4880,7 @@ Tブロック専用: 1</div>
         if(uids.length) msg += '\n利用者ID: ' + uids.length + '件';
         if(purge){
           const r = await _purgeRecordsFor(uids);
-          msg += '\n\n🧹 記録を削除: 世界ランキング ' + r.world + '件・イベント ' + r.event + '件・VSキー ' + r.keys + '件';
+          msg += '\n\n🧹 記録を削除: 世界ランキング ' + r.world + '件・イベント ' + r.event + '件・イベントキー ' + r.keys + '件';
           if(r.fail) msg += '\n(⚠️ ' + r.fail + '件は削除に失敗しました)';
           if(!uids.length) msg += '\n(利用者IDが見つからないため、記録は削除できませんでした)';
         }
@@ -8714,7 +8719,7 @@ const _GLOSSARY = {
     ['◲','3P','3×3モードの成長ポイント。破壊数に応じて1ゲーム1回獲得し、3×3のノードに使います。'],
     ['💰','© / △','ポイント稼ぎモードのコインと△ポイント。250©+10△で洗練ノードを解除できます。'],
     ['🔮','@','洗練ノードの通貨。ノード採掘機などに使います。'],
-    ['🔑','VSキー','VSイベントで入賞するともらえる鍵。合計数がVSキーランキングに載ります。']
+    ['🔑','イベントキー','20×20イベント (約2か月に1回・7日間) で10位以内に入るともらえる鍵。1位7個〜10位1個。持っている数で、ランキングの名前の色が変わります。']
   ]},
   en: { title:'📚 Glossary', close:'Close', items:[
     ['🔢','Score (number) / Destroyed','"Destroyed" is the number of blocks you broke. "Score (number)" grows with multipliers and exponents; most upgrades and rankings use it.'],
@@ -8728,7 +8733,7 @@ const _GLOSSARY = {
     ['◲','3P','Growth points of 3×3 mode. Claimed once per game based on blocks destroyed and used for 3×3 nodes.'],
     ['💰','© / △','Coins and △ points from Point mode. 250© + 10△ unlock the refined node.'],
     ['🔮','@','Currency of the refined node, used for the node miner and more.'],
-    ['🔑','VS keys','Keys given for placing in VS events. Your total appears on the VS key ranking.']
+    ['🔑','Event keys','Keys given for placing in the top 10 of the 20×20 event (about every 2 months, 7 days long): 7 for 1st down to 1 for 10th. How many you hold changes your name color in the rankings.']
   ]},
   ko: { title:'📚 용어집', close:'닫기', items:[
     ['🔢','점수(숫자) / 파괴 수','"파괴 수"는 부순 블록 수입니다. "점수(숫자)"는 배율과 지수로 커지는 점수로, 대부분의 강화와 랭킹은 이쪽을 사용합니다.'],
@@ -8742,7 +8747,7 @@ const _GLOSSARY = {
     ['◲','3P','3×3 모드의 성장 포인트. 파괴 수에 따라 한 게임에 1번 얻고, 3×3 노드에 사용합니다.'],
     ['💰','© / △','포인트 모드의 코인과 △ 포인트. 250© + 10△로 세련 노드를 해제할 수 있습니다.'],
     ['🔮','@','세련 노드의 통화. 노드 채굴기 등에 사용합니다.'],
-    ['🔑','VS키','VS 이벤트에서 입상하면 받는 열쇠. 합계가 VS키 랭킹에 표시됩니다.']
+    ['🔑','이벤트 키','20×20 이벤트 (약 2개월에 1번・7일간) 에서 10위 안에 들면 받는 열쇠. 1위 7개~10위 1개. 보유 수에 따라 랭킹의 이름 색이 바뀝니다.']
   ]},
   zh: { title:'📚 术语表', close:'关闭', items:[
     ['🔢','得分(数字) / 破坏数','"破坏数"是打碎的方块数。"得分(数字)"会随倍率和指数增长，大多数强化和排行榜都使用它。'],
@@ -8756,7 +8761,7 @@ const _GLOSSARY = {
     ['◲','3P','3×3模式的成长点数。每局根据破坏数领取1次，用于3×3节点。'],
     ['💰','© / △','赚点模式的金币和△点数。250© + 10△ 可解锁精炼节点。'],
     ['🔮','@','精炼节点的货币，用于节点采掘机等。'],
-    ['🔑','VS钥匙','在VS活动中获奖得到的钥匙。总数会显示在VS钥匙排行榜上。']
+    ['🔑','活动钥匙','在20×20活动 (约每2个月1次・为期7天) 中进入前10名可获得的钥匙。第1名7个～第10名1个。名字在排行榜上的颜色会随持有数量变化。']
   ]}
 }
 window.openGlossary = function(){
@@ -49744,9 +49749,9 @@ const I18N = {
     vsKeyRankUnavailable: 'ランキングを取得できませんでした',
     vsKeyRankNote: 'キー所持ランキングは10日ごとに更新（次回まで約{days}日）',
     vsKeyYou: 'あなた',
-    vsKeyOpen: '🔑 VSキー',
-    vsKeyTitle: '🔑 VSキー',
-    vsKeyHowto: '週間ランキングのTOP10でVSキーを獲得できます（1位7・2位5・3位4・4〜6位3・7〜9位2・10位1）。所持数に応じてランキングの名前の色が変わります。',
+    vsKeyOpen: '🔑 イベントキー',
+    vsKeyTitle: '🔑 イベントキー',
+    vsKeyHowto: '20×20イベント（約2か月に1回・7日間）で10位以内に入るとイベントキーをもらえます（1位7・2位5・3位4・4〜6位3・7〜9位2・10位1）。所持数に応じてランキングの名前の色が変わります。',
     vsKeyTierHead: '🎨 色ランク',
     vsKeyNoTier: 'まだ色ランクなし（🔑1で青になります）',
     vsColor_blue: '青',
@@ -52231,9 +52236,9 @@ const I18N = {
     vsKeyRankUnavailable: 'Could not load the ranking',
     vsKeyRankNote: 'Key ranking updates every 10 days (about {days} days left)',
     vsKeyYou: 'You',
-    vsKeyOpen: '🔑 VS Keys',
-    vsKeyTitle: '🔑 VS Keys',
-    vsKeyHowto: 'Earn VS Keys by placing in the weekly Top 10 (1st:7, 2nd:5, 3rd:4, 4-6th:3, 7-9th:2, 10th:1). Your name color in the rankings changes with how many you hold.',
+    vsKeyOpen: '🔑 Event Keys',
+    vsKeyTitle: '🔑 Event Keys',
+    vsKeyHowto: 'Earn event keys by placing in the top 10 of the 20×20 event (about every 2 months, 7 days long): 1st:7, 2nd:5, 3rd:4, 4-6th:3, 7-9th:2, 10th:1. Your name color in the rankings changes with how many you hold.',
     vsKeyTierHead: '🎨 Color Ranks',
     vsKeyNoTier: 'No color rank yet (🔑1 turns you blue)',
     vsColor_blue: 'Blue',
@@ -54711,9 +54716,9 @@ const I18N = {
     vsKeyRankUnavailable: '랭킹을 불러올 수 없습니다',
     vsKeyRankNote: '키 보유 랭킹은 10일마다 갱신 (다음까지 약 {days}일)',
     vsKeyYou: '나',
-    vsKeyOpen: '🔑 VS키',
-    vsKeyTitle: '🔑 VS키',
-    vsKeyHowto: '주간 랭킹 TOP10에서 VS키를 획득할 수 있습니다 (1위7·2위5·3위4·4~6위3·7~9위2·10위1). 보유 수에 따라 랭킹의 이름 색이 바뀝니다.',
+    vsKeyOpen: '🔑 이벤트 키',
+    vsKeyTitle: '🔑 이벤트 키',
+    vsKeyHowto: '20×20 이벤트 (약 2개월에 1번・7일간) 에서 10위 안에 들면 이벤트 키를 받습니다 (1위7·2위5·3위4·4~6위3·7~9위2·10위1). 보유 수에 따라 랭킹의 이름 색이 바뀝니다.',
     vsKeyTierHead: '🎨 색상 랭크',
     vsKeyNoTier: '아직 색상 랭크 없음 (🔑1로 파란색)',
     vsColor_blue: '파랑',
@@ -57191,9 +57196,9 @@ const I18N = {
     vsKeyRankUnavailable: '无法加载排行榜',
     vsKeyRankNote: '钥匙排行每10天更新（距下次约{days}天）',
     vsKeyYou: '你',
-    vsKeyOpen: '🔑 VS钥匙',
-    vsKeyTitle: '🔑 VS钥匙',
-    vsKeyHowto: '在周排行榜TOP10中可获得VS钥匙（1名7·2名5·3名4·4~6名3·7~9名2·10名1）。名字颜色会根据持有数量变化。',
+    vsKeyOpen: '🔑 活动钥匙',
+    vsKeyTitle: '🔑 活动钥匙',
+    vsKeyHowto: '在20×20活动（约每2个月1次・为期7天）中进入前10名可获得活动钥匙（1名7·2名5·3名4·4~6名3·7~9名2·10名1）。名字颜色会根据持有数量变化。',
     vsKeyTierHead: '🎨 颜色等级',
     vsKeyNoTier: '暂无颜色等级（🔑1变为蓝色）',
     vsColor_blue: '蓝',
@@ -58907,12 +58912,12 @@ window.addEventListener('load', function(){
 <!-- ========== 🔑 VSキー モーダル ========== -->
 <div id="vsKeyModal" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-content" style="max-width:440px;background:linear-gradient(145deg,#1e293b,#0f172a);color:#eee;border:1px solid rgba(255,255,255,0.12);">
-    <h2 data-i18n="vsKeyTitle" style="color:#fbbf24;font-size:20px;border-bottom:2px solid rgba(255,255,255,0.15);padding-bottom:10px;margin-bottom:10px;">🔑 VSキー</h2>
+    <h2 data-i18n="vsKeyTitle" style="color:#fbbf24;font-size:20px;border-bottom:2px solid rgba(255,255,255,0.15);padding-bottom:10px;margin-bottom:10px;">🔑 イベントキー</h2>
     <div style="text-align:center;margin-bottom:14px;">
       <div style="font-size:34px;font-weight:bold;color:#fbbf24;" id="vsKeyCount">🔑 0</div>
       <div id="vsKeyTierLabel" style="font-size:13px;margin-top:4px;">-</div>
     </div>
-    <div data-i18n="vsKeyHowto" style="font-size:12px;color:#94a3b8;background:rgba(255,255,255,0.05);border-radius:8px;padding:10px;margin-bottom:12px;line-height:1.6;">週間ランキングのTOP10でVSキーを獲得できます（1位7・2位5・3位4・4〜6位3・7〜9位2・10位1）。所持数に応じてランキングの名前の色が変わります。</div>
+    <div data-i18n="vsKeyHowto" style="font-size:12px;color:#94a3b8;background:rgba(255,255,255,0.05);border-radius:8px;padding:10px;margin-bottom:12px;line-height:1.6;">20×20イベント（約2か月に1回・7日間）で10位以内に入るとイベントキーをもらえます（1位7・2位5・3位4・4〜6位3・7〜9位2・10位1）。所持数に応じてランキングの名前の色が変わります。</div>
     <div style="font-size:12px;color:#cbd5e1;margin-bottom:6px;font-weight:bold;" data-i18n="vsKeyTierHead">🎨 色ランク</div>
     <div id="vsKeyTierList" style="display:flex;flex-direction:column;gap:4px;max-height:28vh;overflow-y:auto;"></div>
 
@@ -59164,7 +59169,7 @@ window.addEventListener('load', function(){
       </button>
       <button data-i18n="vsKeyOpen" onclick="closeOthersModal();openVsKeyModal();" style="padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;
                background:linear-gradient(135deg,#f59e0b,#b45309);color:white;transition:all 0.2s;">
-        🔑 VSキー
+        🔑 イベントキー
       </button>
       <button data-i18n="netCheckOpen" onclick="closeOthersModal();openNetCheck();" style="padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;
                background:linear-gradient(135deg,#0ea5e9,#075985);color:white;transition:all 0.2s;">
@@ -63525,7 +63530,7 @@ function _doResetAllSaveData(){
   const EV_TITLE = '🎉 イベント';
   function evAlert(msg, icon, title){
     if(typeof window.appAlert === 'function'){
-      window.appAlert(msg, { icon: icon || '🎉', title: title || EV_TITLE });
+      window.appAlert(msg, { icon: icon || '🎉', title: title || window._pm('evT') });
     } else { alert(msg); }
   }
   function evConfirm(msg, onYes, icon){
@@ -63585,7 +63590,7 @@ function _doResetAllSaveData(){
       try { await remove(ref(db, EVENT_RANK_PATH)); } catch(e){}
       _eventState = { startedAt: now, startedBy: 'auto' };
       try { localStorage.removeItem('blockdestory_eventPaid'); } catch(e){}
-      evAlert('自動開始の設定により、イベントを開始しました!', '🤖');
+      evAlert(_pm('evAutoStart'), '🤖');
       if(typeof renderAdminEventSection === 'function') renderAdminEventSection();
       return true;
     } catch(e){
@@ -63660,7 +63665,7 @@ function _doResetAllSaveData(){
     const st = await eventLoadState(true);
     const ph = eventPhase(st);
     if(ph !== 'running'){
-      if(ph === 'collecting') evAlert('本日は集計日のためイベントランキングへの登録はできません', '📊');
+      if(ph === 'collecting') evAlert(_pm('evCollectNoSend'), '📊');
       return false;
     }
     const savedName = (typeof window.getLocalUsername === 'function') ? window.getLocalUsername() : '';
@@ -63688,7 +63693,7 @@ function _doResetAllSaveData(){
     }
     if(!_uid){
       if(typeof window.showLoginBenefits === 'function') window.showLoginBenefits('event');
-      else evAlert('イベントランキングへの参加にはログインが必要です\n⚙️設定 からログインしてください', '🔒');
+      else evAlert(_pm('evNeedLogin'), '🔒');
       return false;
     }
     const entryRef = ref(db, EVENT_RANK_PATH + '/' + _uid);
@@ -63796,10 +63801,10 @@ function _doResetAllSaveData(){
     const ph = eventPhase(st);
     if(ph !== 'payout'){
       if(silent) return;   // 自動受取時は黙って抜ける
-      evAlert(ph === 'collecting' ? '集計中です。報酬配布までお待ちください'
-             : ph === 'running'   ? 'イベント開催中です。終了後に報酬を受け取れます'
-             : ph === 'expired'   ? '報酬の受取期限 (3日間) を過ぎたため消滅しました'
-             : '現在受け取れる報酬はありません',
+      evAlert(_pm(ph === 'collecting' ? 'evCollecting'
+             : ph === 'running'   ? 'evRunning'
+             : ph === 'expired'   ? 'evExpired'
+             : 'evNone'),
              ph === 'collecting' ? '📊' : ph === 'expired' ? '⌛' : '🎉');
       return;
     }
@@ -63807,43 +63812,46 @@ function _doResetAllSaveData(){
     let paid = '';
     try { paid = localStorage.getItem('blockdestory_eventPaid') || ''; } catch(e){}
     if(paid === String(st.startedAt)){
-      evAlert('このイベントの報酬は受け取り済みです', '✅');
+      evAlert(_pm('evPaid'), '✅');
       return;
     }
     const data = await fetchEventRanking();
-    if(!data){ evAlert('ランキングの取得に失敗しました', '❌'); return; }
+    if(!data){ evAlert(_pm('evFetchFail'), '❌'); return; }
     let _uid = '';
     try { _uid = getAuth(app).currentUser ? getAuth(app).currentUser.uid : '' } catch(e){}
     if(!_uid){
-      if(!silent) evAlert('報酬の受け取りにはログインが必要です', '🔒');
+      if(!silent) evAlert(_pm('evClaimLogin'), '🔒');
       return;
     }
     const idx = data.rows.findIndex(function(r){ return r.key === _uid; });
     if(idx < 0){
-      if(!silent) evAlert('今回のイベントには参加記録がありませんでした', '📭');
+      if(!silent) evAlert(_pm('evNoEntry'), '📭');
       try { localStorage.setItem('blockdestory_eventPaid', String(st.startedAt)); } catch(e){}
       return; }
     const rank = idx + 1;
     const gems = eventPrizeForRank(rank);
     if(gems <= 0){
-      if(!silent) evAlert('イベント結果: ' + rank + '位\n\n残念ながら報酬対象は10位までです', '🏆');
+      if(!silent) evAlert(_pm('evNoPrize',{r:rank}), '🏆');
       try { localStorage.setItem('blockdestory_eventPaid', String(st.startedAt)); } catch(e){}
       return;
     }
     // 🔑 先にサーバーへキーの入賞履歴を書く (失敗したら💎も渡さず、後でやり直せるようにする)
     //   サーバーに既に履歴があれば、このイベントの報酬は受取済み (再インストール等での二重取り防止)
-    const keys = eventKeyForRank(rank);
+    let keys = eventKeyForRank(rank);
+    // 🔑 管理者が結果を確定済みなら、その数を使う (ルールも確定値しか受け付けない)
+    const _evRes = await eventLoadResults(st.startedAt);
+    if(_evRes && typeof _evRes === 'object') keys = parseInt(_evRes[_uid], 10) || 0;
     let totalKeys = (typeof window.getVsKeys === 'function') ? window.getVsKeys() : 0;
     if(keys > 0 && typeof window.recordVsKeyPrize === 'function'){
       const kr = await window.recordVsKeyPrize(st.startedAt, keys);
       totalKeys = kr && typeof kr.total === 'number' ? kr.total : totalKeys;
       if(!kr || kr.status === 'fail'){
-        if(!silent) evAlert('報酬の受け取りに失敗しました (通信エラー)\nもう一度お試しください', '❌');
+        if(!silent) evAlert(_pm('evClaimFail'), '❌');
         return;
       }
       if(kr.status === 'exists'){
         try { localStorage.setItem('blockdestory_eventPaid', String(st.startedAt)); } catch(e){}
-        if(!silent) evAlert('このイベントの報酬は受け取り済みです', '✅');
+        if(!silent) evAlert(_pm('evPaid'), '✅');
         return;
       }
     }
@@ -63863,15 +63871,57 @@ function _doResetAllSaveData(){
       }
       localStorage.setItem('blockdestory_eventPaid', String(st.startedAt));
     } catch(e){ console.warn('[claimEventPrize] grant failed', e); }
-    let msg = rank + '位 → 💎×' + gems + (keys > 0 ? ' ＋ 🔑×' + keys : '') + ' を獲得しました!';
-    if(keys > 0) msg += '\n所持キー: 🔑' + totalKeys;
-    if(capped > 0) msg += '\n\n⚠️ 💎が上限のため ' + capped + ' 個は反映されませんでした';
-    evAlert(msg, '🎁', '🏆 イベント結果発表');
+    let msg = _pm('evGot', { r: rank, g: gems, k: (keys > 0 ? ' ＋ 🔑×' + keys : '') });
+    if(keys > 0) msg += '\n' + _pm('evHeld', { n: totalKeys });
+    if(capped > 0) msg += '\n\n' + _pm('evCapped', { n: capped });
+    evAlert(msg, '🎁', _pm('evResultT'));
   };
 
   // 🎁 起動時に未受取の報酬を自動で受け取る (payout中=3日以内のみ)
   //   ⚠️ 3日を過ぎると phase が 'expired' になり claimEventPrize が何もしないため、
   //      「3日以内に来れば自動で付与、過ぎたら消滅」が自動的に成立する。
+  // 🔑 イベント結果の確定 (キーの不正書き込み対策)
+  //   集計日/報酬配布中に、管理者のアカウントが上位10人のキー数を event_results/{開始時刻} に書く。
+  //   確定後は、ルールで「確定した数と同じ値」しか vs_key_history に書けなくなる
+  //   (確定前は従来どおり 1〜7 個。管理者がアプリを開けば自動で確定する)。
+  const EVENT_RESULTS_PATH = 'event_results';
+  function _evIsAdmin(){
+    try { const u = getAuth(app).currentUser; return !!(u && u.email && u.email.toLowerCase() === 'nsa310754@gmail.com'); } catch(e){ return false; }
+  }
+  // 確定済みなら {uid: キー数}、未確定なら null、読めなければ undefined
+  async function eventLoadResults(startedAt){
+    try { const sn = await get(ref(db, EVENT_RESULTS_PATH + '/' + startedAt)); return sn.exists() ? (sn.val() || {}) : null; }
+    catch(e){ console.warn('[eventLoadResults]', e); return undefined; }
+  }
+  window.eventConfirmResults = async function(silent){
+    if(!_evIsAdmin()){ if(!silent) evAlert('管理者のメールでログインしている時だけ確定できます', '🔒'); return false; }
+    const st = await eventLoadState(true);
+    const ph = eventPhase(st);
+    if(ph !== 'collecting' && ph !== 'payout'){ if(!silent) evAlert('集計日か報酬配布中だけ確定できます', '⚠️'); return false; }
+    const data = await fetchEventRanking();
+    if(!data){ if(!silent) evAlert('ランキングの取得に失敗しました', '❌'); return false; }
+    const map = {};
+    data.rows.slice(0, 10).forEach(function(r, i){ const k = eventKeyForRank(i + 1); if(k > 0 && r.key) map[r.key] = k; });
+    if(!Object.keys(map).length){ if(!silent) evAlert('参加者がいないため、確定する結果がありません', '📭'); return false; }
+    try {
+      await set(ref(db, EVENT_RESULTS_PATH + '/' + st.startedAt), map);
+      if(!silent) evAlert('イベント結果を確定しました (' + Object.keys(map).length + '人)', '🔑');
+      return true;
+    } catch(e){ console.warn('[eventConfirmResults]', e); if(!silent) evAlert('確定に失敗しました\n' + (e && e.message ? e.message : e), '❌'); return false; }
+  };
+  // 管理者がログインしたら、未確定の結果を自動で確定する
+  async function _evAutoConfirm(){
+    try {
+      if(!_evIsAdmin()) return;
+      const st = await eventLoadState(true);
+      const ph = eventPhase(st);
+      if(ph !== 'collecting' && ph !== 'payout') return;
+      const res = await eventLoadResults(st.startedAt);
+      if(res === null) await window.eventConfirmResults(true);
+    } catch(e){ console.warn('[_evAutoConfirm]', e); }
+  }
+  try { getAuth(app).onAuthStateChanged(function(u){ if(u && !u.isAnonymous) setTimeout(_evAutoConfirm, 2500); }); } catch(e){}
+
   window.autoClaimEventPrize = async function(){
     try {
       const st = await eventLoadState(true);
@@ -64312,12 +64362,23 @@ function _doResetAllSaveData(){
         }
       } else {
         h += '<div style="color:#4ade80;">\u25cf \u5831\u916c\u914d\u5e03\u4e2d\uff08' + fmt(eventClaimDeadline(st)) + ' \u307e\u3067\uff09</div>';
+        h += '__EVRES__';
         if(eventCanStart(st)){
           h += '<div style="color:#68d391;">\u6b21\u56de\u958b\u59cb\u53ef\u80fd</div>';
         } else {
           const days = Math.ceil((cooldownEnd - Date.now()) / EVENT_DAY_MS);
           h += '<div style="color:#fc8181;">\u518d\u958b\u59cb\u53ef\u80fd\u307e\u3067 \u3042\u3068 ' + days + ' \u65e5\uff08' + fmt(cooldownEnd) + '\uff09</div>';
         }
+      }
+      // 🔑 集計日/報酬配布中: キー結果の確定状況 (未確定なら自動で確定を試す)
+      if(ph === 'collecting' && h.indexOf('__EVRES__') < 0) h += '__EVRES__';
+      if(h.indexOf('__EVRES__') >= 0){
+        let res = await eventLoadResults(st.startedAt);
+        if(res === null && _evIsAdmin()){ await window.eventConfirmResults(true); res = await eventLoadResults(st.startedAt); }
+        const line = (res && typeof res === 'object')
+          ? '<div style="color:#fbbf24;">🔑 キー結果: 確定済み (' + Object.keys(res).length + '人)</div>'
+          : '<div style="color:#fc8181;">🔑 キー結果: 未確定</div>';
+        h = h.replace('__EVRES__', line + '<button onclick="eventConfirmResults().then(function(){ renderAdminEventSection() })" style="margin-top:6px;padding:6px 10px;border-radius:6px;border:none;cursor:pointer;font-weight:bold;font-size:12px;background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff;">🔑 イベント結果を確定</button>');
       }
       el.innerHTML = h;
     } catch(e){
