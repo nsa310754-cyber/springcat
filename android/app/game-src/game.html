@@ -3442,7 +3442,7 @@ Tブロック専用: 1</div>
   <button id="hintBtn" onclick="showHint()">ヒント</button>
   <button onclick="showMostColor()">一番多い色</button>
   <button id="endGameBtn" onclick="endGame()">ゲーム終了</button>
-  <button id="challengeBtn" onclick="openChallengeModal()" style="display:none;background:linear-gradient(135deg,#9d174d,#be185d);color:white;font-weight:bold;">⚔️ チャレンジ</button>
+  <button id="challengeBtn" onclick="openChallengeModal()" style="display:none;background:linear-gradient(135deg,#9d174d,#be185d);color:white;font-weight:bold;" data-i18n="minigameChallenge">⚔️ チャレンジ</button>
   <button id="settingsBtn" onclick="openSettings()">⚙️</button>
   <button id="achBtn" onclick="openAchievements()">🏆 実績</button>
   <button id="globalRankBtn" onclick="openGlobalRanking()" style="background:linear-gradient(135deg,#f6d365,#fda085);font-weight:bold;color:white;">🌍 世界ランキング</button>
@@ -3680,7 +3680,7 @@ Tブロック専用: 1</div>
 <div id="challengeModal" class="modal" role="dialog" aria-modal="true" aria-hidden="true" style="z-index:10001;">
   <div style="background:white;border-radius:14px;padding:0;overflow:hidden;max-width:520px;width:96%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 16px 48px rgba(0,0,0,0.4);">
     <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:linear-gradient(to right,#9d174d,#be185d);color:white;flex:none;">
-      <span style="font-weight:bold;font-size:15px;">⚔️ チャレンジ</span>
+      <span style="font-weight:bold;font-size:15px;" data-i18n="minigameChallenge">⚔️ チャレンジ</span>
       <button onclick="closeChallengeModal()" style="background:rgba(255,255,255,0.7);border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:bold;font-size:14px;color:#9d174d;">✕</button>
     </div>
     <div style="overflow-y:auto;flex:1;padding:16px;" id="challengeListArea"></div>
@@ -28559,6 +28559,48 @@ const CHALLENGES = [
   { id:14, target:3000, name:'🌪 混沌の渦', desc:'毎アクションでグリッド色が再ランダム化、破壊数3000 [U6限定]', reward:'20×20得点^1.01', bonus:true },
   { id:15, target:2000, name:'💎 完全主義', desc:'ミス(無効タップ)禁止で破壊数2000 [U6限定]', reward:'20×20得点^1.01', bonus:true },
 ]
+// ⚔️ ミニゲーム チャレンジの多言語 (ja は CHALLENGES の原文を使う)
+const CH_I18N = {"en": {"1": {"name": "🔒 Auto Lock", "desc": "Reach 2000 breaks without using Auto mode", "reward": "@ multiplier ×1.5"}, "2": {"name": "💡 No Hints", "desc": "Reach 3500 breaks without hints", "reward": "20×20 score ×1.1"}, "3": {"name": "🚧 Construction Site", "desc": "The center 5×5 is a construction zone. Reach 2000 breaks", "reward": "△ Points +0.02%"}, "4": {"name": "💣 No Bombs", "desc": "Reach 3000 breaks with no bombs generated", "reward": "@ multiplier ×(0.02×cleared+1)"}, "5": {"name": "🌀 Double Trouble", "desc": "Reach 1500 breaks with the penalties of Challenges 3 and 4", "reward": "@ required breaks -50"}, "6": {"name": "📦 Annoying Box", "desc": "Break the HP 75 box that is on the board from the start. No full clears or special items", "reward": "Unlocks Auto mode \"Even faster\" (×2)"}, "7": {"name": "📉 The ^0.9 Wall", "desc": "Breaks count as score^0.9; the target is 3500 (about 8,670 real breaks)", "reward": "Daily reward Day 5 💎+1"}, "8": {"name": "😈 +1 Only Hell", "desc": "Each break gives only score +1. Target 750", "reward": "@ Points ×1.6"}, "9": {"name": "🔥 Everything Combined", "desc": "Challenges 2, 3, 4 and 7 combined. Reach 2000 breaks (counted as ^0.9; about 4,650 real)", "reward": "Last Hope usable in normal Minigame"}, "10": {"name": "💥 Inflation", "desc": "Matches need at least 4 blocks (normally 2). Reach 750 breaks", "reward": "@ multiplier ×1.3 + Final unlocks when all are cleared"}, "11": {"name": "👑 Final", "desc": "15×15 grid with a 7×7 construction zone in the center. Reach 500 breaks", "reward": "Unlocks the Refined Node Generator in 20×20"}, "12": {"name": "🌌 Trial of Darkness", "desc": "All blocks are gray (colors hidden). Reach 2500 breaks [U6 only]", "reward": "20×20 score ^1.01"}, "13": {"name": "⏳ Speed Run", "desc": "Reach 1500 breaks within 60 seconds [U6 only]", "reward": "20×20 score ^1.01"}, "14": {"name": "🌪 Vortex of Chaos", "desc": "Grid colors re-randomize after every action. Reach 3000 breaks [U6 only]", "reward": "20×20 score ^1.01"}, "15": {"name": "💎 Perfectionist", "desc": "No misses (invalid taps). Reach 2000 breaks [U6 only]", "reward": "20×20 score ^1.01"}}, "ko": {"1": {"name": "🔒 자동 잠금", "desc": "자동 모드 사용 불가로 파괴 수 2000 달성", "reward": "@배율 ×1.5"}, "2": {"name": "💡 힌트 불필요", "desc": "힌트 금지로 파괴 수 3500", "reward": "20×20 점수 ×1.1"}, "3": {"name": "🚧 공사 현장", "desc": "중앙 5×5가 공사 현장, 파괴 수 2000", "reward": "△포인트 +0.02%"}, "4": {"name": "💣 폭탄 금지", "desc": "폭탄 생성 없이 파괴 수 3000", "reward": "@배율 ×(0.02×달성 수+1)"}, "5": {"name": "🌀 이중고", "desc": "챌린지 3, 4의 페널티를 포함해 파괴 수 1500", "reward": "@필요 파괴 수 -50"}, "6": {"name": "📦 방해되는 상자", "desc": "처음부터 있는 HP75 상자를 부순다. 전체 삭제 & 특수 아이템 금지", "reward": "자동 모드 \"더 빠르게\"(×2) 해금"}, "7": {"name": "📉 0.9제곱의 벽", "desc": "파괴 수를 score^0.9로 계산해 3500이 목표 (실제 필요 파괴 수 약 8,670)", "reward": "데일리 보상 Day5 💎+1"}, "8": {"name": "😈 1밖에 안 오르는 지옥", "desc": "1회 파괴에 score +1만. 목표 750", "reward": "@포인트 ×1.6"}, "9": {"name": "🔥 전부 합치기", "desc": "챌린지 2, 3, 4, 7 조합으로 파괴 수 2000 (0.9제곱으로 계산. 실제 약 4,650)", "reward": "마지막 희망을 미니게임 일반에서 사용 가능"}, "10": {"name": "💥 인플레이션", "desc": "최소 4개 매치 필요 (보통은 2개). 파괴 수 750", "reward": "@배율 ×1.3 + 전부 클리어 시 파이널 해금"}, "11": {"name": "👑 파이널", "desc": "15×15 그리드에서 중앙 7×7은 공사 현장. 파괴 수 500", "reward": "20×20에서 세련 노드 제너레이터 해금"}, "12": {"name": "🌌 암흑의 시련", "desc": "모든 블록이 회색 표시(색 구별 불가)로 파괴 수 2500 [U6 한정]", "reward": "20×20 점수 ^1.01"}, "13": {"name": "⏳ 속공의 방식", "desc": "60초 이내에 파괴 수 1500 [U6 한정]", "reward": "20×20 점수 ^1.01"}, "14": {"name": "🌪 혼돈의 소용돌이", "desc": "매 액션마다 그리드 색이 다시 랜덤화, 파괴 수 3000 [U6 한정]", "reward": "20×20 점수 ^1.01"}, "15": {"name": "💎 완벽주의", "desc": "실수(무효 탭) 금지로 파괴 수 2000 [U6 한정]", "reward": "20×20 점수 ^1.01"}}, "zh": {"1": {"name": "🔒 自动锁定", "desc": "禁止使用自动模式，达成破坏数2000", "reward": "@倍率 ×1.5"}, "2": {"name": "💡 无需提示", "desc": "禁止提示，破坏数3500", "reward": "20×20得分 ×1.1"}, "3": {"name": "🚧 工地", "desc": "中央5×5为工地，破坏数2000", "reward": "△点数 +0.02%"}, "4": {"name": "💣 禁止炸弹", "desc": "不生成炸弹，破坏数3000", "reward": "@倍率 ×(0.02×达成数+1)"}, "5": {"name": "🌀 双重困境", "desc": "包含挑战3、4的惩罚，破坏数1500", "reward": "@所需破坏数 -50"}, "6": {"name": "📦 碍事的箱子", "desc": "打破开局就有的HP75箱子。禁止全消和特殊道具", "reward": "解锁自动模式\"更快\"(×2)"}, "7": {"name": "📉 0.9次方之壁", "desc": "破坏数按 score^0.9 计算，目标3500 (实际约需8,670)", "reward": "每日奖励Day5 💎+1"}, "8": {"name": "😈 只加1的地狱", "desc": "每次破坏只加 score+1。目标750", "reward": "@点数 ×1.6"}, "9": {"name": "🔥 全部叠加", "desc": "挑战2、3、4、7组合，破坏数2000 (按0.9次方计算，实际约4,650)", "reward": "最后的希望可在迷你游戏普通模式中使用"}, "10": {"name": "💥 通货膨胀", "desc": "最少需要4个才能匹配 (通常为2个)。破坏数750", "reward": "@倍率 ×1.3 + 全部通关后解锁终极挑战"}, "11": {"name": "👑 终极挑战", "desc": "15×15网格，中央7×7为工地。破坏数500", "reward": "在20×20中解锁精炼节点生成器"}, "12": {"name": "🌌 黑暗的试炼", "desc": "所有方块显示为灰色(无法辨色)，破坏数2500 [U6限定]", "reward": "20×20得分 ^1.01"}, "13": {"name": "⏳ 速攻之道", "desc": "60秒内破坏数1500 [U6限定]", "reward": "20×20得分 ^1.01"}, "14": {"name": "🌪 混沌漩涡", "desc": "每次操作后网格颜色重新随机，破坏数3000 [U6限定]", "reward": "20×20得分 ^1.01"}, "15": {"name": "💎 完美主义", "desc": "禁止失误(无效点击)，破坏数2000 [U6限定]", "reward": "20×20得分 ^1.01"}}}
+const CH_UI = {"ja": {"target": "目標", "reward": "報酬", "claimed": "(取得済)", "join": "参加", "leave": "退出", "check": "⚔️ 達成判定", "active": "参加中: チャレンジ{id} (現在 {cur}/{target})", "finalLocked": "👑 ファイナルチャレンジ (残り{n}個クリアで解放)", "bonusHdr": "🌟 ボーナスチャレンジ (U6)", "done": " ✅達成済", "boxLeft": "📦未破壊", "cleared": "🎉 チャレンジ達成!\n{name}\n報酬: {reward}", "clearedCount": "\n\n(達成数: {n}/{total})", "busy": "別のチャレンジに参加中です。先に退出してください", "timeUp": "⏳ タイムアップ! チャレンジ13失敗\n破壊数: {score}/1500", "miss15": "💎 ミス! チャレンジ15失敗\n破壊数: {score}/2000", "miss15b": "💎 ミス! チャレンジ15失敗 (マッチ不成立)\n破壊数: {score}/2000", "noHint": "💡 このチャレンジ中はヒント使用不可", "noClear6": "📦 チャレンジ6中は全消し使用不可", "noAuto1": "🔒 チャレンジ1中は自動モード使用不可"}, "en": {"target": "Target", "reward": "Reward", "claimed": "(claimed)", "join": "Join", "leave": "Leave", "check": "⚔️ Check", "active": "In progress: Challenge {id} ({cur}/{target})", "finalLocked": "👑 Final Challenge (clear {n} more to unlock)", "bonusHdr": "🌟 Bonus Challenges (U6)", "done": " ✅Cleared", "boxLeft": "📦Not broken", "cleared": "🎉 Challenge cleared!\n{name}\nReward: {reward}", "clearedCount": "\n\n(Cleared: {n}/{total})", "busy": "You are already in another challenge. Leave it first.", "timeUp": "⏳ Time up! Challenge 13 failed\nBreaks: {score}/1500", "miss15": "💎 Miss! Challenge 15 failed\nBreaks: {score}/2000", "miss15b": "💎 Miss! Challenge 15 failed (no match)\nBreaks: {score}/2000", "noHint": "💡 Hints cannot be used in this challenge", "noClear6": "📦 Full clear cannot be used in Challenge 6", "noAuto1": "🔒 Auto mode cannot be used in Challenge 1"}, "ko": {"target": "목표", "reward": "보상", "claimed": "(획득 완료)", "join": "참가", "leave": "퇴장", "check": "⚔️ 달성 판정", "active": "참가 중: 챌린지{id} (현재 {cur}/{target})", "finalLocked": "👑 파이널 챌린지 (남은 {n}개 클리어 시 해금)", "bonusHdr": "🌟 보너스 챌린지 (U6)", "done": " ✅달성 완료", "boxLeft": "📦미파괴", "cleared": "🎉 챌린지 달성!\n{name}\n보상: {reward}", "clearedCount": "\n\n(달성 수: {n}/{total})", "busy": "다른 챌린지에 참가 중입니다. 먼저 퇴장하세요", "timeUp": "⏳ 시간 종료! 챌린지13 실패\n파괴 수: {score}/1500", "miss15": "💎 실수! 챌린지15 실패\n파괴 수: {score}/2000", "miss15b": "💎 실수! 챌린지15 실패 (매치 불성립)\n파괴 수: {score}/2000", "noHint": "💡 이 챌린지 중에는 힌트 사용 불가", "noClear6": "📦 챌린지6 중에는 전체 삭제 사용 불가", "noAuto1": "🔒 챌린지1 중에는 자동 모드 사용 불가"}, "zh": {"target": "目标", "reward": "奖励", "claimed": "(已获得)", "join": "参加", "leave": "退出", "check": "⚔️ 判定达成", "active": "参加中: 挑战{id} (当前 {cur}/{target})", "finalLocked": "👑 终极挑战 (再通关{n}个即可解锁)", "bonusHdr": "🌟 奖励挑战 (U6)", "done": " ✅已达成", "boxLeft": "📦未破坏", "cleared": "🎉 挑战达成!\n{name}\n奖励: {reward}", "clearedCount": "\n\n(达成数: {n}/{total})", "busy": "正在参加其他挑战。请先退出", "timeUp": "⏳ 时间到! 挑战13失败\n破坏数: {score}/1500", "miss15": "💎 失误! 挑战15失败\n破坏数: {score}/2000", "miss15b": "💎 失误! 挑战15失败 (未成功匹配)\n破坏数: {score}/2000", "noHint": "💡 本挑战中无法使用提示", "noClear6": "📦 挑战6中无法使用全消", "noAuto1": "🔒 挑战1中无法使用自动模式"}}
+function _chLang(){ const l = (typeof currentLang !== 'undefined') ? currentLang : 'ja'; return (CH_UI[l] ? l : 'ja') }
+function _chu(k, params){
+  let v = (CH_UI[_chLang()] || CH_UI.ja)[k]
+  if(v == null) v = CH_UI.ja[k] || k
+  if(params) Object.keys(params).forEach(function(n){ v = String(v).split('{' + n + '}').join(String(params[n])) })
+  return v
+}
+// ch の name/desc/reward を現在の言語で
+function _chT(ch, field){
+  if(!ch) return ''
+  const tr = CH_I18N[_chLang()]
+  const o = tr && tr[String(ch.id)]
+  return (o && o[field]) ? o[field] : ch[field]
+}
+// ⏳ チャレンジ13: 60秒タイマー (新しいゲームを始めるたびに最初から数え直す) + バナーを毎秒更新
+function _ch13StopTimer(){
+  if(window._ch13Timer){ clearTimeout(window._ch13Timer); window._ch13Timer = null }
+  if(window._ch13Tick){ clearInterval(window._ch13Tick); window._ch13Tick = null }
+}
+function _ch13StartTimer(){
+  _ch13StopTimer()
+  window._ch13Start = Date.now()
+  window._ch13Timer = setTimeout(function(){
+    window._ch13Timer = null
+    if(window._ch13Tick){ clearInterval(window._ch13Tick); window._ch13Tick = null }
+    if(_activeChallengeId === 13 && !_challengeCompleted[13] && isMinigameChallengeActive()){
+      alert(_chu('timeUp', { score: score }))
+      _activeChallengeId = 0
+      if(typeof initGame === 'function') initGame()
+      if(typeof renderChallengeList === 'function') renderChallengeList()
+    }
+  }, 60000)
+  window._ch13Tick = setInterval(function(){
+    if(_activeChallengeId !== 13 || !isMinigameChallengeActive() || _challengeCompleted[13]){
+      clearInterval(window._ch13Tick); window._ch13Tick = null; return
+    }
+    try{ _challengeOnScoreUpdate() }catch(e){}
+  }, 1000)
+}
 function isChallengeCompleted(id){ return !!_challengeCompleted[id] }
 // ⚔️ 制限を掛けるのはミニゲームのチャレンジ中だけ (別モードへ漏らさない)
 function _chActiveId(){ return (typeof isMinigameChallengeActive === 'function' && isMinigameChallengeActive()) ? (_activeChallengeId || 0) : 0 }
@@ -28572,14 +28614,14 @@ function _challengeOnScoreUpdate(){
     const ch = CHALLENGES.find(c=>c.id===_activeChallengeId)
     if(ch && banner){
       const done = _challengeCompleted[ch.id]
-      let prog = ch.id === 6 ? (window._ch6BoxDestroyed ? '✅' : '📦未破壊') : (_chProgress(ch.id) + '/' + ch.target)
+      let prog = ch.id === 6 ? (window._ch6BoxDestroyed ? '✅' : _chu('boxLeft')) : (_chProgress(ch.id) + '/' + ch.target)
       // ch13 残り秒数
       if(ch.id === 13 && window._ch13Start){
         const remain = Math.max(0, 60 - Math.floor((Date.now() - window._ch13Start)/1000))
         prog += ' ⏳' + remain + 's'
       }
       banner.style.display = 'block'
-      banner.textContent = '⚔️ ' + ch.name + ' ' + prog + (done ? ' ✅達成済' : '')
+      banner.textContent = '⚔️ ' + _chT(ch,'name') + ' ' + prog + (done ? _chu('done') : '')
     }
   } else if(banner){
     banner.style.display = 'none'
@@ -28603,7 +28645,7 @@ function _challengeOnScoreUpdate(){
       saveChallengeProgress()
       if(typeof checkAchievements==='function') checkAchievements()
       if(typeof updateAchBtn==='function') updateAchBtn()
-      alert('🎉 チャレンジ達成!\n'+ch.name+'\n報酬: '+ch.reward)
+      alert(_chu('cleared', { name: _chT(ch,'name'), reward: _chT(ch,'reward') }))
       _activeChallengeId = 0
       window._ch6BoxDestroyed = false
       if(typeof initGame === 'function') initGame()
@@ -28616,8 +28658,8 @@ function _challengeOnScoreUpdate(){
     saveChallengeProgress()
     if(typeof checkAchievements==='function') checkAchievements()
     if(typeof updateAchBtn==='function') updateAchBtn()
-    if(ch.id === 13 && window._ch13Timer){ clearTimeout(window._ch13Timer); window._ch13Timer = null }
-    alert('🎉 チャレンジ達成!\n'+ch.name+'\n報酬: '+ch.reward+'\n\n(達成数: '+getCompletedChallengeCount()+'/'+CHALLENGES.length+')')
+    if(ch.id === 13) _ch13StopTimer()
+    alert(_chu('cleared', { name: _chT(ch,'name'), reward: _chT(ch,'reward') }) + _chu('clearedCount', { n: getCompletedChallengeCount(), total: CHALLENGES.length }))
   }
 }
 function isMinigameChallengeActive(){ return currentMode==='minigame' && _minigameVariant === 'challenge' }
@@ -35034,13 +35076,13 @@ function joinChallenge(id){
   if(_activeChallengeId === id){
     // 退出
     _activeChallengeId = 0
-    if(window._ch13Timer){ clearTimeout(window._ch13Timer); window._ch13Timer = null }
+    _ch13StopTimer()
     if(typeof initGame === 'function') initGame()
     renderChallengeList()
     return
   }
   if(_activeChallengeId !== 0){
-    alert('別のチャレンジに参加中です。先に退出してください')
+    alert(_chu('busy'))
     return
   }
   _activeChallengeId = id
@@ -35050,28 +35092,15 @@ function joinChallenge(id){
     try { autoMode = false; if(typeof stopAuto === 'function') stopAuto()
       const ab = document.getElementById('autoBtn'); if(ab) ab.textContent = (typeof t === 'function' && t('autoOff')) ? t('autoOff') : '自動OFF' } catch(e){}
   }
+  // ch13 の60秒タイマーは initGame 内で (新しいゲームのたびに) 開始する
   if(typeof initGame === 'function') initGame()
-  // ch13 60秒タイマー
-  if(id === 13){
-    if(window._ch13Timer) clearTimeout(window._ch13Timer)
-    window._ch13Start = Date.now()
-    window._ch13Timer = setTimeout(function(){
-      if(_activeChallengeId === 13 && !_challengeCompleted[13]){
-        alert('⏳ タイムアップ! チャレンジ13失敗\n破壊数: ' + score + '/1500')
-        _activeChallengeId = 0
-        if(typeof initGame === 'function') initGame()
-        renderChallengeList()
-      }
-      window._ch13Timer = null
-    }, 60000)
-  }
   renderChallengeList()
   closeChallengeModal()
 }
 function leaveChallenge(){
   if(!_activeChallengeId) return
   _activeChallengeId = 0
-  if(window._ch13Timer){ clearTimeout(window._ch13Timer); window._ch13Timer = null }
+  _ch13StopTimer()
   if(typeof initGame === 'function') initGame()
   renderChallengeList()
 }
@@ -35080,22 +35109,21 @@ function renderChallengeList(){
   if(!area) return
   let html = ''
   if(_activeChallengeId){
-    html += `<div style="background:#fef3c7;padding:8px;border-radius:6px;margin-bottom:10px;font-weight:bold;color:#92400e;">参加中: チャレンジ${_activeChallengeId} (現在 ${_chProgress(_activeChallengeId)}/${(CHALLENGES.find(c=>c.id===_activeChallengeId)||{}).target||'?'}) - <button onclick="leaveChallenge();renderChallengeList()" style="background:#9d174d;color:white;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;">退出</button> <button onclick="_challengeOnScoreUpdate();renderChallengeList()" style="background:#16a34a;color:white;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;margin-left:4px;">⚔️ 達成判定</button></div>`
+    html += `<div style="background:#fef3c7;padding:8px;border-radius:6px;margin-bottom:10px;font-weight:bold;color:#92400e;">${_chu('active', { id: _activeChallengeId, cur: _chProgress(_activeChallengeId), target: (CHALLENGES.find(c=>c.id===_activeChallengeId)||{}).target||'?' })} - <button onclick="leaveChallenge();renderChallengeList()" style="background:#9d174d;color:white;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;">${_chu('leave')}</button> <button onclick="_challengeOnScoreUpdate();renderChallengeList()" style="background:#16a34a;color:white;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;margin-left:4px;">${_chu('check')}</button></div>`
   }
   for(let i=1;i<=10;i++){
     const ch = CHALLENGES.find(c=>c.id===i)
     const done = isChallengeCompleted(i)
     if(!ch){
-      html += `<div style="background:#f3f4f6;padding:10px;border-radius:8px;margin-bottom:8px;color:#9ca3af;">チャレンジ${i}: (考え中)</div>`
       continue
     }
     const active = _activeChallengeId === i
     const disabled = _activeChallengeId !== 0 && !active
     html += `<div style="background:${active?'#fce7f3':done?'#d1fae5':'#fff'};border:2px solid ${active?'#9d174d':done?'#10b981':'#e5e7eb'};padding:10px;border-radius:8px;margin-bottom:8px;">
-      <div style="font-weight:bold;color:${done?'#065f46':'#1f2937'};">${done?'✅ ':''}${ch.name} (目標: ${ch.target})</div>
-      <div style="font-size:12px;color:#4b5563;margin:4px 0;">${ch.desc}</div>
-      <div style="font-size:11px;color:#7c2d12;">報酬: ${ch.reward}${done?' (取得済)':''}</div>
-      <button onclick="joinChallenge(${i})" ${disabled?'disabled':''} style="margin-top:6px;background:${active?'#9d174d':'#be185d'};color:white;border:none;padding:5px 12px;border-radius:5px;cursor:${disabled?'not-allowed':'pointer'};font-weight:bold;${disabled?'opacity:0.5;':''}">${active?'退出':'参加'}</button>
+      <div style="font-weight:bold;color:${done?'#065f46':'#1f2937'};">${done?'✅ ':''}${_chT(ch,'name')} (${_chu('target')}: ${ch.target})</div>
+      <div style="font-size:12px;color:#4b5563;margin:4px 0;">${_chT(ch,'desc')}</div>
+      <div style="font-size:11px;color:#7c2d12;">${_chu('reward')}: ${_chT(ch,'reward')}${done?' '+_chu('claimed'):''}</div>
+      <button onclick="joinChallenge(${i})" ${disabled?'disabled':''} style="margin-top:6px;background:${active?'#9d174d':'#be185d'};color:white;border:none;padding:5px 12px;border-radius:5px;cursor:${disabled?'not-allowed':'pointer'};font-weight:bold;${disabled?'opacity:0.5;':''}">${active?_chu('leave'):_chu('join')}</button>
     </div>`
   }
   // ⚔️ ファイナルチャレンジ (ch1-10全達成で解放)
@@ -35106,18 +35134,18 @@ function renderChallengeList(){
     const factive = _activeChallengeId === 11
     const fdisabled = _activeChallengeId !== 0 && !factive
     html += `<div style="background:${factive?'#fef3c7':fdone?'#fde68a':'linear-gradient(135deg,#fef3c7,#fde68a)'};border:3px solid #b45309;padding:12px;border-radius:10px;margin:14px 0 6px;box-shadow:0 4px 12px rgba(180,83,9,0.3);">
-      <div style="font-weight:bold;color:#78350f;font-size:14px;">${fdone?'✅ ':'👑 '}${finalCh.name} (目標: ${finalCh.target})</div>
-      <div style="font-size:12px;color:#78350f;margin:4px 0;">${finalCh.desc}</div>
-      <div style="font-size:11px;color:#7c2d12;">報酬: ${finalCh.reward}${fdone?' (取得済)':''}</div>
-      <button onclick="joinChallenge(11)" ${fdisabled?'disabled':''} style="margin-top:6px;background:${factive?'#78350f':'#b45309'};color:white;border:none;padding:6px 14px;border-radius:5px;cursor:${fdisabled?'not-allowed':'pointer'};font-weight:bold;${fdisabled?'opacity:0.5;':''}">${factive?'退出':'参加'}</button>
+      <div style="font-weight:bold;color:#78350f;font-size:14px;">${fdone?'✅ ':'👑 '}${_chT(finalCh,'name')} (${_chu('target')}: ${finalCh.target})</div>
+      <div style="font-size:12px;color:#78350f;margin:4px 0;">${_chT(finalCh,'desc')}</div>
+      <div style="font-size:11px;color:#7c2d12;">${_chu('reward')}: ${_chT(finalCh,'reward')}${fdone?' '+_chu('claimed'):''}</div>
+      <button onclick="joinChallenge(11)" ${fdisabled?'disabled':''} style="margin-top:6px;background:${factive?'#78350f':'#b45309'};color:white;border:none;padding:6px 14px;border-radius:5px;cursor:${fdisabled?'not-allowed':'pointer'};font-weight:bold;${fdisabled?'opacity:0.5;':''}">${factive?_chu('leave'):_chu('join')}</button>
     </div>`
   } else if(!allDone){
     const remaining = [1,2,3,4,5,6,7,8,9,10].filter(id=>!isChallengeCompleted(id)).length
-    html += `<div style="background:#f3f4f6;padding:10px;border-radius:8px;margin-top:14px;color:#6b7280;text-align:center;font-size:12px;">👑 ファイナルチャレンジ (残り${remaining}個クリアで解放)</div>`
+    html += `<div style="background:#f3f4f6;padding:10px;border-radius:8px;margin-top:14px;color:#6b7280;text-align:center;font-size:12px;">${_chu('finalLocked', { n: remaining })}</div>`
   }
   // 🌟 U6購入で解禁: ボーナスチャレンジ12-15
   if(_scoreGenUpgrades && _scoreGenUpgrades.u6){
-    html += `<div style="margin-top:18px;padding:6px 10px;background:linear-gradient(135deg,#a78bfa,#7c3aed);color:white;border-radius:8px;font-weight:bold;font-size:13px;">🌟 ボーナスチャレンジ (U6)</div>`
+    html += `<div style="margin-top:18px;padding:6px 10px;background:linear-gradient(135deg,#a78bfa,#7c3aed);color:white;border-radius:8px;font-weight:bold;font-size:13px;">${_chu('bonusHdr')}</div>`
     for(let i=12; i<=15; i++){
       const ch = CHALLENGES.find(c=>c.id===i)
       if(!ch) continue
@@ -35125,24 +35153,14 @@ function renderChallengeList(){
       const active = _activeChallengeId === i
       const disabled = _activeChallengeId !== 0 && !active
       html += `<div style="background:${active?'#ede9fe':done?'#d1fae5':'#fff'};border:2px solid ${active?'#7c3aed':done?'#10b981':'#c4b5fd'};padding:10px;border-radius:8px;margin:8px 0;">
-        <div style="font-weight:bold;color:${done?'#065f46':'#1f2937'};">${done?'✅ ':''}${ch.name} (目標: ${ch.target})</div>
-        <div style="font-size:12px;color:#4b5563;margin:4px 0;">${ch.desc}</div>
-        <div style="font-size:11px;color:#5b21b6;">報酬: ${ch.reward}${done?' (取得済)':''}</div>
-        <button onclick="joinChallenge(${i})" ${disabled?'disabled':''} style="margin-top:6px;background:${active?'#5b21b6':'#7c3aed'};color:white;border:none;padding:5px 12px;border-radius:5px;cursor:${disabled?'not-allowed':'pointer'};font-weight:bold;${disabled?'opacity:0.5;':''}">${active?'退出':'参加'}</button>
+        <div style="font-weight:bold;color:${done?'#065f46':'#1f2937'};">${done?'✅ ':''}${_chT(ch,'name')} (${_chu('target')}: ${ch.target})</div>
+        <div style="font-size:12px;color:#4b5563;margin:4px 0;">${_chT(ch,'desc')}</div>
+        <div style="font-size:11px;color:#5b21b6;">${_chu('reward')}: ${_chT(ch,'reward')}${done?' '+_chu('claimed'):''}</div>
+        <button onclick="joinChallenge(${i})" ${disabled?'disabled':''} style="margin-top:6px;background:${active?'#5b21b6':'#7c3aed'};color:white;border:none;padding:5px 12px;border-radius:5px;cursor:${disabled?'not-allowed':'pointer'};font-weight:bold;${disabled?'opacity:0.5;':''}">${active?_chu('leave'):_chu('join')}</button>
       </div>`
     }
   }
   area.innerHTML = html
-}
-function updateMinigameChallengeOptVisibility(){
-  const opt = document.getElementById('minigameChallengeOpt')
-  if(!opt) return
-  const unlocked = !!(_refinedPurchased && _refinedPurchased.minigameChallenge)
-  opt.style.display = unlocked ? '' : 'none'
-  if(!unlocked){
-    const sel = document.getElementById('minigameVariantSel')
-    if(sel && sel.value === 'challenge'){ sel.value = 'normal'; _minigameVariant = 'normal' }
-  }
 }
 
 // 5色でクリアしたらグリッドサイズ調整機能が解禁される
@@ -38970,7 +38988,11 @@ function initGame(resetScore=true){
   // ⚔️ ミニゲームのチャレンジ以外に移ったらチャレンジ参加を終了 (制限を別モードへ持ち込まない)
   if(typeof _activeChallengeId !== 'undefined' && _activeChallengeId && typeof isMinigameChallengeActive === 'function' && !isMinigameChallengeActive()){
     _activeChallengeId = 0
-    if(window._ch13Timer){ clearTimeout(window._ch13Timer); window._ch13Timer = null }
+    if(typeof _ch13StopTimer === 'function') _ch13StopTimer()
+  }
+  // ⏳ チャレンジ13: 新しいゲームのたびに 60秒を最初から数え直す
+  if(resetScore && typeof _chActiveId === 'function' && _chActiveId() === 13 && !_challengeCompleted[13]){
+    if(typeof _ch13StartTimer === 'function') _ch13StartTimer()
   }
   stopAuto()
   // 🧊 立体モード等が #grid に残す display:block をクリア (各レンダラが必要な値を再設定)。
@@ -41093,7 +41115,7 @@ function render(){
         // ⚔️ チャレンジ15 完全主義: ミスタップで失敗
         if(isMinigameChallengeActive() && _activeChallengeId === 15 && !_challengeCompleted[15]){
           setTimeout(function(){
-            alert('💎 ミス! チャレンジ15失敗\n破壊数: ' + score + '/2000')
+            alert(_chu('miss15', { score: score }))
             _activeChallengeId = 0
             if(typeof initGame === 'function') initGame()
           }, 600)
@@ -41694,7 +41716,7 @@ function showHint(){
   }
   // チャレンジ2/9: ヒント禁止
   if(_chActiveId() === 2 || _chActiveId() === 9){
-    alert('💡 このチャレンジ中はヒント使用不可')
+    alert(_chu('noHint'))
     return
   }
   clearHints()
@@ -42039,7 +42061,7 @@ function clickBlock(r,c){
   if(list.length>=getMinMatch()) afterAction(()=> remove(list))
   else if(isMinigameChallengeActive() && _activeChallengeId === 15 && !_challengeCompleted[15]){
     // ⚔️ チャレンジ15 完全主義: マッチ不成立も失敗
-    alert('💎 ミス! チャレンジ15失敗 (マッチ不成立)\n破壊数: ' + score + '/2000')
+    alert(_chu('miss15b', { score: score }))
     _activeChallengeId = 0
     if(typeof initGame === 'function') initGame()
   }
@@ -44430,7 +44452,7 @@ function useSpecialItem(){
   }
   if(currentMode==='point'||currentMode==='streaming') return
   // ⚔️ チャレンジ6: 全消し禁止
-  if(_chActiveId() === 6){ alert('📦 チャレンジ6中は全消し使用不可'); return }
+  if(_chActiveId() === 6){ alert(_chu('noClear6')); return }
   if(specialUses<=0) return
   specialUses--
   // 🪶 実績: 全消しで消える0ブロック (全消し前の空マス) を数える
@@ -44693,7 +44715,7 @@ function toggleAuto(){
   }
   // チャレンジ1: 自動モードロック
   if(_chActiveId() === 1 && !autoMode){
-    alert('🔒 チャレンジ1中は自動モード使用不可')
+    alert(_chu('noAuto1'))
     return
   }
   // ⏱ タイムアタックは自動禁止 (自分の手で時間内に壊すモードなので)
