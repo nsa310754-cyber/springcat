@@ -157,6 +157,391 @@
 <!-- ⚡ async: 同期読み込みだと <head> の解析と初回描画をブロックし、スプラッシュ表示前に
      白画面が出る(FOUC)。grecaptcha を同期利用している箇所は無いので async で安全。 -->
 <script>
+// 🌐 ポップアップ(appAlert/appConfirm)用の4言語メッセージ。_pm(key,{x:..}) で {x} を置換。
+window._PM = {
+"ja": {
+"demo": "🧪 これは Block Destroy の デモ版 です。\n\n遊べるモード: チュートリアル・通常・20×20\nオンライン機能・購入はありません。\n\n全部のモードは製品版 (Google Play) で遊べます。",
+"demoT": "🧪 デモ版",
+"emailCopied": "📋 メールアドレスをコピーしました:\n{e}",
+"blocked": "🚫「{n}」をブロックしました。この人のコメントは表示されません。\n(コメント欄下部の「ブロック解除」で戻せます)",
+"blockAsk": "「{n}」をブロックしますか？\nこの端末ではこの人のコメントが表示されなくなります。",
+"blockT": "ブロック",
+"unblockedAll": "✅ ブロックをすべて解除しました。",
+"reported": "🚩 通報を受け付けました。運営が確認し、必要に応じて削除します。ご協力ありがとうございます。",
+"reportCopied": "🚩 通報内容をコピーしました。\n{e} 宛に貼り付けて送ってください。運営が確認して対応します。",
+"reportAsk": "このコメントを不適切として通報しますか？\n(運営が確認し、規約違反なら削除します)",
+"reportT": "通報",
+"cloudLoaded": "☁️ ログインしたので、クラウドのセーブデータを読み込みました",
+"delAcc": "アカウントを削除しますか？\n\nクラウドセーブ・世界ランキング・イベント/VS の記録など、サーバー上のあなたのデータと、ログイン用アカウントを削除します。\nこの操作は元に戻せません。",
+"delAccT": "アカウント削除",
+"delAcc2": "本当に削除しますか？ (最終確認)",
+"finalT": "最終確認",
+"autoLogout": "1ヶ月間 操作がなかったため、自動的にログアウトしました。",
+"autoLogoutT": "⏳ 自動ログアウト",
+"needSn1": "先に特別ノード1を取得してください",
+"sspWait": "まだ獲得できません。あと {t} お待ちください。",
+"sspT": "SSP獲得",
+"needSn11": "先にノード11を取得してください",
+"alreadyClaim": "すでに獲得できます",
+"gem3short": "💎が足りません (必要 3💎)",
+"sspReset": "💎3 でタイマーをリセットしました。今すぐSSPを獲得できます！",
+"snLocked": "特別ノードは未解禁です",
+"owned": "取得済みです",
+"needNodes": "先にノード{n}を取得してください",
+"sspShort": "SSPが足りません (必要 {c} / 所持 {h})",
+"snGot": "特別ノード{n} を取得しました！",
+"snLockedPack": "特別ノードは未解禁です (追加要素パックで解禁)",
+"tsLocked": "20×20チャレンジ(Lv10)をクリアすると解禁されます",
+"needTs": "先に木の芽ノード{n}を取得してください",
+"teShort": "TEが足りません (必要 {c} / 保有 {h})",
+"tsGot": "🌱 木の芽ノード{n} を取得しました！",
+"selfCtrlNoCh": "🎛️ 自己制御 中は20×20チャレンジに入れません。先に「制御解除」してください。",
+"selfCtrlT": "自己制御",
+"photoSaveFail": "写真の保存に失敗しました (容量オーバーの可能性)",
+"imgLoadFail": "画像を読み込めませんでした",
+"bgRemoveAsk": "背景写真を削除しますか？",
+"bgT": "背景写真",
+"cantClose": "この環境ではアプリを自動終了できません。ホームボタン等で閉じてください。",
+"ch10Locked": "🏆 20×20チャレンジ10をクリアすると解禁されます",
+"dqLogin": "デイリークエストはログインすると利用できます。",
+"dqDone": "クエスト達成! 💎 +{r} を受け取りました。",
+"dqT": "🗒️ デイリークエスト",
+"wcEnded": "📅 週間チャレンジが終わりました。ボーナス +1WP (合計 {w}WP)",
+"wcT": "📅 週間チャレンジ",
+"wcLogin": "週間チャレンジはログインすると利用できます。",
+"wcDone": "週間チャレンジ達成! +1WP (合計 {w}WP)",
+"wpNone": "💠 投資できる WP がありません",
+"wpShort": "💠 WP が足りません ({h} / {c})",
+"wpInvestAsk": "💠 {n}WP を投資しますか?\n3×3得点倍率 ×{a} → ×{b}\n(投資した WP は戻りません)",
+"wpBought": "💠 {l} を買いました!",
+"wpShopT": "💠 WPショップ",
+"wpBuyAsk": "💠 {c}WP で「{l}」を買いますか?",
+"laClearAsk": "長分析の記録をすべて消去しますか？",
+"laT": "長分析",
+"exportFail": "書き出しに失敗しました",
+"badFile": "対応していないファイルです",
+"readFail": "ファイルの読み込みに失敗しました",
+"noPlace": "置ける場所がありません",
+"noDir": "動かせる方向がありません",
+"slideHint": "おすすめ: {d} にスライド",
+"hintT": "💡 ヒント",
+"un2048": "🔢➕ 2048+ モード アンロック！\n\nミニゲームのモード選択から遊べます。",
+"unlockT": "アンロック",
+"cubeHint": "おすすめ: {f}面 {r}行{c}列 (色{k}) のかたまり",
+"noClear": "消せる場所がありません",
+"unCube": "🧊 立体モード アンロック！\n\nその他モードのモード選択から遊べます。",
+"noClearItem": "消せる場所がありません。特殊アイテムで打開してください。",
+"unHexa": "⬡ ヘキサモード アンロック！\n\nその他モードのモード選択から遊べます。",
+"unHard": "💀 高難易度モード アンロック！\n\nモード選択から遊べます。",
+"unRestrict": "🎯 制限モード アンロック！\n\n実績100個達成！モード選択から遊べます。",
+"spStuck": "🧩 どこを入れ替えても消せなくなりました。\n破壊数: {s}\n\n新しい盤面で再開します。",
+"spEndT": "特別モード 終了",
+"noMoveShuffle": "有効な手がありません。シャッフルをどうぞ。",
+"poison": "☠️ 毒源は消せません。",
+"saveTamper": "⚠️ セーブデータの改ざん (または破損) を検出したため、読み込みませんでした。",
+"saveOld": "⚠️ 署名のない古い形式のセーブデータは、改ざん防止のため読み込めません。\n最新版で書き出したデータ (またはクラウドセーブ) を使ってください。",
+"copied": "📋 {l}をコピーしました",
+"dirL": "◀ 左",
+"dirR": "▶ 右",
+"dirU": "▲ 上",
+"dirD": "▼ 下",
+"faceF": "前",
+"faceR": "右",
+"faceBk": "後",
+"faceL": "左",
+"faceT": "上",
+"faceBo": "底"
+},
+"en": {
+"demo": "🧪 This is the demo version of Block Destroy.\n\nPlayable modes: Tutorial, Standard, 20×20\nNo online features or purchases.\n\nAll modes are available in the full version (Google Play).",
+"demoT": "🧪 Demo",
+"emailCopied": "📋 Email address copied:\n{e}",
+"blocked": "🚫 Blocked \"{n}\". Their comments will not be shown.\n(Undo with \"Unblock\" at the bottom of the comments)",
+"blockAsk": "Block \"{n}\"?\nTheir comments will no longer be shown on this device.",
+"blockT": "Block",
+"unblockedAll": "✅ All blocks have been removed.",
+"reported": "🚩 Report received. We will review it and remove it if needed. Thank you.",
+"reportCopied": "🚩 Report copied.\nPlease paste it into an email to {e}. We will review it.",
+"reportAsk": "Report this comment as inappropriate?\n(We will review it and remove it if it breaks the rules)",
+"reportT": "Report",
+"cloudLoaded": "☁️ You logged in, so your cloud save data was loaded",
+"delAcc": "Delete your account?\n\nYour data on the server (cloud save, world ranking, event/VS records, etc.) and your login account will be deleted.\nThis cannot be undone.",
+"delAccT": "Delete account",
+"delAcc2": "Are you sure? (final confirmation)",
+"finalT": "Final confirmation",
+"autoLogout": "You were logged out automatically after a month of inactivity.",
+"autoLogoutT": "⏳ Auto logout",
+"needSn1": "Get special node 1 first",
+"sspWait": "Not available yet. Please wait {t}.",
+"sspT": "Claim SSP",
+"needSn11": "Get node 11 first",
+"alreadyClaim": "You can already claim it",
+"gem3short": "Not enough 💎 (3💎 needed)",
+"sspReset": "Timer reset for 3💎. You can claim SSP now!",
+"snLocked": "Special nodes are not unlocked",
+"owned": "Already owned",
+"needNodes": "Get node {n} first",
+"sspShort": "Not enough SSP ({c} needed / {h} owned)",
+"snGot": "Got special node {n}!",
+"snLockedPack": "Special nodes are not unlocked (unlocked by the extra content pack)",
+"tsLocked": "Unlocked by clearing 20×20 challenge (Lv10)",
+"needTs": "Get tree sprout node {n} first",
+"teShort": "Not enough TE ({c} needed / {h} owned)",
+"tsGot": "🌱 Got tree sprout node {n}!",
+"selfCtrlNoCh": "🎛️ You cannot enter the 20×20 challenge while self-control is on. Turn it off first.",
+"selfCtrlT": "Self-control",
+"photoSaveFail": "Could not save the photo (storage may be full)",
+"imgLoadFail": "Could not load the image",
+"bgRemoveAsk": "Remove the background photo?",
+"bgT": "Background photo",
+"cantClose": "The app cannot close itself here. Please close it with the Home button.",
+"ch10Locked": "🏆 Unlocked by clearing 20×20 challenge 10",
+"dqLogin": "Log in to use daily quests.",
+"dqDone": "Quest complete! Received 💎 +{r}.",
+"dqT": "🗒️ Daily quests",
+"wcEnded": "📅 The weekly challenge has ended. Bonus +1WP (total {w}WP)",
+"wcT": "📅 Weekly challenge",
+"wcLogin": "Log in to use the weekly challenge.",
+"wcDone": "Weekly challenge complete! +1WP (total {w}WP)",
+"wpNone": "💠 No WP to invest",
+"wpShort": "💠 Not enough WP ({h} / {c})",
+"wpInvestAsk": "💠 Invest {n}WP?\n3×3 score multiplier ×{a} → ×{b}\n(Invested WP cannot be returned)",
+"wpBought": "💠 Bought {l}!",
+"wpShopT": "💠 WP shop",
+"wpBuyAsk": "💠 Buy \"{l}\" for {c}WP?",
+"laClearAsk": "Delete all long analysis records?",
+"laT": "Long analysis",
+"exportFail": "Export failed",
+"badFile": "This file is not supported",
+"readFail": "Could not read the file",
+"noPlace": "There is nowhere to place it",
+"noDir": "There is no direction you can move",
+"slideHint": "Suggestion: slide {d}",
+"hintT": "💡 Hint",
+"un2048": "🔢➕ 2048+ mode unlocked!\n\nPlay it from the minigame mode select.",
+"unlockT": "Unlocked",
+"cubeHint": "Suggestion: the group on face {f}, row {r}, column {c} (color {k})",
+"noClear": "There is nothing you can clear",
+"unCube": "🧊 3D mode unlocked!\n\nPlay it from the Other modes select.",
+"noClearItem": "There is nothing you can clear. Use a special item to break through.",
+"unHexa": "⬡ Hexa mode unlocked!\n\nPlay it from the Other modes select.",
+"unHard": "💀 Hard mode unlocked!\n\nPlay it from the mode select.",
+"unRestrict": "🎯 Restricted mode unlocked!\n\n100 achievements reached! Play it from the mode select.",
+"spStuck": "🧩 No swap can clear anything now.\nDestroyed: {s}\n\nRestarting with a new board.",
+"spEndT": "Special mode over",
+"noMoveShuffle": "No valid moves. Try a shuffle.",
+"poison": "☠️ The poison source cannot be cleared.",
+"saveTamper": "⚠️ The save data was not loaded because tampering (or damage) was detected.",
+"saveOld": "⚠️ Old unsigned save data cannot be loaded, to prevent tampering.\nPlease use data exported from the latest version (or cloud save).",
+"copied": "📋 Copied {l}",
+"dirL": "◀ left",
+"dirR": "▶ right",
+"dirU": "▲ up",
+"dirD": "▼ down",
+"faceF": "front",
+"faceR": "right",
+"faceBk": "back",
+"faceL": "left",
+"faceT": "top",
+"faceBo": "bottom"
+},
+"ko": {
+"demo": "🧪 Block Destroy 데모판입니다.\n\n플레이 가능한 모드: 튜토리얼・일반・20×20\n온라인 기능・구매는 없습니다.\n\n모든 모드는 정식판 (Google Play) 에서 즐길 수 있습니다.",
+"demoT": "🧪 데모판",
+"emailCopied": "📋 이메일 주소를 복사했습니다:\n{e}",
+"blocked": "🚫 \"{n}\" 님을 차단했습니다. 이 사람의 댓글은 표시되지 않습니다.\n(댓글란 아래의 \"차단 해제\"로 되돌릴 수 있습니다)",
+"blockAsk": "\"{n}\" 님을 차단할까요?\n이 기기에서 이 사람의 댓글이 표시되지 않습니다.",
+"blockT": "차단",
+"unblockedAll": "✅ 모든 차단을 해제했습니다.",
+"reported": "🚩 신고가 접수되었습니다. 운영진이 확인 후 필요하면 삭제합니다. 협조해 주셔서 감사합니다.",
+"reportCopied": "🚩 신고 내용을 복사했습니다.\n{e} 로 붙여넣어 보내 주세요. 운영진이 확인 후 대응합니다.",
+"reportAsk": "이 댓글을 부적절한 댓글로 신고할까요?\n(운영진이 확인 후 규약 위반이면 삭제합니다)",
+"reportT": "신고",
+"cloudLoaded": "☁️ 로그인했으므로 클라우드 세이브 데이터를 불러왔습니다",
+"delAcc": "계정을 삭제할까요?\n\n클라우드 세이브・세계 랭킹・이벤트/VS 기록 등 서버에 있는 데이터와 로그인 계정을 삭제합니다.\n이 작업은 되돌릴 수 없습니다.",
+"delAccT": "계정 삭제",
+"delAcc2": "정말 삭제할까요? (최종 확인)",
+"finalT": "최종 확인",
+"autoLogout": "1개월 동안 조작이 없어 자동으로 로그아웃되었습니다.",
+"autoLogoutT": "⏳ 자동 로그아웃",
+"needSn1": "먼저 특별 노드 1을 획득하세요",
+"sspWait": "아직 획득할 수 없습니다. {t} 기다려 주세요.",
+"sspT": "SSP 획득",
+"needSn11": "먼저 노드 11을 획득하세요",
+"alreadyClaim": "이미 획득할 수 있습니다",
+"gem3short": "💎가 부족합니다 (3💎 필요)",
+"sspReset": "3💎로 타이머를 초기화했습니다. 지금 SSP를 획득할 수 있습니다!",
+"snLocked": "특별 노드가 아직 해금되지 않았습니다",
+"owned": "이미 획득했습니다",
+"needNodes": "먼저 노드 {n}을(를) 획득하세요",
+"sspShort": "SSP가 부족합니다 (필요 {c} / 보유 {h})",
+"snGot": "특별 노드 {n}을(를) 획득했습니다!",
+"snLockedPack": "특별 노드가 아직 해금되지 않았습니다 (추가 요소 팩으로 해금)",
+"tsLocked": "20×20 챌린지(Lv10)를 클리어하면 해금됩니다",
+"needTs": "먼저 나무 새싹 노드 {n}을(를) 획득하세요",
+"teShort": "TE가 부족합니다 (필요 {c} / 보유 {h})",
+"tsGot": "🌱 나무 새싹 노드 {n}을(를) 획득했습니다!",
+"selfCtrlNoCh": "🎛️ 자기 제어 중에는 20×20 챌린지에 들어갈 수 없습니다. 먼저 \"제어 해제\"를 해 주세요.",
+"selfCtrlT": "자기 제어",
+"photoSaveFail": "사진 저장에 실패했습니다 (용량 초과일 수 있습니다)",
+"imgLoadFail": "이미지를 불러올 수 없습니다",
+"bgRemoveAsk": "배경 사진을 삭제할까요?",
+"bgT": "배경 사진",
+"cantClose": "이 환경에서는 앱을 자동으로 종료할 수 없습니다. 홈 버튼 등으로 닫아 주세요.",
+"ch10Locked": "🏆 20×20 챌린지 10을 클리어하면 해금됩니다",
+"dqLogin": "데일리 퀘스트는 로그인하면 이용할 수 있습니다.",
+"dqDone": "퀘스트 달성! 💎 +{r} 을(를) 받았습니다.",
+"dqT": "🗒️ 데일리 퀘스트",
+"wcEnded": "📅 주간 챌린지가 끝났습니다. 보너스 +1WP (합계 {w}WP)",
+"wcT": "📅 주간 챌린지",
+"wcLogin": "주간 챌린지는 로그인하면 이용할 수 있습니다.",
+"wcDone": "주간 챌린지 달성! +1WP (합계 {w}WP)",
+"wpNone": "💠 투자할 수 있는 WP가 없습니다",
+"wpShort": "💠 WP가 부족합니다 ({h} / {c})",
+"wpInvestAsk": "💠 {n}WP를 투자할까요?\n3×3 점수 배율 ×{a} → ×{b}\n(투자한 WP는 돌아오지 않습니다)",
+"wpBought": "💠 {l} 을(를) 구매했습니다!",
+"wpShopT": "💠 WP 상점",
+"wpBuyAsk": "💠 {c}WP로 \"{l}\"을(를) 구매할까요?",
+"laClearAsk": "장기 분석 기록을 모두 삭제할까요?",
+"laT": "장기 분석",
+"exportFail": "내보내기에 실패했습니다",
+"badFile": "지원하지 않는 파일입니다",
+"readFail": "파일을 불러오지 못했습니다",
+"noPlace": "놓을 수 있는 곳이 없습니다",
+"noDir": "움직일 수 있는 방향이 없습니다",
+"slideHint": "추천: {d}(으)로 슬라이드",
+"hintT": "💡 힌트",
+"un2048": "🔢➕ 2048+ 모드 해금!\n\n미니게임 모드 선택에서 플레이할 수 있습니다.",
+"unlockT": "해금",
+"cubeHint": "추천: {f}면 {r}행 {c}열 (색{k}) 덩어리",
+"noClear": "지울 수 있는 곳이 없습니다",
+"unCube": "🧊 입체 모드 해금!\n\n기타 모드의 모드 선택에서 플레이할 수 있습니다.",
+"noClearItem": "지울 수 있는 곳이 없습니다. 특수 아이템으로 타개하세요.",
+"unHexa": "⬡ 헥사 모드 해금!\n\n기타 모드의 모드 선택에서 플레이할 수 있습니다.",
+"unHard": "💀 고난이도 모드 해금!\n\n모드 선택에서 플레이할 수 있습니다.",
+"unRestrict": "🎯 제한 모드 해금!\n\n업적 100개 달성! 모드 선택에서 플레이할 수 있습니다.",
+"spStuck": "🧩 어디를 바꿔도 지울 수 없게 되었습니다.\n파괴 수: {s}\n\n새 판으로 다시 시작합니다.",
+"spEndT": "특별 모드 종료",
+"noMoveShuffle": "유효한 수가 없습니다. 셔플을 사용하세요.",
+"poison": "☠️ 독의 근원은 지울 수 없습니다.",
+"saveTamper": "⚠️ 세이브 데이터의 변조(또는 손상)가 감지되어 불러오지 않았습니다.",
+"saveOld": "⚠️ 서명이 없는 오래된 형식의 세이브 데이터는 변조 방지를 위해 불러올 수 없습니다.\n최신 버전에서 내보낸 데이터(또는 클라우드 세이브)를 사용하세요.",
+"copied": "📋 {l}을(를) 복사했습니다",
+"dirL": "◀ 왼쪽",
+"dirR": "▶ 오른쪽",
+"dirU": "▲ 위",
+"dirD": "▼ 아래",
+"faceF": "앞",
+"faceR": "오른쪽",
+"faceBk": "뒤",
+"faceL": "왼쪽",
+"faceT": "위",
+"faceBo": "바닥"
+},
+"zh": {
+"demo": "🧪 这是 Block Destroy 的试玩版。\n\n可玩模式: 教程・普通・20×20\n没有在线功能和购买。\n\n所有模式请在正式版 (Google Play) 中游玩。",
+"demoT": "🧪 试玩版",
+"emailCopied": "📋 已复制邮箱地址:\n{e}",
+"blocked": "🚫 已屏蔽「{n}」。将不再显示此人的评论。\n(可在评论区底部的「解除屏蔽」恢复)",
+"blockAsk": "要屏蔽「{n}」吗？\n此设备上将不再显示此人的评论。",
+"blockT": "屏蔽",
+"unblockedAll": "✅ 已解除所有屏蔽。",
+"reported": "🚩 已收到举报。我们会确认并在必要时删除。感谢您的配合。",
+"reportCopied": "🚩 已复制举报内容。\n请粘贴后发送至 {e}。我们会确认并处理。",
+"reportAsk": "要将此评论举报为不当内容吗？\n(我们会确认，如违反规定将删除)",
+"reportT": "举报",
+"cloudLoaded": "☁️ 已登录，已读取云存档数据",
+"delAcc": "要删除账号吗？\n\n将删除服务器上您的数据（云存档、世界排行榜、活动/VS记录等）以及登录账号。\n此操作无法撤销。",
+"delAccT": "删除账号",
+"delAcc2": "确定要删除吗？(最终确认)",
+"finalT": "最终确认",
+"autoLogout": "由于一个月没有操作，已自动退出登录。",
+"autoLogoutT": "⏳ 自动退出",
+"needSn1": "请先获取特别节点1",
+"sspWait": "还不能领取。请再等待 {t}。",
+"sspT": "领取 SSP",
+"needSn11": "请先获取节点11",
+"alreadyClaim": "已经可以领取了",
+"gem3short": "💎不足 (需要 3💎)",
+"sspReset": "已用 3💎 重置计时器。现在可以领取 SSP！",
+"snLocked": "特别节点尚未解锁",
+"owned": "已获取",
+"needNodes": "请先获取节点{n}",
+"sspShort": "SSP不足 (需要 {c} / 持有 {h})",
+"snGot": "已获取特别节点{n}！",
+"snLockedPack": "特别节点尚未解锁 (由追加内容包解锁)",
+"tsLocked": "通关20×20挑战(Lv10)后解锁",
+"needTs": "请先获取树芽节点{n}",
+"teShort": "TE不足 (需要 {c} / 持有 {h})",
+"tsGot": "🌱 已获取树芽节点{n}！",
+"selfCtrlNoCh": "🎛️ 自我控制中无法进入20×20挑战。请先「解除控制」。",
+"selfCtrlT": "自我控制",
+"photoSaveFail": "照片保存失败 (可能容量已满)",
+"imgLoadFail": "无法读取图片",
+"bgRemoveAsk": "要删除背景照片吗？",
+"bgT": "背景照片",
+"cantClose": "此环境无法自动关闭应用。请用主页键等关闭。",
+"ch10Locked": "🏆 通关20×20挑战10后解锁",
+"dqLogin": "登录后可使用每日任务。",
+"dqDone": "任务完成！获得 💎 +{r}。",
+"dqT": "🗒️ 每日任务",
+"wcEnded": "📅 每周挑战已结束。奖励 +1WP (合计 {w}WP)",
+"wcT": "📅 每周挑战",
+"wcLogin": "登录后可使用每周挑战。",
+"wcDone": "每周挑战完成！+1WP (合计 {w}WP)",
+"wpNone": "💠 没有可投资的 WP",
+"wpShort": "💠 WP不足 ({h} / {c})",
+"wpInvestAsk": "💠 要投资 {n}WP 吗？\n3×3得分倍率 ×{a} → ×{b}\n(已投资的 WP 无法返还)",
+"wpBought": "💠 已购买 {l}！",
+"wpShopT": "💠 WP商店",
+"wpBuyAsk": "💠 要用 {c}WP 购买「{l}」吗？",
+"laClearAsk": "要删除所有长期分析记录吗？",
+"laT": "长期分析",
+"exportFail": "导出失败",
+"badFile": "不支持此文件",
+"readFail": "读取文件失败",
+"noPlace": "没有可放置的位置",
+"noDir": "没有可移动的方向",
+"slideHint": "推荐: 向{d}滑动",
+"hintT": "💡 提示",
+"un2048": "🔢➕ 2048+ 模式已解锁！\n\n可从小游戏模式选择中游玩。",
+"unlockT": "已解锁",
+"cubeHint": "推荐: {f}面 第{r}行第{c}列 (颜色{k}) 的方块群",
+"noClear": "没有可消除的位置",
+"unCube": "🧊 立体模式已解锁！\n\n可从其他模式的模式选择中游玩。",
+"noClearItem": "没有可消除的位置。请使用特殊道具打开局面。",
+"unHexa": "⬡ 六角模式已解锁！\n\n可从其他模式的模式选择中游玩。",
+"unHard": "💀 高难度模式已解锁！\n\n可从模式选择中游玩。",
+"unRestrict": "🎯 限制模式已解锁！\n\n达成100个成就！可从模式选择中游玩。",
+"spStuck": "🧩 无论交换哪里都无法消除了。\n破坏数: {s}\n\n将以新盘面重新开始。",
+"spEndT": "特别模式结束",
+"noMoveShuffle": "没有有效的步。请使用洗牌。",
+"poison": "☠️ 毒源无法消除。",
+"saveTamper": "⚠️ 检测到存档数据被篡改(或损坏)，未读取。",
+"saveOld": "⚠️ 为防止篡改，无法读取没有签名的旧格式存档。\n请使用最新版导出的数据(或云存档)。",
+"copied": "📋 已复制{l}",
+"dirL": "◀ 左",
+"dirR": "▶ 右",
+"dirU": "▲ 上",
+"dirD": "▼ 下",
+"faceF": "前",
+"faceR": "右",
+"faceBk": "后",
+"faceL": "左",
+"faceT": "上",
+"faceBo": "底"
+}
+}
+window._pm = function(k, p){
+  var lg = 'ja'
+  try { if(typeof currentLang !== 'undefined' && currentLang) lg = currentLang } catch(e){ try { lg = localStorage.getItem('blockdestory_lang') || 'ja' } catch(_){ } }
+  var d = window._PM[lg] || window._PM.ja
+  var s = (d[k] != null) ? d[k] : (window._PM.ja[k] != null ? window._PM.ja[k] : k)
+  if(p) Object.keys(p).forEach(function(n){ s = s.split('{' + n + '}').join(String(p[n])) })
+  return s
+}
+</script>
+<script>
 // 🪵 ログ出力 ON/OFF (⚙️設定 →「ログ出力」)。既定は ON。
 //   ON : console.* は通常どおり開発者コンソールに出しつつ、ゲーム内のログ(最新500件)にも記録する。
 //        「☰ その他」に「📜 ログ確認」ボタンが出て、記録をゲーム内で見られる (コピー/消去可)。
@@ -328,7 +713,7 @@ window.BD_DEMO = false /*@@BD_DEMO@@*/
     try {
       if(localStorage.getItem('bd_demo_welcomed') !== '1'){
         localStorage.setItem('bd_demo_welcomed', '1')
-        setTimeout(function(){ if(typeof appAlert === 'function') appAlert('🧪 これは Block Destroy の デモ版 です。\n\n遊べるモード: チュートリアル・通常・20×20\nオンライン機能・購入はありません。\n\n全部のモードは製品版 (Google Play) で遊べます。', { icon:'🧪', title:'🧪 デモ版' }) }, 1500)
+        setTimeout(function(){ if(typeof appAlert === 'function') appAlert(_pm('demo'), { icon:'🧪', title:_pm('demoT') }) }, 1500)
       }
     } catch(e){}
   })
@@ -3191,7 +3576,7 @@ function _copyPrivacyEmail(){
   try{
     if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(em); }
     else { var ta=document.createElement('textarea'); ta.value=em; ta.setAttribute('readonly',''); ta.style.position='absolute'; ta.style.left='-9999px'; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); }catch(e){} document.body.removeChild(ta); }
-    if(typeof appAlert==='function'){ appAlert('📋 メールアドレスをコピーしました:\n'+em, { icon:'📋' }); }
+    if(typeof appAlert==='function'){ appAlert(_pm('emailCopied',{e:em}), { icon:'📋' }); }
   }catch(e){ if(typeof appAlert==='function'){ appAlert('✉️ '+em, { icon:'✉️' }); } }
   return false;
 }
@@ -5086,14 +5471,14 @@ Tブロック専用: 1</div>
       const a = _ugcBlocked(); if(a.indexOf(nm) < 0) a.push(nm);
       try{ localStorage.setItem(_UGC_BLOCK_KEY, JSON.stringify(a.slice(-500))); }catch(e){}
       renderComments();
-      if(typeof appAlert === 'function') appAlert('🚫「' + nm + '」をブロックしました。この人のコメントは表示されません。\n(コメント欄下部の「ブロック解除」で戻せます)', { icon:'🚫' });
+      if(typeof appAlert === 'function') appAlert(_pm('blocked',{n:nm}), { icon:'🚫' });
     };
-    if(typeof appConfirm === 'function') appConfirm('「' + nm + '」をブロックしますか？\nこの端末ではこの人のコメントが表示されなくなります。', go, { icon:'🚫', title:'ブロック' });
+    if(typeof appConfirm === 'function') appConfirm(_pm('blockAsk',{n:nm}), go, { icon:'🚫', title:_pm('blockT') });
   };
   window.unblockAllCommenters = function(){
     try{ localStorage.removeItem(_UGC_BLOCK_KEY); }catch(e){}
     renderComments();
-    if(typeof appAlert === 'function') appAlert('✅ ブロックをすべて解除しました。', { icon:'✅' });
+    if(typeof appAlert === 'function') appAlert(_pm('unblockedAll'), { icon:'✅' });
   };
   window.reportComment = function(id){
     if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){ if(typeof window.bdBlockedNotice === 'function') window.bdBlockedNotice('通報'); return; }
@@ -5102,15 +5487,15 @@ Tブロック専用: 1</div>
       const rec = { cid: String(id).slice(0,64), name: String(c.name||'').slice(0,40), text: String(c.text||'').slice(0,300), reason: 'inappropriate', ts: Date.now() };
       try {
         await set(ref(_cDb, 'reports/' + String(id).slice(0,40) + '_' + Date.now()), rec);
-        if(typeof appAlert === 'function') appAlert('🚩 通報を受け付けました。運営が確認し、必要に応じて削除します。ご協力ありがとうございます。', { icon:'🚩' });
+        if(typeof appAlert === 'function') appAlert(_pm('reported'), { icon:'🚩' });
       } catch(e){
         // 未ログイン等で送信できない場合は、運営宛のメール用テキストをコピーして案内
         const body = '[Block Destroy 通報]\nコメントID: ' + rec.cid + '\n投稿者: ' + rec.name + '\n内容: ' + rec.text;
         try{ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(body); }catch(_){}
-        if(typeof appAlert === 'function') appAlert('🚩 通報内容をコピーしました。\nnsa310754@gmail.com 宛に貼り付けて送ってください。運営が確認して対応します。', { icon:'🚩' });
+        if(typeof appAlert === 'function') appAlert(_pm('reportCopied',{e:'nsa310754@gmail.com'}), { icon:'🚩' });
       }
     };
-    if(typeof appConfirm === 'function') appConfirm('このコメントを不適切として通報しますか？\n(運営が確認し、規約違反なら削除します)', go, { icon:'🚩', title:'通報' });
+    if(typeof appConfirm === 'function') appConfirm(_pm('reportAsk'), go, { icon:'🚩', title:_pm('reportT') });
   };
 
   window._bdRefreshComments = function(){ try { renderComments(); } catch(e){} };
@@ -5816,7 +6201,7 @@ Tブロック専用: 1</div>
     }
   }
   setTimeout(function(){
-    try { if(sessionStorage.getItem(_BD_LOGIN_LOADED) === '1'){ sessionStorage.removeItem(_BD_LOGIN_LOADED); if(typeof appAlert === 'function') appAlert('☁️ ログインしたので、クラウドのセーブデータを読み込みました', { icon:'☁️' }); } } catch(e){}
+    try { if(sessionStorage.getItem(_BD_LOGIN_LOADED) === '1'){ sessionStorage.removeItem(_BD_LOGIN_LOADED); if(typeof appAlert === 'function') appAlert(_pm('cloudLoaded'), { icon:'☁️' }); } } catch(e){}
   }, 2500);
 
   // 📧 ログイン (メール + パスワード)
@@ -5853,9 +6238,9 @@ Tブロック専用: 1</div>
       return;
     }
     // 🔁 自作ダイアログ (appConfirm) で2段階確認 → 実行
-    appConfirm('アカウントを削除しますか？\n\nクラウドセーブ・世界ランキング・イベント/VS の記録など、サーバー上のあなたのデータと、ログイン用アカウントを削除します。\nこの操作は元に戻せません。', function(){
-      appConfirm('本当に削除しますか？ (最終確認)', function(){ _doDeleteMyAccount(u, _al); }, { icon:'⚠️', title:'最終確認' });
-    }, { icon:'🗑️', title:'アカウント削除' });
+    appConfirm(_pm('delAcc'), function(){
+      appConfirm(_pm('delAcc2'), function(){ _doDeleteMyAccount(u, _al); }, { icon:'⚠️', title:_pm('finalT') });
+    }, { icon:'🗑️', title:_pm('delAccT') });
   };
   async function _doDeleteMyAccount(u, _al){
     if(!u || _isAdminEmail(u.email)){ _al('👑 管理者アカウントは削除できません。', { icon:'🚫', title:'アカウント削除' }); return; }
@@ -5993,8 +6378,8 @@ Tブロック専用: 1</div>
   async function _autoLogoutInactive(){
     try {
       if(typeof appAlert === 'function')
-        appAlert('1ヶ月間 操作がなかったため、自動的にログアウトしました。',
-                 { icon:'⏳', title:'⏳ 自動ログアウト' });
+        appAlert(_pm('autoLogout'),
+                 { icon:'⏳', title:_pm('autoLogoutT') });
     } catch(e){}
     try {
       // クラウド保存はせずにログアウト (= logoutWithoutSave)
@@ -8267,9 +8652,153 @@ window.showLoginBenefits = function(feature, opts){
   const lg = (typeof currentLang !== 'undefined' && _LOGIN_BENEFITS[currentLang]) ? currentLang : 'ja'
   const L = _LOGIN_BENEFITS[lg]
   const f = (L.need && L.need[feature]) || ''
-  const msg = (f ? L.head.replace('{f}', f) + '\n\n' : '') + L.body
+  const msg = (opts.lead ? opts.lead + '\n\n' : '') + (f ? L.head.replace('{f}', f) + '\n\n' : '') + L.body
   appConfirm(msg, function(){ window.openLoginSection() }, { icon:'🔑', title:L.title, yesText:L.yes, noText:L.no })
   return true
+}
+
+// 🔑 遊んだ後のログインのおすすめ
+//   未ログインでゲームを5回終えたら、ゲーム終了の少し後に案内する (以後3日に1回まで)。
+//   チュートリアル・VSは対象外。ほかのお知らせが開いている時は出さない (次回に回す)。
+const LOGIN_NUDGE_KEY = 'blockdestory_loginNudgeGames'
+const LOGIN_NUDGE_AFTER = 5
+const _LOGIN_NUDGE_LEAD = {
+  ja:'☁️ いまの進行や💎は、この端末の中にだけ保存されています。機種変更・再インストール・データ削除をすると元に戻せません。',
+  en:'☁️ Your progress and 💎 are only saved on this device. Changing phones, reinstalling or clearing data will lose them.',
+  ko:'☁️ 지금의 진행 상황과 💎는 이 기기에만 저장되어 있습니다. 기기 변경・재설치・데이터 삭제 시 되돌릴 수 없습니다.',
+  zh:'☁️ 目前的进度和💎只保存在这台设备上。换手机、重新安装或清除数据后将无法恢复。'
+}
+// 自作アラートが閉じられてから fn を実行 (最大2分待つ。開いたままなら諦める)
+window._whenAppAlertClosed = function(fn, delay){
+  const t0 = Date.now()
+  ;(function poll(){
+    const am = document.getElementById('appAlertModal')
+    if(am && am.style.display === 'flex'){
+      if(Date.now() - t0 < 120000) setTimeout(poll, 400)
+      return
+    }
+    setTimeout(function(){ try { fn() } catch(e){} }, delay || 0)
+  })()
+}
+window._loginNudgeAfterGame = function(mode){
+  if(mode === 'tutorial' || mode === 'vs') return
+  try { if(typeof window.isCloudSaveAvailable === 'function' && window.isCloudSaveAvailable()) return } catch(e){}
+  let n = 0
+  try { n = (+localStorage.getItem(LOGIN_NUDGE_KEY) || 0) + 1; localStorage.setItem(LOGIN_NUDGE_KEY, String(n)) } catch(e){ return }
+  if(n < LOGIN_NUDGE_AFTER) return
+  // ゲーム終了の結果表示 (約0.9秒後に出る) を閉じてから案内する
+  setTimeout(function(){ window._whenAppAlertClosed(function(){
+    try {
+      if(typeof window.isCloudSaveAvailable === 'function' && window.isCloudSaveAvailable()) return
+      const am = document.getElementById('appAlertModal')
+      if(am && am.style.display === 'flex') return
+      const lg = (typeof currentLang !== 'undefined' && _LOGIN_NUDGE_LEAD[currentLang]) ? currentLang : 'ja'
+      if(typeof window.showLoginBenefits === 'function') window.showLoginBenefits('', { throttleKey:'afterPlay', lead:_LOGIN_NUDGE_LEAD[lg] })
+    } catch(e){}
+  }, 700) }, 1500)
+}
+
+// ============================================================
+// 📚 用語集 (その他 → 用語集): 通貨やポイントの意味・入手方法・使い道
+// ============================================================
+const _GLOSSARY = {
+  ja: { title:'📚 用語集', close:'閉じる', items:[
+    ['🔢','得点(数字) / 破壊数','「破壊数」は壊したブロックの数。「得点(数字)」は倍率と指数で大きくなる数字の得点で、多くの強化やランキングはこちらを使います。'],
+    ['💎','ジェム','デイリーボーナスなどで手に入り、ショップで購入もできます。カード(2💎で1枚)、20×20の指数への投資、攻撃モードの強化、💎ショップに使います。上限は99,999.9。'],
+    ['💠','ティアジェム (💎+ / 💎++ / 💎# / 💎♪)','💎3→💎+、💎+3→💎++、💎++3→💎#、💎#5→💎♪ と変換した上位のジェム。元には戻せません。各上限100万。'],
+    ['🌳','t (treepoint)','木ノードの通貨。20×20の得点から変換して手に入ります。'],
+    ['🌱','TE','木の芽ノードの通貨。20×20チャレンジ10クリアで解禁され、1ゲーム1回、20×20の得点から変換できます。'],
+    ['💳','CS','キャッシュカードの通貨。20×20の得点が1e+265を超えると、1ゲーム1回獲得できます。'],
+    ['🎁','SSP','特別ノードツリーの通貨。追加要素パックで解禁され、ノード1を買うと24時間ごとに獲得ボタンが使えます。'],
+    ['🌀','DP','ダイレーションで貯まるポイント。得点ジェネレーターのS12で解禁され、D系の強化に使います。'],
+    ['◲','3P','3×3モードの成長ポイント。破壊数に応じて1ゲーム1回獲得し、3×3のノードに使います。'],
+    ['💰','© / △','ポイント稼ぎモードのコインと△ポイント。250©+10△で洗練ノードを解除できます。'],
+    ['🔮','@','洗練ノードの通貨。ノード採掘機などに使います。'],
+    ['🔑','VSキー','VSイベントで入賞するともらえる鍵。合計数がVSキーランキングに載ります。']
+  ]},
+  en: { title:'📚 Glossary', close:'Close', items:[
+    ['🔢','Score (number) / Destroyed','"Destroyed" is the number of blocks you broke. "Score (number)" grows with multipliers and exponents; most upgrades and rankings use it.'],
+    ['💎','Gems','Earned from daily bonuses and more, and can also be bought. Used for cards (1 per 2💎), investing in the 20×20 exponent, attack mode boosts and the 💎 shop. Max 99,999.9.'],
+    ['💠','Tier gems (💎+ / 💎++ / 💎# / 💎♪)','Higher gems made by converting 3💎→💎+, 3💎+→💎++, 3💎++→💎#, 5💎#→💎♪. Cannot be converted back. Max 1 million each.'],
+    ['🌳','t (treepoint)','Currency of the tree nodes, converted from your 20×20 score.'],
+    ['🌱','TE','Currency of the tree sprout nodes. Unlocked by clearing 20×20 challenge 10; convert from your 20×20 score once per game.'],
+    ['💳','CS','Currency of the cash card. Earned once per game when your 20×20 score is above 1e+265.'],
+    ['🎁','SSP','Currency of the special node tree. Unlocked with the extra content pack; buying node 1 gives a claim button every 24 hours.'],
+    ['🌀','DP','Points gathered by Dilation. Unlocked by S12 of the score generator and used for the D upgrades.'],
+    ['◲','3P','Growth points of 3×3 mode. Claimed once per game based on blocks destroyed and used for 3×3 nodes.'],
+    ['💰','© / △','Coins and △ points from Point mode. 250© + 10△ unlock the refined node.'],
+    ['🔮','@','Currency of the refined node, used for the node miner and more.'],
+    ['🔑','VS keys','Keys given for placing in VS events. Your total appears on the VS key ranking.']
+  ]},
+  ko: { title:'📚 용어집', close:'닫기', items:[
+    ['🔢','점수(숫자) / 파괴 수','"파괴 수"는 부순 블록 수입니다. "점수(숫자)"는 배율과 지수로 커지는 점수로, 대부분의 강화와 랭킹은 이쪽을 사용합니다.'],
+    ['💎','젬','데일리 보너스 등으로 얻고, 구매도 할 수 있습니다. 카드(2💎에 1장), 20×20 지수 투자, 공격 모드 강화, 💎 상점에 사용합니다. 최대 99,999.9.'],
+    ['💠','티어 젬 (💎+ / 💎++ / 💎# / 💎♪)','💎3→💎+, 💎+3→💎++, 💎++3→💎#, 💎#5→💎♪ 로 변환한 상위 젬. 되돌릴 수 없습니다. 각 최대 100만.'],
+    ['🌳','t (treepoint)','나무 노드의 통화. 20×20 점수에서 변환하여 얻습니다.'],
+    ['🌱','TE','나무 새싹 노드의 통화. 20×20 챌린지 10 클리어로 해금되며, 한 게임에 1번 20×20 점수에서 변환할 수 있습니다.'],
+    ['💳','CS','캐시카드의 통화. 20×20 점수가 1e+265를 넘으면 한 게임에 1번 얻을 수 있습니다.'],
+    ['🎁','SSP','특별 노드 트리의 통화. 추가 요소 팩으로 해금되며, 노드 1을 사면 24시간마다 획득 버튼을 쓸 수 있습니다.'],
+    ['🌀','DP','다일레이션으로 모이는 포인트. 점수 제너레이터 S12로 해금되며 D 계열 강화에 사용합니다.'],
+    ['◲','3P','3×3 모드의 성장 포인트. 파괴 수에 따라 한 게임에 1번 얻고, 3×3 노드에 사용합니다.'],
+    ['💰','© / △','포인트 모드의 코인과 △ 포인트. 250© + 10△로 세련 노드를 해제할 수 있습니다.'],
+    ['🔮','@','세련 노드의 통화. 노드 채굴기 등에 사용합니다.'],
+    ['🔑','VS키','VS 이벤트에서 입상하면 받는 열쇠. 합계가 VS키 랭킹에 표시됩니다.']
+  ]},
+  zh: { title:'📚 术语表', close:'关闭', items:[
+    ['🔢','得分(数字) / 破坏数','"破坏数"是打碎的方块数。"得分(数字)"会随倍率和指数增长，大多数强化和排行榜都使用它。'],
+    ['💎','宝石','通过每日奖励等获得，也可以购买。用于卡牌(2💎一张)、投资20×20指数、攻击模式强化和💎商店。上限 99,999.9。'],
+    ['💠','阶级宝石 (💎+ / 💎++ / 💎# / 💎♪)','按 💎3→💎+、💎+3→💎++、💎++3→💎#、💎#5→💎♪ 转换得到的高级宝石。无法换回。各上限100万。'],
+    ['🌳','t (treepoint)','树节点的货币，由20×20的得分转换获得。'],
+    ['🌱','TE','树芽节点的货币。通关20×20挑战10后解锁，每局可从20×20得分转换1次。'],
+    ['💳','CS','现金卡的货币。20×20得分超过 1e+265 时，每局可获得1次。'],
+    ['🎁','SSP','特别节点树的货币。由追加内容包解锁，购买节点1后每24小时可使用领取按钮。'],
+    ['🌀','DP','通过膨胀积累的点数。由得分生成器 S12 解锁，用于 D 系列强化。'],
+    ['◲','3P','3×3模式的成长点数。每局根据破坏数领取1次，用于3×3节点。'],
+    ['💰','© / △','赚点模式的金币和△点数。250© + 10△ 可解锁精炼节点。'],
+    ['🔮','@','精炼节点的货币，用于节点采掘机等。'],
+    ['🔑','VS钥匙','在VS活动中获奖得到的钥匙。总数会显示在VS钥匙排行榜上。']
+  ]}
+}
+window.openGlossary = function(){
+  const lg = (typeof currentLang !== 'undefined' && _GLOSSARY[currentLang]) ? currentLang : 'ja'
+  const G = _GLOSSARY[lg]
+  let m = document.getElementById('glossaryModal')
+  if(!m){
+    m = document.createElement('div')
+    m.id = 'glossaryModal'
+    m.style.cssText = 'position:fixed;inset:0;z-index:10050;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);padding:16px;box-sizing:border-box;'
+    m.addEventListener('click', function(e){ if(e.target === m) window.closeGlossary() })
+    document.body.appendChild(m)
+  }
+  const box = document.createElement('div')
+  box.style.cssText = 'background:linear-gradient(145deg,#1a1a2e,#16213e);color:#eee;border:1px solid rgba(255,255,255,0.12);border-radius:14px;max-width:420px;width:100%;max-height:85vh;display:flex;flex-direction:column;'
+  const h = document.createElement('h2')
+  h.textContent = G.title
+  h.style.cssText = 'margin:0;padding:16px 18px 10px;font-size:19px;color:#fff;border-bottom:2px solid rgba(255,255,255,0.15);'
+  const list = document.createElement('div')
+  list.style.cssText = 'overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px;'
+  G.items.forEach(function(it){
+    const row = document.createElement('div')
+    row.style.cssText = 'background:rgba(255,255,255,0.05);border-radius:10px;padding:9px 11px;'
+    const nm = document.createElement('div')
+    nm.textContent = it[0] + ' ' + it[1]
+    nm.style.cssText = 'font-weight:bold;color:#c4b5fd;font-size:14px;margin-bottom:3px;'
+    const ds = document.createElement('div')
+    ds.textContent = it[2]
+    ds.style.cssText = 'font-size:12.5px;line-height:1.55;color:#cbd5e1;'
+    row.appendChild(nm); row.appendChild(ds); list.appendChild(row)
+  })
+  const btn = document.createElement('button')
+  btn.textContent = G.close
+  btn.onclick = function(){ window.closeGlossary() }
+  btn.style.cssText = 'margin:10px 14px 14px;padding:11px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:14px;background:linear-gradient(135deg,#7c3aed,#4c1d95);color:#fff;'
+  box.appendChild(h); box.appendChild(list); box.appendChild(btn)
+  m.innerHTML = ''; m.appendChild(box)
+  m.style.display = 'flex'
+}
+window.closeGlossary = function(){
+  const m = document.getElementById('glossaryModal')
+  if(m) m.style.display = 'none'
 }
 
 // 🎉 初回プレイ時のウェルカム表示 (1回だけ。localStorageで既読管理)
@@ -10385,11 +10914,11 @@ function sspClaimRemainingMs(){
 // SSPを獲得する (ボタンから呼ぶ)
 window.claimSSP = function(){
   if(!isSpecialNodeOwned(1)){
-    if(typeof appAlert === 'function') appAlert('先に特別ノード1を取得してください', { icon:'🔒' })
+    if(typeof appAlert === 'function') appAlert(_pm('needSn1'), { icon:'🔒' })
     return
   }
   if(!canClaimSSP()){
-    if(typeof appAlert === 'function') appAlert('まだ獲得できません。あと ' + _fmtCooldown(sspClaimRemainingMs()) + ' お待ちください。', { icon:'⏳', title:'SSP獲得' })
+    if(typeof appAlert === 'function') appAlert(_pm('sspWait',{t:_fmtCooldown(sspClaimRemainingMs())}), { icon:'⏳', title:_pm('sspT') })
     return
   }
   const gain = _sspGainPerClaim()
@@ -10407,10 +10936,10 @@ window.claimSSP = function(){
 }
 // ノード11: 3💎 で SSP獲得タイマーを即リセット(今すぐ獲得可能にする)
 window.resetSSPTimerWithGems = function(){
-  if(!isSpecialNodeOwned(11)){ if(typeof appAlert==='function') appAlert('先にノード11を取得してください', { icon:'🔒' }); return }
-  if(canClaimSSP()){ if(typeof appAlert==='function') appAlert('すでに獲得できます', { icon:'✨' }); return }
+  if(!isSpecialNodeOwned(11)){ if(typeof appAlert==='function') appAlert(_pm('needSn11'), { icon:'🔒' }); return }
+  if(canClaimSSP()){ if(typeof appAlert==='function') appAlert(_pm('alreadyClaim'), { icon:'✨' }); return }
   const cur = (typeof _currentGems==='number') ? _currentGems : 0
-  if(cur < 3){ if(typeof appAlert==='function') appAlert('💎が足りません (必要 3💎)', { icon:'⚠️' }); return }
+  if(cur < 3){ if(typeof appAlert==='function') appAlert(_pm('gem3short'), { icon:'⚠️' }); return }
   _currentGems -= 3
   if(typeof _capGems==='function') _capGems()
   _sspNextClaimAt = _gemNow()   // 即獲得可能に
@@ -10418,21 +10947,21 @@ window.resetSSPTimerWithGems = function(){
   if(typeof saveDailyBonus==='function') saveDailyBonus()
   if(typeof updateGemBadge==='function') updateGemBadge()
   if(typeof renderSpecialNodeModal === 'function') renderSpecialNodeModal()
-  if(typeof appAlert==='function') appAlert('💎3 でタイマーをリセットしました。今すぐSSPを獲得できます！', { icon:'⏱️' })
+  if(typeof appAlert==='function') appAlert(_pm('sspReset'), { icon:'⏱️' })
 }
 // 特別ノードを購入する
 window.buySpecialNode = function(id){
   id = Number(id)
-  if(!_specialNodeUnlocked){ if(typeof appAlert==='function') appAlert('特別ノードは未解禁です', { icon:'🔒' }); return }
-  if(isSpecialNodeOwned(id)){ if(typeof appAlert==='function') appAlert('取得済みです', { icon:'✅' }); return }
+  if(!_specialNodeUnlocked){ if(typeof appAlert==='function') appAlert(_pm('snLocked'), { icon:'🔒' }); return }
+  if(isSpecialNodeOwned(id)){ if(typeof appAlert==='function') appAlert(_pm('owned'), { icon:'✅' }); return }
   // 前提: 木の1段下で繋がる隣接ノードをすべて取得済みである必要がある (分岐合流は複数)。
   const _missing = (typeof _snMissingPrereqs === 'function') ? _snMissingPrereqs(id) : []
-  if(_missing.length){ if(typeof appAlert==='function') appAlert('先にノード' + _missing.join('・') + 'を取得してください', { icon:'🔒' }); return }
+  if(_missing.length){ if(typeof appAlert==='function') appAlert(_pm('needNodes',{n:_missing.join('・')}), { icon:'🔒' }); return }
   const cost = SPECIAL_NODE_COST[id] || 0
   // ★ どのノードも「cost以上のSSPを持っている」ことが必須 (所持額チェックは常に行う)。
   //   ノード18: 取得済みなら購入してもSSPが「減らない」だけ (控除しない)。所持要件は変わらない。
   //   → ノード29(1e+6)は node18 があっても、実際に1e+6=上限まで貯めないと買えない。
-  if(_ssp < cost){ if(typeof appAlert==='function') appAlert('SSPが足りません (必要 ' + cost.toLocaleString() + ' / 所持 ' + Math.floor(_ssp).toLocaleString() + ')', { icon:'⚠️' }); return }
+  if(_ssp < cost){ if(typeof appAlert==='function') appAlert(_pm('sspShort',{c:cost.toLocaleString(),h:Math.floor(_ssp).toLocaleString()}), { icon:'⚠️' }); return }
   // 控除するのは「ノード18未取得」かつ「SSPが上限未満」のときのみ。
   //   💠 SSPが上限(SSP_CAP)に到達したら、購入有無に関わらず減らない(上限で固定)。
   if(!isSpecialNodeOwned(18) && (Number(_ssp)||0) < SSP_CAP) _ssp -= cost
@@ -10457,7 +10986,7 @@ window.buySpecialNode = function(id){
   saveSpecialNodeTree()
   if(typeof renderSpecialNodeModal === 'function') renderSpecialNodeModal()
   if(typeof updateGemBadge === 'function') updateGemBadge()
-  if(typeof appAlert === 'function') appAlert('特別ノード' + id + ' を取得しました！', { icon:'🎁' })
+  if(typeof appAlert === 'function') appAlert(_pm('snGot',{n:id}), { icon:'🎁' })
 }
 // 指定IDの実績を直接付与 (ノード29など)
 function _specialNodeGrantAchievementById(achId){
@@ -10527,7 +11056,7 @@ const SPECIAL_NODE_DESC = {
 }
 let _sspModalTimer = null
 window.openSpecialNodeModal = function(){
-  if(!_specialNodeUnlocked){ if(typeof appAlert==='function') appAlert('特別ノードは未解禁です (追加要素パックで解禁)', { icon:'🔒' }); return }
+  if(!_specialNodeUnlocked){ if(typeof appAlert==='function') appAlert(_pm('snLockedPack'), { icon:'🔒' }); return }
   const m = document.getElementById('specialNodeModal')
   if(m){ m.classList.add('open'); m.setAttribute('aria-hidden','false') }
   renderSpecialNodeModal()
@@ -13667,12 +14196,12 @@ window.claimTreeSproutTE = function(){
 // 購入
 window.buyTreeSprout = function(id){
   id = Number(id)
-  if(!isTreeSproutUnlocked()){ if(typeof appAlert==='function') appAlert('20×20チャレンジ(Lv10)をクリアすると解禁されます', {icon:'🔒'}); return }
-  if(isTsproutOwned(id)){ if(typeof appAlert==='function') appAlert('取得済みです', {icon:'✅'}); return }
+  if(!isTreeSproutUnlocked()){ if(typeof appAlert==='function') appAlert(_pm('tsLocked'), {icon:'🔒'}); return }
+  if(isTsproutOwned(id)){ if(typeof appAlert==='function') appAlert(_pm('owned'), {icon:'✅'}); return }
   const pre = TSPROUT_PRE[id]
-  if(pre && !isTsproutOwned(pre)){ if(typeof appAlert==='function') appAlert('先に木の芽ノード'+pre+'を取得してください', {icon:'🔒'}); return }
+  if(pre && !isTsproutOwned(pre)){ if(typeof appAlert==='function') appAlert(_pm('needTs',{n:pre}), {icon:'🔒'}); return }
   const cost = TSPROUT_COST[id]||0
-  if((Number(_tsproutTE)||0) < cost){ if(typeof appAlert==='function') appAlert('TEが足りません (必要 '+cost+' / 保有 '+Math.floor(_tsproutTE).toLocaleString()+')', {icon:'⚠️'}); return }
+  if((Number(_tsproutTE)||0) < cost){ if(typeof appAlert==='function') appAlert(_pm('teShort',{c:cost,h:Math.floor(_tsproutTE).toLocaleString()}), {icon:'⚠️'}); return }
   _tsproutTE -= cost
   _tsproutPurchased[id] = true
   saveTreeSprout()
@@ -13680,7 +14209,7 @@ window.buyTreeSprout = function(id){
   if(typeof renderTreeSprout==='function') renderTreeSprout()
   if(typeof window._refreshTreeMap==='function') window._refreshTreeMap()   // 🌱 マップのノード色を更新
   if(typeof render==='function'){ try{ render() }catch(e){} }
-  if(typeof appAlert==='function') appAlert('🌱 木の芽ノード'+id+' を取得しました！', {icon:'🎁'})
+  if(typeof appAlert==='function') appAlert(_pm('tsGot',{n:id}), {icon:'🎁'})
 }
 // 効果getter (未取得なら無影響)
 function getTsproutNode2AttackExpAdd(){
@@ -14428,7 +14957,7 @@ window.enter2020Challenge = function(id, lv){
   if(_challenge2020Active) return
   // 🎛️ 自己制御 中はチャレンジに入れない (先に制御解除)
   if(_selfControl && _selfControl.on){
-    if(typeof appAlert === 'function') appAlert('🎛️ 自己制御 中は20×20チャレンジに入れません。先に「制御解除」してください。', { icon:'🎛️', title:'自己制御' })
+    if(typeof appAlert === 'function') appAlert(_pm('selfCtrlNoCh'), { icon:'🎛️', title:_pm('selfCtrlT') })
     else alert('自己制御中は20×20チャレンジに入れません。先に制御解除してください。')
     return
   }
@@ -21623,7 +22152,8 @@ function maybeSendWorldScore(){
 
   // 🆕 未ログイン(ユーザー名なし)では送信できない → 3日に1回だけ「ログインするとできること」を案内
   const userName = (typeof window.getLocalUsername === 'function') ? window.getLocalUsername() : ''
-  if(!userName){ if(typeof window.showLoginBenefits === 'function') window.showLoginBenefits('ranking', { throttleKey:'ranking' }); return }
+  //    (ゲーム終了の結果表示を上書きしないよう、結果を閉じてから出す)
+  if(!userName){ if(typeof window.showLoginBenefits === 'function') window._whenAppAlertClosed(function(){ window.showLoginBenefits('ranking', { throttleKey:'ranking' }) }); return }
 
   // 送信回数制限チェック (これだけはアラート表示)
   const remaining = getWorldRankSendsRemaining()
@@ -21813,7 +22343,7 @@ function buildThemeGrid(){
 const BG_PHOTO_KEY = 'blockdestory_bgPhoto'
 function _getBgPhoto(){ try{ return localStorage.getItem(BG_PHOTO_KEY) || null }catch(e){ return null } }
 function _setBgPhoto(dataUrl){ try{ if(dataUrl) localStorage.setItem(BG_PHOTO_KEY, dataUrl); else localStorage.removeItem(BG_PHOTO_KEY) }catch(e){
-  try{ if(typeof appAlert==='function') appAlert('写真の保存に失敗しました (容量オーバーの可能性)', { icon:'⚠️' }) }catch(_){}
+  try{ if(typeof appAlert==='function') appAlert(_pm('photoSaveFail'), { icon:'⚠️' }) }catch(_){}
 } }
 function bgPhotoOpenPicker(){ const inp=document.getElementById('bgPhotoInput'); if(inp) inp.click() }
 function bgPhotoPicked(input){
@@ -21841,7 +22371,7 @@ function bgPhotoPicked(input){
         _setBgPhoto(reader.result); cfg.theme='photo'; buildThemeGrid(); applySettings()
       }
     }
-    img.onerror = function(){ if(typeof appAlert==='function') appAlert('画像を読み込めませんでした', { icon:'⚠️' }) }
+    img.onerror = function(){ if(typeof appAlert==='function') appAlert(_pm('imgLoadFail'), { icon:'⚠️' }) }
     img.src = reader.result
   }
   reader.readAsDataURL(f)
@@ -21852,7 +22382,7 @@ function bgPhotoRemove(){
     if(cfg.theme==='photo') cfg.theme='default'
     buildThemeGrid(); applySettings()
   }
-  if(typeof appConfirm==='function') appConfirm('背景写真を削除しますか？', doRemove, { icon:'🗑', title:'背景写真' })
+  if(typeof appConfirm==='function') appConfirm(_pm('bgRemoveAsk'), doRemove, { icon:'🗑', title:_pm('bgT') })
   else if(confirm('背景写真を削除しますか？')) doRemove()
 }
 
@@ -21970,7 +22500,7 @@ function exitAppFromSettings(){
     }
     // ブリッジ非対応 (ブラウザ等) では閉じられないことがあるので通知
     try{ window.close() }catch(e){}
-    if(typeof appAlert==='function') appAlert('この環境ではアプリを自動終了できません。ホームボタン等で閉じてください。')
+    if(typeof appAlert==='function') appAlert(_pm('cantClose'))
   }
   const msg='アプリを終了しますか？'
   if(typeof appConfirm==='function'){ appConfirm(msg, doExit) }
@@ -23668,7 +24198,7 @@ function getGemInvestExpBonus(){ return isGemInvestUnlocked() ? (_gemsInvested||
 // 💎を1つ投資 (成功でtrue)
 window.investGem = function(n){
   if(!isGemInvestUnlocked()){
-    if(typeof appAlert === 'function') appAlert('🏆 20×20チャレンジ10をクリアすると解禁されます', { icon:'🔒' })
+    if(typeof appAlert === 'function') appAlert(_pm('ch10Locked'), { icon:'🔒' })
     return false
   }
   n = Math.max(1, parseInt(n,10)||1)
@@ -24965,7 +25495,7 @@ const DQ_LIST = [
   { id:'all',   reward:2, goal:3,             label:'上の3つのクエストをクリアする',          prog:function(){ return (_dqDone('break')?1:0)+(_dqDone('digit')?1:0)+(_dqDone('daily')?1:0) } },
 ]
 window.claimQuest = function(id){
-  if(!_dqLoggedIn()){ if(typeof appAlert==='function') appAlert('デイリークエストはログインすると利用できます。', {icon:'🔒'}); return }
+  if(!_dqLoggedIn()){ if(typeof appAlert==='function') appAlert(_pm('dqLogin'), {icon:'🔒'}); return }
   _dqEnsureToday()
   const q = DQ_LIST.find(function(x){ return x.id===id }); if(!q) return
   if(q.reward<=0) return           // 報酬なし(daily)は受け取り不要
@@ -24978,7 +25508,7 @@ window.claimQuest = function(id){
   if(typeof updateGemBadge==='function') updateGemBadge()
   _saveDailyQuest()
   if(typeof renderDailyQuests==='function') renderDailyQuests()
-  if(typeof appAlert==='function') appAlert('クエスト達成! 💎 +' + q.reward + ' を受け取りました。', { icon:'🎉', title:'🗒️ デイリークエスト' })
+  if(typeof appAlert==='function') appAlert(_pm('dqDone',{r:q.reward}), { icon:'🎉', title:_pm('dqT') })
 }
 function _dqRenderIfOpen(){
   try {
@@ -25048,7 +25578,7 @@ function _wcEnsureWeek(){
     // 💎ショップ「週間チャレンジが終わる時 +1WP」: 週が終わるたびに +1WP
     if(typeof _shopPurchased !== 'undefined' && _shopPurchased && _shopPurchased.gem_wp_weekly_bonus && _wc.week && _wc.week < w){
       _wp++; try { localStorage.setItem(WP_KEY, String(_wp)) } catch(e){}
-      setTimeout(function(){ if(typeof appAlert === 'function') appAlert('📅 週間チャレンジが終わりました。ボーナス +1WP (合計 ' + _wp + 'WP)', { icon:'💠', title:'📅 週間チャレンジ' }) }, 1500)
+      setTimeout(function(){ if(typeof appAlert === 'function') appAlert(_pm('wcEnded',{w:_wp}), { icon:'💠', title:_pm('wcT') }) }, 1500)
     }
     _wc = _wcFresh(); _wcSave()
   }
@@ -25129,7 +25659,7 @@ window.wcOnDestroyed = function(cell, count){
   if(m === 'extended' && ty === 'bombOnly') wcAdd('extBombOnly', n)
 }
 window.wcClaim = function(id){
-  if(!_wcOn()){ if(typeof appAlert === 'function') appAlert('週間チャレンジはログインすると利用できます。', { icon:'🔒' }); return }
+  if(!_wcOn()){ if(typeof appAlert === 'function') appAlert(_pm('wcLogin'), { icon:'🔒' }); return }
   _wcEnsureWeek()
   if(!_wcDone(id) || _wc.claimed[id]) return
   _wc.claimed[id] = true; _wp++
@@ -25139,7 +25669,7 @@ window.wcClaim = function(id){
   _wcSave(); renderWeeklyChallenges()
   if(typeof saveAchievements === 'function') try { saveAchievements() } catch(e){}
   if(typeof checkAchievements === 'function') try { checkAchievements() } catch(e){}
-  if(typeof appAlert === 'function') appAlert('週間チャレンジ達成! +1WP (合計 ' + _wp + 'WP)', { icon:'🎉', title:'📅 週間チャレンジ' })
+  if(typeof appAlert === 'function') appAlert(_pm('wcDone',{w:_wp}), { icon:'🎉', title:_pm('wcT') })
 }
 function _wcRenderIfOpen(){ try { const m = document.getElementById('dailyBonusModal'); if(m && m.classList.contains('open')) renderWeeklyChallenges() } catch(e){} }
 window.renderWeeklyChallenges = function(){
@@ -25192,8 +25722,8 @@ try { _wpInvest = Math.max(0, parseInt(localStorage.getItem(WPI_KEY) || '0', 10)
 function getWpInvest3x3MultFactor(){ return 1 + 0.01 * _wpInvest }
 window.investWp = function(n){
   n = (n === 'all') ? _wp : Math.floor(Number(n) || 0)
-  if(n <= 0) { if(typeof appAlert === 'function') appAlert('💠 投資できる WP がありません', { icon:'💠' }); return }
-  if(_wp < n){ if(typeof appAlert === 'function') appAlert('💠 WP が足りません (' + _wp + ' / ' + n + ')', { icon:'💠' }); return }
+  if(n <= 0) { if(typeof appAlert === 'function') appAlert(_pm('wpNone'), { icon:'💠' }); return }
+  if(_wp < n){ if(typeof appAlert === 'function') appAlert(_pm('wpShort',{h:_wp,c:n}), { icon:'💠' }); return }
   const go = function(){
     if(_wp < n) return
     _wp -= n; _wpInvest += n
@@ -25202,7 +25732,7 @@ window.investWp = function(n){
     if(typeof render === 'function') try { render() } catch(e){}
     if(typeof saveAchievements === 'function') try { saveAchievements() } catch(e){}
   }
-  if(typeof appConfirm === 'function') appConfirm('💠 ' + n + 'WP を投資しますか?\n3×3得点倍率 ×' + (1 + 0.01 * _wpInvest).toFixed(2) + ' → ×' + (1 + 0.01 * (_wpInvest + n)).toFixed(2) + '\n(投資した WP は戻りません)', go, { icon:'💠' }); else go()
+  if(typeof appConfirm === 'function') appConfirm(_pm('wpInvestAsk',{n:n,a:(1 + 0.01 * _wpInvest).toFixed(2),b:(1 + 0.01 * (_wpInvest + n)).toFixed(2)}), go, { icon:'💠' }); else go()
 }
 function _wpInvestHtml(){
   const b = function(n, lab, bg){ return '<button onclick="investWp(' + (n === 'all' ? '\'all\'' : n) + ')" style="flex:1;background:' + bg + ';color:#fff;border:none;padding:8px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:12px;"' + ((n === 'all' ? _wp < 1 : _wp < n) ? ' disabled' : '') + '>' + lab + '</button>' }
@@ -25220,7 +25750,7 @@ function _isSelfControlActive7x3(){
 window.buyWpShopItem = function(id){
   const it = WP_SHOP.find(function(x){ return x.id === id }); if(!it || _wpShop[id]) return
   if(it.need && !it.need()){ if(typeof appAlert === 'function') appAlert('🔒 ' + it.note, { icon:'🔒' }); return }
-  if(_wp < it.cost){ if(typeof appAlert === 'function') appAlert('💠 WP が足りません (' + _wp + ' / ' + it.cost + ')', { icon:'💠' }); return }
+  if(_wp < it.cost){ if(typeof appAlert === 'function') appAlert(_pm('wpShort',{h:_wp,c:it.cost}), { icon:'💠' }); return }
   const go = function(){
     if(_wpShop[id] || _wp < it.cost) return
     _wp -= it.cost; _wpShop[id] = true
@@ -25229,9 +25759,9 @@ window.buyWpShopItem = function(id){
     if(typeof updateSelfControlBtnVisibility === 'function') try { updateSelfControlBtnVisibility() } catch(e){}
     if(typeof render === 'function') try { render() } catch(e){}
     if(typeof saveAchievements === 'function') try { saveAchievements() } catch(e){}
-    if(typeof appAlert === 'function') appAlert('💠 ' + it.label + ' を買いました!', { icon:'🛍', title:'💠 WPショップ' })
+    if(typeof appAlert === 'function') appAlert(_pm('wpBought',{l:it.label}), { icon:'🛍', title:_pm('wpShopT') })
   }
-  if(typeof appConfirm === 'function') appConfirm('💠 ' + it.cost + 'WP で「' + it.label + '」を買いますか?', go, { icon:'💠' }); else go()
+  if(typeof appConfirm === 'function') appConfirm(_pm('wpBuyAsk',{c:it.cost,l:it.label}), go, { icon:'💠' }); else go()
 }
 function _wpShopHtml(){
   return '<div style="margin-top:12px;border-top:1px solid rgba(167,139,250,0.3);padding-top:10px;"><div style="font-weight:bold;color:#c4b5fd;font-size:14px;margin-bottom:6px;">💠 WPショップ (一度買えばずっと)</div>'
@@ -26643,7 +27173,7 @@ function openLongAnalysis(){
 function closeLongAnalysis(){ laStopPlay(); const m=document.getElementById('longAnalysisModal'); if(m){ m.classList.remove('open'); m.setAttribute('aria-hidden','true') } }
 function laClearSaved(){
   const doClear=function(){ _laSave([]); const body=document.getElementById('longAnalysisBody'); if(body) body.innerHTML=laRenderList([], true) }
-  if(typeof appConfirm==='function') appConfirm('長分析の記録をすべて消去しますか？', doClear, { icon:'🗑', title:'長分析' })
+  if(typeof appConfirm==='function') appConfirm(_pm('laClearAsk'), doClear, { icon:'🗑', title:_pm('laT') })
   else if(confirm('長分析の記録をすべて消去しますか？')) doClear()
 }
 function laExport(){
@@ -26654,7 +27184,7 @@ function laExport(){
     const a=document.createElement('a'); a.href=url; a.download='blockdestory_longAnalysis.json'
     document.body.appendChild(a); a.click()
     setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url) }, 200)
-  }catch(e){ if(typeof appAlert==='function') appAlert('書き出しに失敗しました', { icon:'⚠️' }); else alert('書き出しに失敗しました') }
+  }catch(e){ if(typeof appAlert==='function') appAlert(_pm('exportFail'), { icon:'⚠️' }); else alert(_pm('exportFail')) }
 }
 function laImportFile(input){
   const f=input && input.files && input.files[0]; if(!f) return
@@ -26663,10 +27193,10 @@ function laImportFile(input){
     try{
       const obj=JSON.parse(reader.result)
       const games=Array.isArray(obj)?obj:(obj&&Array.isArray(obj.games)?obj.games:null)
-      if(!games){ if(typeof appAlert==='function') appAlert('対応していないファイルです', { icon:'⚠️' }); else alert('対応していないファイルです'); return }
+      if(!games){ if(typeof appAlert==='function') appAlert(_pm('badFile'), { icon:'⚠️' }); else alert(_pm('badFile')); return }
       const body=document.getElementById('longAnalysisBody')
       if(body) body.innerHTML='<div style="color:#fbbf24;font-size:12px;margin-bottom:6px;">📂 読み込んだファイルの内容 (端末には保存されません)</div>'+laRenderList(games, false)
-    }catch(e){ if(typeof appAlert==='function') appAlert('ファイルの読み込みに失敗しました', { icon:'⚠️' }); else alert('ファイルの読み込みに失敗しました') }
+    }catch(e){ if(typeof appAlert==='function') appAlert(_pm('readFail'), { icon:'⚠️' }); else alert(_pm('readFail')) }
   }
   reader.readAsText(f)
   try{ input.value='' }catch(e){}
@@ -29424,7 +29954,7 @@ function placeDestroyMostCommon(){
 function placeHint(){
   const m = _placeBestMove()
   if(!m){
-    if(typeof appAlert==='function') appAlert('置ける場所がありません', { icon:'💡' }); else alert('置ける場所がありません')
+    if(typeof appAlert==='function') appAlert(_pm('noPlace'), { icon:'💡' }); else alert(_pm('noPlace'))
     return
   }
   // 最善手のスロットを選び、配置カーソルをその位置へ (プレビュー表示)
@@ -32828,9 +33358,9 @@ function _g2048BestDir(){
 // ヒント: 最善手の方向をアラートで案内
 function g2048Hint(){
   const dir = _g2048BestDir()
-  if(!dir){ if(typeof appAlert==='function') appAlert('動かせる方向がありません', { icon:'💡' }); else alert('動かせる方向がありません'); return }
-  const label = { left:'◀ 左', right:'▶ 右', up:'▲ 上', down:'▼ 下' }[dir]
-  if(typeof appAlert==='function') appAlert('おすすめ: ' + label + ' にスライド', { icon:'💡', title:'💡 ヒント' })
+  if(!dir){ if(typeof appAlert==='function') appAlert(_pm('noDir'), { icon:'💡' }); else alert(_pm('noDir')); return }
+  const label = _pm({ left:'dirL', right:'dirR', up:'dirU', down:'dirD' }[dir])
+  if(typeof appAlert==='function') appAlert(_pm('slideHint',{d:label}), { icon:'💡', title:_pm('hintT') })
   else alert('おすすめ: ' + label)
 }
 // 自動モード1ステップ
@@ -33109,9 +33639,9 @@ function _g2048pBestDir(){
 }
 function g2048pHint(){
   const dir = _g2048pBestDir()
-  if(!dir){ if(typeof appAlert==='function') appAlert('動かせる方向がありません', { icon:'💡' }); return }
-  const label = { left:'◀ 左', right:'▶ 右', up:'▲ 上', down:'▼ 下' }[dir]
-  if(typeof appAlert==='function') appAlert('おすすめ: ' + label + ' にスライド', { icon:'💡', title:'💡 ヒント' })
+  if(!dir){ if(typeof appAlert==='function') appAlert(_pm('noDir'), { icon:'💡' }); return }
+  const label = _pm({ left:'dirL', right:'dirR', up:'dirU', down:'dirD' }[dir])
+  if(typeof appAlert==='function') appAlert(_pm('slideHint',{d:label}), { icon:'💡', title:_pm('hintT') })
 }
 function g2048pAutoStep(){
   if(!is2048PlusActive()) return
@@ -33240,7 +33770,7 @@ function check2048PlusUnlock(){
   saveG2048PlusUnlock()
   if(typeof updateMinigame2048PlusOptVisibility === 'function') updateMinigame2048PlusOptVisibility()
   if(typeof _showExtraScoreUnlockNotif === 'function') _showExtraScoreUnlockNotif('g2048plusUnlocked', 'linear-gradient(135deg,#8b5cf6,#6d28d9)')
-  try { if(typeof appAlert === 'function') appAlert('🔢➕ 2048+ モード アンロック！\n\nミニゲームのモード選択から遊べます。', { icon:'🔢', title:'🔢➕ アンロック' }) } catch(e){}
+  try { if(typeof appAlert === 'function') appAlert(_pm('un2048'), { icon:'🔢', title:'🔢➕ ' + _pm('unlockT') }) } catch(e){}
 }
 function updateMinigame2048PlusOptVisibility(){
   const opt = document.getElementById('minigame2048PlusOpt')
@@ -33946,12 +34476,12 @@ function cubeClearAll(){
 function cubeHint(){
   for(const f of CUBE_FACES) for(let r=0;r<CUBE_N;r++) for(let c=0;c<CUBE_N;c++){
     if(_cubeGrid[f][r][c] && _cubeGroup(f,r,c).length>=2){
-      const fn={F:'前',R:'右',Bk:'後',L:'左',T:'上',Bo:'底'}[f]||f
-      if(typeof appAlert==='function') appAlert('おすすめ: '+fn+'面 '+(r+1)+'行'+(c+1)+'列 (色'+_cubeGrid[f][r][c]+') のかたまり', { icon:'💡', title:'💡 ヒント' })
+      const fn=({F:1,R:1,Bk:1,L:1,T:1,Bo:1}[f]) ? _pm('face'+f) : f
+      if(typeof appAlert==='function') appAlert(_pm('cubeHint',{f:fn,r:r+1,c:c+1,k:_cubeGrid[f][r][c]}), { icon:'💡', title:_pm('hintT') })
       return
     }
   }
-  if(typeof appAlert==='function') appAlert('消せる場所がありません', { icon:'💡' })
+  if(typeof appAlert==='function') appAlert(_pm('noClear'), { icon:'💡' })
 }
 // 自動: 一番大きいグループを消す
 function cubeAutoStep(){
@@ -34116,7 +34646,7 @@ function checkCubeUnlock(){
   cubeUnlocked = true
   saveCubeUnlock()
   if(typeof updateCubeOptVisibility==='function') updateCubeOptVisibility()
-  try { if(typeof appAlert==='function') appAlert('🧊 立体モード アンロック！\n\nその他モードのモード選択から遊べます。', { icon:'🧊', title:'🧊 アンロック' }) } catch(e){}
+  try { if(typeof appAlert==='function') appAlert(_pm('unCube'), { icon:'🧊', title:'🧊 ' + _pm('unlockT') }) } catch(e){}
 }
 
 // =====================================================================
@@ -34256,7 +34786,7 @@ function hexClearAll(){
 // ヒント: 一番大きいかたまりを盤面で光らせる
 function hexHint(){
   const g = _hexBestGroup()
-  if(!g){ if(typeof appAlert==='function') appAlert('消せる場所がありません。特殊アイテムで打開してください。', { icon:'💡' }); return }
+  if(!g){ if(typeof appAlert==='function') appAlert(_pm('noClearItem'), { icon:'💡' }); return }
   _hexHintKeys = {}; g.forEach(function(p){ _hexHintKeys[_hexKey(p[0], p[1])] = true })
   hexRender()
   clearTimeout(_hexHintTimer); _hexHintTimer = setTimeout(function(){ _hexHintKeys = null; if(isHexActive()) hexRender() }, 2500)
@@ -34323,7 +34853,7 @@ function checkHexUnlock(){
   hexUnlocked = true
   saveHexUnlock()
   updateHexOptVisibility()
-  try { if(typeof appAlert==='function') appAlert('⬡ ヘキサモード アンロック！\n\nその他モードのモード選択から遊べます。', { icon:'⬡', title:'⬡ アンロック' }) } catch(e){}
+  try { if(typeof appAlert==='function') appAlert(_pm('unHexa'), { icon:'⬡', title:'⬡ ' + _pm('unlockT') }) } catch(e){}
 }
 
 // =====================================================================
@@ -34526,7 +35056,7 @@ function checkHardUnlock(){
   if(_hardReq.standard && _hardReq.simple && _hardReq.hardcore){
     hardUnlocked=true; saveHardUnlock()
     if(typeof updateHardOptVisibility==='function') updateHardOptVisibility()
-    try { if(typeof appAlert==='function') appAlert('💀 高難易度モード アンロック！\n\nモード選択から遊べます。', { icon:'💀', title:'💀 アンロック' }) } catch(e){}
+    try { if(typeof appAlert==='function') appAlert(_pm('unHard'), { icon:'💀', title:'💀 ' + _pm('unlockT') }) } catch(e){}
   }
 }
 
@@ -34785,7 +35315,7 @@ function checkRestrictUnlock(){
   restrictUnlocked=true; saveRestrictUnlock()
   if(typeof updateRestrictOptVisibility==='function') updateRestrictOptVisibility()
   if(window._bdImporting) return   // セーブデータの読み込みで解禁した分は通知しない
-  try { if(typeof appAlert==='function') appAlert('🎯 制限モード アンロック！\n\n実績100個達成！モード選択から遊べます。', { icon:'🎯', title:'🎯 アンロック' }) } catch(e){}
+  try { if(typeof appAlert==='function') appAlert(_pm('unRestrict'), { icon:'🎯', title:'🎯 ' + _pm('unlockT') }) } catch(e){}
 }
 
 // 🌈 楽園モード: 全消し判定
@@ -40805,7 +41335,7 @@ function _smAfterSettle(){
   try { if(typeof saveAchievements === 'function') saveAchievements() } catch(e){}
   if(_smGrid && !_smHasMove(_smGrid)){
     _smBusy=true
-    if(typeof appAlert==='function') appAlert('🧩 どこを入れ替えても消せなくなりました。\n破壊数: ' + (Number(score)||0) + '\n\n新しい盤面で再開します。', { icon:'🏁', title:'特別モード 終了' })
+    if(typeof appAlert==='function') appAlert(_pm('spStuck',{s:(Number(score)||0)}), { icon:'🏁', title:_pm('spEndT') })
     setTimeout(function(){ _smBusy=false; _smStart(true) }, 100)
   }
 }
@@ -40876,7 +41406,7 @@ let _smHintCells=null
 function _smHint(){
   _smHintCells=null
   const mv=_smFindMove(_smGrid)
-  if(!mv){ if(typeof appAlert==='function') appAlert('有効な手がありません。シャッフルをどうぞ。', { icon:'🧩' }); return }
+  if(!mv){ if(typeof appAlert==='function') appAlert(_pm('noMoveShuffle'), { icon:'🧩' }); return }
   _smHintCells={}
   _smHintCells[mv[0]+','+mv[1]]=true
   _smHintCells[mv[2]+','+mv[3]]=true
@@ -44583,7 +45113,7 @@ function applyLastHope(r, c){
   }
   // ☠️ 毒源は最後の希望でも消せない
   if(typeof isPoisonSource === 'function' && isPoisonSource(r, c)){
-    if(typeof appAlert === 'function') appAlert('☠️ 毒源は消せません。', { icon:'☠️' }); else alert('毒源は消せません')
+    if(typeof appAlert === 'function') appAlert(_pm('poison'), { icon:'☠️' }); else alert(_pm('poison'))
     return false
   }
   let cell = grid[r][c]
@@ -45898,7 +46428,7 @@ function importSaveData(){
   if(_sv.tampered){
     resultDiv.textContent = '⚠️ セーブデータの改ざん (または破損) を検出したため、読み込みませんでした。'
     resultDiv.style.color = 'red'
-    try { if(typeof appAlert === 'function') appAlert('⚠️ セーブデータの改ざん (または破損) を検出したため、読み込みませんでした。', { icon:'🔏' }) } catch(e){}
+    try { if(typeof appAlert === 'function') appAlert(_pm('saveTamper'), { icon:'🔏' }) } catch(e){}
     return
   }
   if(_sv.ok){
@@ -45909,7 +46439,7 @@ function importSaveData(){
     if(!_legacyOk){
       resultDiv.textContent = '⚠️ 署名のない古い形式のセーブデータは、改ざん防止のため読み込めません。最新版で書き出したデータを使ってください。'
       resultDiv.style.color = 'red'
-      try { if(typeof appAlert === 'function') appAlert('⚠️ 署名のない古い形式のセーブデータは、改ざん防止のため読み込めません。\n最新版で書き出したデータ (またはクラウドセーブ) を使ってください。', { icon:'🔏' }) } catch(e){}
+      try { if(typeof appAlert === 'function') appAlert(_pm('saveOld'), { icon:'🔏' }) } catch(e){}
       return
     }
     try {
@@ -46835,6 +47365,7 @@ const I18N = {
     maintEnd:        '✅ サーバーメンテナンスが終了しました。\nオンライン機能を使うにはアプリを再起動してください。',
     maintBlocked:    'はサーバーメンテナンス中のため利用できません',
     othersRules:     '📖 ルール説明',
+    othersGlossary:  '📚 用語集',
     othersSaveData:  '💾 セーブデータ',
     othersApk:       '📱 アプリ版',
     othersHallOfFame:'🏅 殿堂入り記録',
@@ -49411,6 +49942,7 @@ const I18N = {
     maintEnd:        '✅ Server maintenance has ended.\nRestart the app to use online features again.',
     maintBlocked:    ' is unavailable during server maintenance',
     othersRules:     '📖 Rules',
+    othersGlossary:  '📚 Glossary',
     othersSaveData:  '💾 Save Data',
     othersApk:       '📱 App Version',
     othersHallOfFame:'🏅 Hall of Fame',
@@ -51896,6 +52428,7 @@ const I18N = {
     maintEnd:        '✅ 서버 점검이 끝났습니다.\n온라인 기능을 사용하려면 앱을 다시 시작하세요.',
     maintBlocked:    '은(는) 서버 점검 중에는 사용할 수 없습니다',
     othersRules:     '📖 규칙 설명',
+    othersGlossary:  '📚 용어집',
     othersSaveData:  '💾 세이브 데이터',
     othersApk:       '📱 앱 버전',
     othersHallOfFame:'🏅 명예의 전당',
@@ -54375,6 +54908,7 @@ const I18N = {
     maintEnd:        '✅ 服务器维护已结束。\n请重启应用以使用在线功能。',
     maintBlocked:    '在服务器维护期间无法使用',
     othersRules:     '📖 规则说明',
+    othersGlossary:  '📚 术语表',
     othersSaveData:  '💾 存档数据',
     othersApk:       '📱 应用版本',
     othersHallOfFame:'🏅 名人堂',
@@ -58604,6 +59138,10 @@ window.addEventListener('load', function(){
                background:linear-gradient(135deg,#4a6fa5,#2d4a7a);color:white;transition:all 0.2s;">
         📖 ルール説明
       </button>
+      <button data-i18n="othersGlossary" onclick="closeOthersModal();openGlossary();" style="padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;
+               background:linear-gradient(135deg,#7c3aed,#4c1d95);color:white;transition:all 0.2s;">
+        📚 用語集
+      </button>
       <button data-i18n="othersSaveData" onclick="closeOthersModal();openSaveDataModal();" style="padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;
                background:linear-gradient(135deg,#f7971e,#ffd200);color:#5c3a00;transition:all 0.2s;">
         💾 セーブデータ
@@ -58957,7 +59495,7 @@ const VS_T = {
     createFail:'作成に失敗しました', joinFail:'入室に失敗しました', startFail:'開始に失敗しました',
     startSoon:'⚔️ まもなく開始', go:'スタート！', startIn:'⚔️ 開始まで {s}', resumed:'🔁 対戦に復帰しました', eliminated:'💀 脱落！ トップとの差が{g}を超えました',
     iceAtk:'❄️ {n} が500破壊！ 氷ブロック×3', bombAtk:'❄️ {n} の大爆弾！ digitScore -500', rescue:'🆘 盤面が詰みました！ 救済アイテム +1（アイテム使用で解消）', opponent:'相手',
-    result:'🏁 対戦結果', youWin:'🎉 あなたの勝ち！', winnerIs:'👑 {n} の勝ち', localResult:'⚠️ ホストからの終了合図が届かなかったため、この端末で結果を集計しました',
+    result:'🏁 対戦結果', youWin:'🎉 あなたの勝ち！', winnerIs:'👑 {n} の勝ち', localResult:'⚠️ ホストからの終了合図が届かなかったため、この端末で結果を集計しました', roomGoneResult:'⚠️ ホストが部屋を閉じたため、最後に受け取ったスコアでこの端末が結果を集計しました',
     resumeQ:'前回のVS対戦がまだ続いています（残り約{s}秒）。\n対戦に戻りますか？', resumeTitle:'⚔️ 対戦に復帰', alreadyEnded:'対戦はすでに終了しています。', modeTitle:'⚔️ VSモード',
     roomClosedLobby:'部屋が閉じられました（ホストが退室しました）', roomClosed:'ホストが退室したため、部屋が閉じられました。\n通常モードに戻ります。',
     eLogin:'ログインが必要です', eBlocked:'🚫 このアカウントは利用制限中のため、オンライン対戦は利用できません', eCreate:'部屋の作成に失敗しました。もう一度お試しください',
@@ -58979,7 +59517,7 @@ const VS_T = {
     createFail:'Could not create the room', joinFail:'Could not join the room', startFail:'Could not start the match',
     startSoon:'⚔️ Starting soon', go:'GO!', startIn:'⚔️ Starts in {s}', resumed:'🔁 Rejoined the match', eliminated:'💀 Eliminated! You fell more than {g} behind the leader',
     iceAtk:'❄️ {n} hit 500 destroys! Ice blocks ×3', bombAtk:'❄️ {n}’s big bomb! digitScore -500', rescue:'🆘 Board stuck! Rescue item +1 (use an item to clear it)', opponent:'Opponent',
-    result:'🏁 Match result', youWin:'🎉 You win!', winnerIs:'👑 {n} wins', localResult:'⚠️ The host’s end signal did not arrive, so this device tallied the result',
+    result:'🏁 Match result', youWin:'🎉 You win!', winnerIs:'👑 {n} wins', localResult:'⚠️ The host’s end signal did not arrive, so this device tallied the result', roomGoneResult:'⚠️ The host closed the room, so this device tallied the result from the last scores received',
     resumeQ:'Your last VS match is still running (about {s}s left).\nRejoin the match?', resumeTitle:'⚔️ Rejoin match', alreadyEnded:'The match has already ended.', modeTitle:'⚔️ VS Mode',
     roomClosedLobby:'The room was closed (the host left)', roomClosed:'The host left, so the room was closed.\nReturning to Standard mode.',
     eLogin:'You need to log in', eBlocked:'🚫 This account is restricted and cannot use online VS', eCreate:'Could not create the room. Please try again',
@@ -59001,7 +59539,7 @@ const VS_T = {
     createFail:'방을 만들지 못했습니다', joinFail:'입장하지 못했습니다', startFail:'시작하지 못했습니다',
     startSoon:'⚔️ 곧 시작', go:'스타트!', startIn:'⚔️ 시작까지 {s}', resumed:'🔁 대전에 복귀했습니다', eliminated:'💀 탈락! 1위와의 차이가 {g}을(를) 넘었습니다',
     iceAtk:'❄️ {n} 님이 500 파괴! 얼음 블록×3', bombAtk:'❄️ {n} 님의 대폭탄! digitScore -500', rescue:'🆘 보드가 막혔습니다! 구제 아이템 +1 (아이템 사용으로 해소)', opponent:'상대',
-    result:'🏁 대전 결과', youWin:'🎉 당신의 승리!', winnerIs:'👑 {n} 님의 승리', localResult:'⚠️ 호스트의 종료 신호가 오지 않아 이 기기에서 결과를 집계했습니다',
+    result:'🏁 대전 결과', youWin:'🎉 당신의 승리!', winnerIs:'👑 {n} 님의 승리', localResult:'⚠️ 호스트의 종료 신호가 오지 않아 이 기기에서 결과를 집계했습니다', roomGoneResult:'⚠️ 호스트가 방을 닫아, 마지막으로 받은 점수로 이 기기에서 결과를 집계했습니다',
     resumeQ:'지난 VS 대전이 아직 진행 중입니다 (약 {s}초 남음).\n대전에 복귀할까요?', resumeTitle:'⚔️ 대전 복귀', alreadyEnded:'대전은 이미 끝났습니다.', modeTitle:'⚔️ VS 모드',
     roomClosedLobby:'방이 닫혔습니다 (호스트가 퇴장했습니다)', roomClosed:'호스트가 퇴장하여 방이 닫혔습니다.\n일반 모드로 돌아갑니다.',
     eLogin:'로그인이 필요합니다', eBlocked:'🚫 이 계정은 이용이 제한되어 인터넷 대전을 이용할 수 없습니다', eCreate:'방을 만들지 못했습니다. 다시 시도해 주세요',
@@ -59023,7 +59561,7 @@ const VS_T = {
     createFail:'创建失败', joinFail:'加入失败', startFail:'开始失败',
     startSoon:'⚔️ 即将开始', go:'开始！', startIn:'⚔️ 距开始 {s}', resumed:'🔁 已回到对战', eliminated:'💀 淘汰！与第一名的差距超过了{g}',
     iceAtk:'❄️ {n} 破坏了500个！冰块×3', bombAtk:'❄️ {n} 的大炸弹！digitScore -500', rescue:'🆘 棋盘卡死了！救济道具 +1（使用道具即可解除）', opponent:'对手',
-    result:'🏁 对战结果', youWin:'🎉 你赢了！', winnerIs:'👑 {n} 获胜', localResult:'⚠️ 未收到房主的结束信号，已在本设备上统计结果',
+    result:'🏁 对战结果', youWin:'🎉 你赢了！', winnerIs:'👑 {n} 获胜', localResult:'⚠️ 未收到房主的结束信号，已在本设备上统计结果', roomGoneResult:'⚠️ 房主关闭了房间，已根据最后收到的分数在本设备上统计结果',
     resumeQ:'上一场VS对战仍在进行中（约剩{s}秒）。\n要回到对战吗？', resumeTitle:'⚔️ 回到对战', alreadyEnded:'对战已经结束。', modeTitle:'⚔️ VS模式',
     roomClosedLobby:'房间已关闭（房主已退出）', roomClosed:'房主已退出，房间已关闭。\n返回普通模式。',
     eLogin:'需要登录', eBlocked:'🚫 此账号已被限制，无法使用在线对战', eCreate:'创建房间失败，请重试',
@@ -60191,7 +60729,7 @@ function _vsShowResult(players, ctx){
   html += '<h2 style="text-align:center;margin:0 0 4px;color:#fff;">' + vt('result') + '</h2>'
   html += '<div style="text-align:center;font-size:20px;font-weight:bold;margin:10px 0;color:'+(iWon?'#ffd93d':'#bbb')+';">'+(iWon?vt('youWin'):vt('winnerIs', { n: _vsEsc(winner?winner.name:'?') }))+'</div>'
   if(ctx && ctx.localTally){
-    html += '<div style="font-size:11px;color:#fbbf24;text-align:center;line-height:1.5;margin:4px 0;">' + vt('localResult') + '</div>'
+    html += '<div style="font-size:11px;color:#fbbf24;text-align:center;line-height:1.5;margin:4px 0;">' + vt(ctx.roomGone ? 'roomGoneResult' : 'localResult') + '</div>'
   }
   html += '<div style="display:flex;flex-direction:column;gap:6px;margin:14px 0;">'
   players.forEach((p,i)=>{
@@ -60289,6 +60827,7 @@ function _vsRemoveHud(){
 
 // Firebase購読からの更新を受けてUIを描画
 window.onVsRoomUpdate = function(room, ctx){
+  const _prevRoom = _vsLastRoom
   _vsLastRoom = room
   // 部屋が消えた (ホスト退室など)
   //   以前は画面だけメニューに戻し、参加中の部屋コードが残っていたため
@@ -60301,6 +60840,14 @@ window.onVsRoomUpdate = function(room, ctx){
     _vsLastRoom = null
     // 結果画面を見ている途中なら、閉じる操作でそのまま通常モードへ戻るので触らない
     if(prev === 'ended') return
+    // ⚔️ 対戦中/時間切れ後の集計待ちに部屋が消えた (ホストが先に閉じた・退室した):
+    //    以前は結果を出さずに通常モードへ戻していた。最後に受け取った状態で結果を集計して表示する。
+    if((prev === 'playing' || prev === 'ending') && _prevRoom && _prevRoom.players && Object.keys(_prevRoom.players).length){
+      const m0 = document.getElementById('vsModal')
+      if(m0){ m0.classList.remove('open'); m0.setAttribute('aria-hidden','true') }
+      _vsFinishMatch(_prevRoom, { localTally: true, roomGone: true })
+      return
+    }
     _vsMatchState = 'idle'
     const m = document.getElementById('vsModal')
     const lobbyOpen = m && m.classList.contains('open')
@@ -60737,7 +61284,7 @@ async function _nwDecrypt(pw, B){
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name:'AES-GCM', iv:_nwB64(B.i) }, key, _nwB64(B.d)))
 }
 function _nwCopy(text, label){
-  const done = function(){ if(typeof appAlert === 'function') appAlert('📋 ' + label + 'をコピーしました', { icon:'📋' }) }
+  const done = function(){ if(typeof appAlert === 'function') appAlert(_pm('copied',{l:label}), { icon:'📋' }) }
   try {
     if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done).catch(function(){ _logCopyFallback(text); done() }) }
     else { _logCopyFallback(text); done() }
@@ -61538,6 +62085,18 @@ window._afterGameLoaded = function(fn){
 
 // 💳 起動時: 課金記録の未受取分を無料付与 (初期化後などに💎/追加要素/貢献ptを自動で戻す)
 try { window._afterGameLoaded(function(){ if(typeof window._applyPurchaseRecordGrant === 'function') window._applyPurchaseRecordGrant(); }); } catch(e){}
+// 🔑 ゲーム終了ごとに「遊んだ後のログインのおすすめ」を数える (最後に定義された endGame を包む)
+try { window._afterGameLoaded(function(){
+  if(typeof window.endGame !== 'function' || window.endGame._loginNudge) return
+  const _orig = window.endGame
+  window.endGame = function(){
+    const _m = (typeof currentMode !== 'undefined') ? currentMode : ''
+    const r = _orig.apply(this, arguments)
+    try { window._loginNudgeAfterGame(_m) } catch(e){}
+    return r
+  }
+  window.endGame._loginNudge = true
+}); } catch(e){}
 // 💳 ゲームの準備ができたらネイティブに知らせる → 溜めていた購入・持っている購入が届く
 try { window._afterGameLoaded(function(){ try { if(window.AndroidBilling && typeof window.AndroidBilling.ready === 'function') window.AndroidBilling.ready(); } catch(e){} }); } catch(e){}
 
