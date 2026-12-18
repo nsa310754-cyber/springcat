@@ -8136,6 +8136,7 @@ Tブロック専用: 1</div>
     <!-- スクロール可能なマップコンテナ -->
     <div id="treeMapScroll" style="overflow:auto;max-height:72vh;border-radius:10px;background:rgba(0,0,0,0.2);-webkit-overflow-scrolling:touch;">
       <div id="treeMapInner" style="position:relative;width:1480px;height:1980px;">
+        <canvas id="treeMapCanvas" style="position:absolute;top:0;left:0;width:1480px;height:1980px;pointer-events:none;"></canvas>
         <svg id="treeMapSvg" width="1480" height="1980" style="position:absolute;top:0;left:0;pointer-events:none;"></svg>
         <div id="treeMapNodes" style="position:absolute;top:0;left:0;width:100%;height:100%;"></div>
       </div>
@@ -68879,7 +68880,122 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
     const d = document.getElementById('treeMapDetail'); if(d) d.style.display = 'none'
   }
 
+  // 🎨 木ノードマップの背景に canvas で「木」の絵を描く (幹・枝・葉・根)。
+  //    枝はノードの接続線に沿って描くので、どのノードがどこに繋がっているかが木の形で分かる。
+  //    絵は固定 (シード付き乱数) なので開くたびに同じ木になる。一度描いたら再利用。
+  let _treeArtDrawn = false
+  function _treeArtRng(seed){ return function(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+  function _drawTreeArt(){
+    if(_treeArtDrawn) return
+    const cv = document.getElementById('treeMapCanvas'); if(!cv || !cv.getContext) return
+    const W = 1480, H = 1980
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
+    try{ cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr) }catch(e){ cv.width = W; cv.height = H }
+    const ctx = cv.getContext('2d'); if(!ctx) return
+    ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0)
+    const rnd = _treeArtRng(20240521)
+    const gy = TREE_GROUND_Y * 64 + 24
+    const P = function(map, id){ return _tmPx(map[id]) }
+
+    // --- 空 ---
+    let g = ctx.createLinearGradient(0, 0, 0, gy)
+    g.addColorStop(0, '#0b1f33'); g.addColorStop(0.55, '#123a4a'); g.addColorStop(1, '#2b5e4a')
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, gy)
+    // 星
+    for(let i = 0; i < 90; i++){ ctx.fillStyle = 'rgba(255,255,255,' + (0.25 + rnd() * 0.5) + ')'; ctx.beginPath(); ctx.arc(rnd() * W, rnd() * gy * 0.55, 0.6 + rnd() * 1.4, 0, Math.PI * 2); ctx.fill() }
+    // 月
+    ctx.fillStyle = 'rgba(254,249,195,0.85)'; ctx.beginPath(); ctx.arc(1330, 120, 46, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = 'rgba(11,31,51,0.9)'; ctx.beginPath(); ctx.arc(1350, 108, 40, 0, Math.PI * 2); ctx.fill()
+
+    // --- 地面 (土) ---
+    g = ctx.createLinearGradient(0, gy, 0, H)
+    g.addColorStop(0, '#5b3a1e'); g.addColorStop(0.35, '#3f2914'); g.addColorStop(1, '#1f140a')
+    ctx.fillStyle = g; ctx.fillRect(0, gy, W, H - gy)
+    // 地層の線と小石
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 2
+    for(let k = 1; k <= 4; k++){ const yy = gy + k * 90; ctx.beginPath(); ctx.moveTo(0, yy); for(let x = 0; x <= W; x += 40) ctx.lineTo(x, yy + Math.sin(x / 90 + k) * 8); ctx.stroke() }
+    for(let i = 0; i < 70; i++){ ctx.fillStyle = 'rgba(' + (120 + rnd() * 50 | 0) + ',' + (100 + rnd() * 40 | 0) + ',' + (80 + rnd() * 30 | 0) + ',0.45)'; ctx.beginPath(); ctx.ellipse(rnd() * W, gy + 30 + rnd() * (H - gy - 40), 4 + rnd() * 9, 3 + rnd() * 6, rnd() * 3, 0, Math.PI * 2); ctx.fill() }
+    // 芝生の帯 + 草
+    ctx.fillStyle = '#3f7a2c'; ctx.fillRect(0, gy - 6, W, 14)
+    ctx.strokeStyle = '#65a30d'; ctx.lineWidth = 2
+    for(let x = 0; x < W; x += 7){ const h = 8 + rnd() * 14; ctx.beginPath(); ctx.moveTo(x, gy + 2); ctx.quadraticCurveTo(x + (rnd() - 0.5) * 8, gy - h * 0.6, x + (rnd() - 0.5) * 10, gy - h); ctx.stroke() }
+
+    // --- 枝/根を描く共通処理 (先細りの台形 + 影 + ハイライト) ---
+    function limb(a, b, wa, wb, col, dark, light){
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len
+      ctx.fillStyle = dark
+      ctx.beginPath(); ctx.moveTo(a.x + nx * (wa / 2 + 2), a.y + ny * (wa / 2 + 2)); ctx.lineTo(b.x + nx * (wb / 2 + 2), b.y + ny * (wb / 2 + 2)); ctx.lineTo(b.x - nx * (wb / 2 + 2), b.y - ny * (wb / 2 + 2)); ctx.lineTo(a.x - nx * (wa / 2 + 2), a.y - ny * (wa / 2 + 2)); ctx.closePath(); ctx.fill()
+      ctx.beginPath(); ctx.arc(a.x, a.y, wa / 2 + 2, 0, Math.PI * 2); ctx.arc(b.x, b.y, wb / 2 + 2, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = col
+      ctx.beginPath(); ctx.moveTo(a.x + nx * wa / 2, a.y + ny * wa / 2); ctx.lineTo(b.x + nx * wb / 2, b.y + ny * wb / 2); ctx.lineTo(b.x - nx * wb / 2, b.y - ny * wb / 2); ctx.lineTo(a.x - nx * wa / 2, a.y - ny * wa / 2); ctx.closePath(); ctx.fill()
+      ctx.beginPath(); ctx.arc(a.x, a.y, wa / 2, 0, Math.PI * 2); ctx.arc(b.x, b.y, wb / 2, 0, Math.PI * 2); ctx.fill()
+      // 木肌のハイライト
+      ctx.strokeStyle = light; ctx.lineWidth = Math.max(1, Math.min(wa, wb) * 0.18)
+      ctx.beginPath(); ctx.moveTo(a.x + nx * wa * 0.22, a.y + ny * wa * 0.22); ctx.lineTo(b.x + nx * wb * 0.22, b.y + ny * wb * 0.22); ctx.stroke()
+    }
+    function leaves(cx, cy, r, n, palette){
+      for(let i = 0; i < n; i++){
+        const ang = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r
+        const x = cx + Math.cos(ang) * d, y = cy + Math.sin(ang) * d * 0.8
+        ctx.fillStyle = palette[(rnd() * palette.length) | 0]
+        ctx.beginPath(); ctx.arc(x, y, r * (0.22 + rnd() * 0.25), 0, Math.PI * 2); ctx.fill()
+      }
+    }
+    const LEAF = ['rgba(21,83,45,0.92)', 'rgba(22,101,52,0.92)', 'rgba(21,128,61,0.9)', 'rgba(34,139,60,0.88)', 'rgba(20,70,40,0.95)']
+    const LEAF_HI = ['rgba(74,222,128,0.35)', 'rgba(134,239,172,0.28)']
+
+    // --- 本体の木 ---
+    // ノードの深さ (tn1 からの距離) で枝の太さを決める
+    const depth = { tn1: 0 }, ch = {}
+    for(const n in TREE_NODE_REQ_MAP) (TREE_NODE_REQ_MAP[n] || []).forEach(function(r){ (ch[r] = ch[r] || []).push(n) })
+    const q = ['tn1']
+    while(q.length){ const c = q.shift(); (ch[c] || []).forEach(function(n){ if(depth[n] === undefined){ depth[n] = depth[c] + 1; q.push(n) } }) }
+    const wOf = function(id){ const d = depth[id] === undefined ? 8 : depth[id]; return Math.max(5, 26 - d * 2.2) }
+    const isRoot = function(id){ return TREE_MAP_POS[id] && TREE_MAP_POS[id][1] > TREE_GROUND_Y }
+    const t1 = P(TREE_MAP_POS, 'tn1')
+    // 葉 (樹冠): 地上で幹より上のノードのまわりに葉の塊
+    const canopy = Object.keys(TREE_MAP_POS).filter(function(id){ return TREE_MAP_POS[id][1] <= 13.6 })
+    canopy.forEach(function(id){ const p = P(TREE_MAP_POS, id); leaves(p.x, p.y - 6, 78, 16, LEAF) })
+    // 葉の隙間を埋める内側の塊
+    canopy.forEach(function(id){ const p = P(TREE_MAP_POS, id); const c = P(TREE_MAP_POS, 'tn25'); leaves((p.x + c.x) / 2, (p.y + c.y) / 2, 70, 10, LEAF) })
+    // 根 (地中)
+    const edges = _treeMapEdges()
+    edges.forEach(function(e){ if(isRoot(e[1])){ const a = P(TREE_MAP_POS, e[0]), b = P(TREE_MAP_POS, e[1]); limb(a, b, isRoot(e[0]) ? wOf(e[0]) * 0.8 : 22, wOf(e[1]) * 0.7, '#7a5230', 'rgba(20,10,4,0.6)', 'rgba(214,170,120,0.35)') } })
+    // 幹: 地面から上へ先細り (tn5 → tn1 → tn2 → tn22 → tn25 → tn34 → tn50 → tn55)
+    const trunk = ['tn5', 'tn1', 'tn2', 'tn22', 'tn25', 'tn34', 'tn50', 'tn55']
+    const base = { x: t1.x, y: gy + 10 }
+    // 根元の張り出し
+    ctx.fillStyle = '#5b3a1e'; ctx.beginPath(); ctx.moveTo(base.x - 70, gy + 8); ctx.quadraticCurveTo(base.x - 30, gy - 30, base.x - 26, gy - 90); ctx.lineTo(base.x + 26, gy - 90); ctx.quadraticCurveTo(base.x + 30, gy - 30, base.x + 70, gy + 8); ctx.closePath(); ctx.fill()
+    let prev = base, pw = 58
+    trunk.forEach(function(id, i){ const p = P(TREE_MAP_POS, id); const w = Math.max(14, 56 - i * 6); limb(prev, p, pw, w, '#6b4423', 'rgba(25,12,4,0.55)', 'rgba(222,184,135,0.35)'); prev = p; pw = w })
+    // 枝 (地上の全接続)
+    edges.forEach(function(e){ if(isRoot(e[1])) return; const a = P(TREE_MAP_POS, e[0]), b = P(TREE_MAP_POS, e[1]); limb(a, b, wOf(e[0]), wOf(e[1]), '#7c4f2b', 'rgba(25,12,4,0.5)', 'rgba(222,184,135,0.35)') })
+    // 葉のハイライトと実 (枝の上に少しだけ)
+    canopy.forEach(function(id){ const p = P(TREE_MAP_POS, id); for(let i = 0; i < 3; i++){ ctx.fillStyle = LEAF_HI[i % 2]; ctx.beginPath(); ctx.arc(p.x + (rnd() - 0.5) * 120, p.y - 40 + (rnd() - 0.5) * 60, 10 + rnd() * 12, 0, Math.PI * 2); ctx.fill() } if(rnd() < 0.35){ ctx.fillStyle = 'rgba(248,113,113,0.85)'; ctx.beginPath(); ctx.arc(p.x + (rnd() - 0.5) * 90, p.y + 30 + rnd() * 20, 6, 0, Math.PI * 2); ctx.fill() } })
+
+    // --- ミニ木 (左下の小さな木) ---
+    if(typeof MINI_TREE_NODE_REQ === 'object'){
+      const mc = ['m6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'm13']
+      mc.forEach(function(id){ if(MINI_MAP_POS[id]){ const p = P(MINI_MAP_POS, id); leaves(p.x, p.y - 8, 54, 10, LEAF) } })
+      _miniTreeMapEdges().forEach(function(e){ const a = P(MINI_MAP_POS, e[0]), b = P(MINI_MAP_POS, e[1]); const under = MINI_MAP_POS[e[1]][1] > TREE_GROUND_Y; limb(a, b, under ? 10 : 12, under ? 6 : 8, under ? '#7a5230' : '#7c4f2b', 'rgba(25,12,4,0.5)', 'rgba(222,184,135,0.3)') })
+    }
+    // --- 木の苗 (右側の若木) ---
+    leaves(P(SEEDLING_MAP_POS, 's8').x, P(SEEDLING_MAP_POS, 's7').y - 20, 95, 26, ['rgba(77,124,15,0.9)', 'rgba(101,163,13,0.85)', 'rgba(63,98,18,0.92)'])
+    _seedlingMapEdges().forEach(function(e){ const a = P(SEEDLING_MAP_POS, e[0]), b = P(SEEDLING_MAP_POS, e[1]); limb(a, b, 11, 7, '#8b5e34', 'rgba(25,12,4,0.5)', 'rgba(222,184,135,0.3)') })
+    // --- 木の芽 (小さな双葉) ---
+    SPROUT_MAP_EDGES.forEach(function(e){ const a = P(SPROUT_MAP_POS, e[0]), b = P(SPROUT_MAP_POS, e[1]); limb(a, b, 7, 5, '#65a30d', 'rgba(20,40,10,0.5)', 'rgba(190,242,100,0.4)') })
+    ;[3, 4].forEach(function(id){ const p = P(SPROUT_MAP_POS, id); ctx.fillStyle = 'rgba(132,204,22,0.85)'; ctx.beginPath(); ctx.ellipse(p.x - 26, p.y - 6, 20, 9, -0.5, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(p.x + 26, p.y - 6, 20, 9, 0.5, 0, Math.PI * 2); ctx.fill() })
+    _treeArtDrawn = true
+  }
+  // 接続線: 暗い縁取り + 明るい線 (購入済み同士=緑 / 片方購入=黄 / 未購入=クリーム) で枝の上でも見える
+  function _tmEdgeLine(pa, pb, st){
+    const col = st === 2 ? '#86efac' : (st === 1 ? '#fde68a' : '#f5e6c8')
+    return `<line x1="${pa.x}" y1="${pa.y}" x2="${pb.x}" y2="${pb.y}" stroke="rgba(0,0,0,0.6)" stroke-width="6" stroke-linecap="round"/>`
+         + `<line x1="${pa.x}" y1="${pa.y}" x2="${pb.x}" y2="${pb.y}" stroke="${col}" stroke-width="2.6" stroke-linecap="round"${st === 0 ? ' stroke-dasharray="7 5"' : ''}/>`
+  }
+
   function renderTreeMap(){
+    try{ _drawTreeArt() }catch(e){}
     if(typeof renderTreeSprout === 'function') renderTreeSprout()   // 🌱 木の芽ノード
     const svg = document.getElementById('treeMapSvg')
     const nodesC = document.getElementById('treeMapNodes')
@@ -68887,29 +69003,28 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
     // 地面ライン
     const groundPy = TREE_GROUND_Y*64 + 24
     let svgHtml = ''
-    svgHtml += `<line x1="0" y1="${groundPy}" x2="1120" y2="${groundPy}" stroke="#a3704a" stroke-width="3" stroke-dasharray="2 6" opacity="0.7"/>`
     // 本体の枝線
     _treeMapEdges().forEach(([a,b]) => {
       const pa = _tmPx(TREE_MAP_POS[a]), pb = _tmPx(TREE_MAP_POS[b])
-      svgHtml += `<line x1="${pa.x}" y1="${pa.y}" x2="${pb.x}" y2="${pb.y}" stroke="#6b4f2a" stroke-width="3" opacity="0.85"/>`
+      svgHtml += _tmEdgeLine(pa, pb, (_treeNodeState(a) === 'owned' ? 1 : 0) + (_treeNodeState(b) === 'owned' ? 1 : 0))
     })
     // ミニ木ノードの枝線
     _miniTreeMapEdges().forEach(([a,b]) => {
       if(!MINI_MAP_POS[a]||!MINI_MAP_POS[b]) return
       const pa = _tmPx(MINI_MAP_POS[a]), pb = _tmPx(MINI_MAP_POS[b])
-      svgHtml += `<line x1="${pa.x}" y1="${pa.y}" x2="${pb.x}" y2="${pb.y}" stroke="#4d7c2a" stroke-width="2.5" opacity="0.8"/>`
+      const _mo = function(k){ return (typeof isMiniTreeNodePurchased === 'function' && isMiniTreeNodePurchased(k)) ? 1 : 0 }
+      svgHtml += _tmEdgeLine(pa, pb, _mo(a) + _mo(b))
     })
     // 🌱 木の苗ノードの枝線
     _seedlingMapEdges().forEach(([a,b]) => {
       const pa = _tmPx(SEEDLING_MAP_POS[a]), pb = _tmPx(SEEDLING_MAP_POS[b])
-      svgHtml += `<line x1="${pa.x}" y1="${pa.y}" x2="${pb.x}" y2="${pb.y}" stroke="#65a30d" stroke-width="2.5" opacity="0.8"/>`
+      svgHtml += _tmEdgeLine(pa, pb, (isSeedlingPurchased(a) ? 1 : 0) + (isSeedlingPurchased(b) ? 1 : 0))
     })
     // 🌱 木の芽ノードの枝線 (最初から常時表示。未解禁時も薄く描画)
     SPROUT_MAP_EDGES.forEach(([a,b]) => {
       const pa = _tmPx(SPROUT_MAP_POS[a]), pb = _tmPx(SPROUT_MAP_POS[b])
       const oa = isTsproutOwned(a), ob = isTsproutOwned(b)
-      const col = (oa&&ob) ? '#4ade80' : ((oa||ob) ? 'rgba(34,197,94,0.75)' : '#3f6212')
-      svgHtml += `<line x1="${pa.x}" y1="${pa.y}" x2="${pb.x}" y2="${pb.y}" stroke="${col}" stroke-width="3" opacity="0.85"/>`
+      svgHtml += _tmEdgeLine(pa, pb, (oa ? 1 : 0) + (ob ? 1 : 0))
     })
     svg.innerHTML = svgHtml
 
