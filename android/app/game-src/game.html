@@ -37108,8 +37108,8 @@ function _cdMult(){
   let m = 1
   if(_cdN('c_mult'))   m *= 1 + 0.1 * _cdN('c_mult')
   if(_cdN('c_constr')) m *= 1 + 0.5 * _cdN('c_constr')
-  if(_cdN('e_mult5'))  m *= 5 * _cdN('e_mult5')
-  if(_cdN('l_all'))    m *= 1.5 * _cdN('l_all')
+  if(_cdN('e_mult5'))  m *= Math.pow(5, _cdN('e_mult5'))      // 重ねるたびに ×5
+  if(_cdN('l_all'))    m *= Math.pow(1.5, _cdN('l_all'))     // 重ねるたびに ×1.5
   if(_cdN('r_mult3'))  m *= 1 + 0.3 * _cdN('r_mult3')
   if(_cd && _cd.gambleWin) m *= Math.pow(1.5, _cd.gambleWin)   // 一か八か: 当たった回数だけ ×1.5
   return m
@@ -37119,6 +37119,12 @@ function _cdExp(){
 }
 function _cdBombRate(){ return Math.min(0.002, 0.0005 * _cdN('c_bomb')) }
 function _cdRainbowRate(){ return Math.min(0.001, 0.0002 * _cdN('c_rainbow')) }
+// 効果が上限に達したカード (選んでも何も変わらない) は候補に出さない
+function _cdCapped(id){
+  if(id === 'c_bomb')    return 0.0005 * _cdN('c_bomb') >= 0.002 - 1e-12      // 4枚で 0.2%
+  if(id === 'c_rainbow') return 0.0002 * _cdN('c_rainbow') >= 0.001 - 1e-12   // 5枚で 0.1%
+  return false
+}
 // [digitScore × 倍率]^指数 (log10空間 / Number上限超えは BigNum)
 function _cdComputeFinal(){
   const v = Math.max(0, +digitScore || 0)
@@ -37229,7 +37235,7 @@ function _cdApply(id){
     case 'r_item':     itemUses = (Number(itemUses) || 0) + 1; break
     case 'r_smallbomb':_cdPlaceCells(10, function(){ return { type:'bomb' } }); break
     case 'r_two': {
-      const pool = CD_CARDS.filter(function(c){ return c.r === 'C' && c.good && !(c.once && _cdN(c.id) > 0) })
+      const pool = CD_CARDS.filter(function(c){ return c.r === 'C' && c.good && !(c.once && _cdN(c.id) > 0) && !_cdCapped(c.id) })
       _cd.lastTwo = []
       for(let k=0;k<2 && pool.length;k++){
         const c = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]
@@ -37282,6 +37288,7 @@ function _cdEligible(rar){
     if(c.once && _cdN(c.id) > 0) return false
     if(c.id === 'c_luck' && _cd.luckNext) return false   // この確率の時はこのカードは出ない
     if(c.id === 'c_unconstr' && !(_cd.blocked && _cd.blocked.length)) return false   // 撤去する工事現場が無い時は出ない
+    if(_cdCapped(c.id)) return false   // 効果が上限のカードは出ない
     return true
   })
 }
@@ -37377,7 +37384,7 @@ window.cardModePick = function(i){
 
 // --- 表示 ---
 const _CD_TXT = {
-  ja:{ legendUp:'🌟 伝説の予感: レジェンド+5%', gWin:'🎲 一か八か: 成功! 得点倍率 ×1.5', gLose:'🎲 一か八か: はずれ…', pickTitle:'🃏 カードを1枚選ぶ', nth:'{n}枚目', owned:'所持', luck:'🍀 幸運の兆し: コモン-10% / レア+10%', epicG:'💜 エピック確定', rar:{C:'コモン',R:'レア',E:'エピック',L:'レジェンド'},
+  ja:{ sumCards:'🃏 このゲームのカード: {n}枚 ({C}{c}・{R}{r}・{E}{e}・{L}{l})', sumMult:'🃏 最終: 得点 ×{m} ^{x}', legendUp:'🌟 伝説の予感: レジェンド+5%', gWin:'🎲 一か八か: 成功! 得点倍率 ×1.5', gLose:'🎲 一か八か: はずれ…', pickTitle:'🃏 カードを1枚選ぶ', nth:'{n}枚目', owned:'所持', luck:'🍀 幸運の兆し: コモン-10% / レア+10%', epicG:'💜 エピック確定', rar:{C:'コモン',R:'レア',E:'エピック',L:'レジェンド'},
        hudCards:'🃏 カード', hudNext:'次のカード', hudNow:'今', hudMult:'得点', listBtn:'🃏 所持カード', listTitle:'🃏 所持カード', none:'まだカードがありません', close:'閉じる',
        bomb:'💣 爆弾出現', rainbow:'🌈 虹出現', bigbomb:'💥 次の大爆弾: 破壊数', got:'獲得',
        n:{ c_mult:['得点倍率UP','得点(数字)倍率 ×(1+0.1×枚数)'], c_exp:['得点指数UP','得点(数字)指数 +0.001×枚数'],
@@ -37388,7 +37395,7 @@ const _CD_TXT = {
            c_box:['箱と引き換え','HP3の箱ブロックを50個出現、代わりに得点指数 +0.05×枚数'], c_top3:['三色一掃','解禁済みの色の上から3色(例:10色なら10・9・8番目)をすべて破壊'],
            r_top3most:['多数派一掃','1・2・3番目に多い色をすべて破壊'], r_item:['通常アイテム','通常アイテム +1'], r_smallbomb:['小爆弾ばらまき','小爆弾をランダムに10個配置'],
            r_exp:['得点指数UP+','得点(数字)指数 +0.01×枚数'], r_two:['コモン2枚','良い効果だけのコモンカードをランダムに2枚獲得'],
-           e_2020:['20×20','盤面を20×20にする (1回だけ選べる)'], e_special:['特殊アイテム','特殊アイテム +1'], e_mult5:['得点倍率×5','得点(数字)倍率 ×(5×枚数)'],
+           e_2020:['20×20','盤面を20×20にする (1回だけ選べる)'], e_special:['特殊アイテム','特殊アイテム +1'], e_mult5:['得点倍率×5','得点(数字)倍率 ×5 (重ねるたびに×5)'],
            e_bigbomb:['大爆弾の周期','破壊数150ごとに大爆弾が1つ出現 (1回だけ選べる)'],
            c_minor:['少数派一掃','一番少ない色をすべて破壊'], c_row:['横一閃','ランダムな横1列を破壊'], c_col:['縦一閃','ランダムな縦1列を破壊'],
            c_bomb3:['爆弾3つ','爆弾をランダムに3個配置'], c_unconstr:['撤去作業','工事現場マスを3つ撤去 (工事現場がある時だけ出る)'], c_gamble:['一か八か','50%で得点倍率 ×1.5 (重ねがけ)、50%で何も起きない'],
@@ -37397,8 +37404,8 @@ const _CD_TXT = {
            e_exp2:['得点指数UP++','得点(数字)指数 +0.02×枚数'], e_half:['半分崩し','盤面の上半分のブロックをすべて破壊'], e_rare2:['レア2枚','レアカードをランダムに2枚獲得'],
            e_legendnext:['伝説の予感','次の選択だけレジェンド確率 +5% (1回だけ選べる)'],
            l_wipe:['大掃除','盤面のブロックをすべて破壊・最後の希望+3・得点指数+0.02×枚数'],
-           l_all:['レジェンド','最後の希望+7・通常アイテム+5・特殊アイテム+3・得点倍率×(1.5×枚数)・指数+0.03×枚数'] } },
-  en:{ legendUp:'🌟 Legend omen: Legend +5%', gWin:'🎲 All or Nothing: Win! Score multiplier x1.5', gLose:'🎲 All or Nothing: no luck...', pickTitle:'🃏 Choose a card', nth:'card #{n}', owned:'Owned', luck:'🍀 Lucky omen: Common -10% / Rare +10%', epicG:'💜 Epic guaranteed', rar:{C:'Common',R:'Rare',E:'Epic',L:'Legend'},
+           l_all:['レジェンド','最後の希望+7・通常アイテム+5・特殊アイテム+3・得点倍率×1.5 (重ねるたびに×1.5)・指数+0.03×枚数'] } },
+  en:{ sumCards:'🃏 Cards this game: {n} ({C} {c}, {R} {r}, {E} {e}, {L} {l})', sumMult:'🃏 Final: score x{m} ^{x}', legendUp:'🌟 Legend omen: Legend +5%', gWin:'🎲 All or Nothing: Win! Score multiplier x1.5', gLose:'🎲 All or Nothing: no luck...', pickTitle:'🃏 Choose a card', nth:'card #{n}', owned:'Owned', luck:'🍀 Lucky omen: Common -10% / Rare +10%', epicG:'💜 Epic guaranteed', rar:{C:'Common',R:'Rare',E:'Epic',L:'Legend'},
        hudCards:'🃏 Cards', hudNext:'Next card', hudNow:'now', hudMult:'Score', listBtn:'🃏 My cards', listTitle:'🃏 My cards', none:'No cards yet', close:'Close',
        bomb:'💣 Bomb rate', rainbow:'🌈 Rainbow rate', bigbomb:'💥 Next big bomb at destroyed', got:'Got',
        n:{ c_mult:['Score Mult Up','Digit score multiplier x(1+0.1 x count)'], c_exp:['Score Exp Up','Digit score exponent +0.001 x count'],
@@ -37409,7 +37416,7 @@ const _CD_TXT = {
            c_box:['Box Deal','50 HP3 box blocks appear, but score exponent +0.05 x count'], c_top3:['Three-Color Sweep','Destroy every block of the 3 newest unlocked colors (e.g. with 10 colors: #10, #9, #8)'],
            r_top3most:['Majority Sweep','Destroy every block of the 3 most common colors'], r_item:['Normal Item','Normal item +1'], r_smallbomb:['Scatter Bombs','Place 10 small bombs at random'],
            r_exp:['Score Exp Up+','Digit score exponent +0.01 x count'], r_two:['Two Commons','Gain 2 random good-only Common cards'],
-           e_2020:['20x20','Turn the board into 20x20 (once only)'], e_special:['Special Item','Special item +1'], e_mult5:['Score Mult x5','Digit score multiplier x(5 x count)'],
+           e_2020:['20x20','Turn the board into 20x20 (once only)'], e_special:['Special Item','Special item +1'], e_mult5:['Score Mult x5','Digit score multiplier x5 (x5 again per extra card)'],
            e_bigbomb:['Big Bomb Cycle','A big bomb appears every 150 destroyed (once only)'],
            c_minor:['Minority Sweep','Destroy every block of the least common color'], c_row:['Row Slash','Destroy a random row'], c_col:['Column Slash','Destroy a random column'],
            c_bomb3:['Three Bombs','Place 3 bombs at random'], c_unconstr:['Demolition','Remove 3 construction cells (only appears when there are some)'], c_gamble:['All or Nothing','50%: score multiplier x1.5 (stacks), 50%: nothing'],
@@ -37418,8 +37425,8 @@ const _CD_TXT = {
            e_exp2:['Score Exp Up++','Digit score exponent +0.02 x count'], e_half:['Half Break','Destroy every block in the top half of the board'], e_rare2:['Two Rares','Gain 2 random Rare cards'],
            e_legendnext:['Legend Omen','Next pick only: Legend chance +5% (once only)'],
            l_wipe:['Clean Sweep','Destroy every block on the board, Last Hope +3, exponent +0.02 x count'],
-           l_all:['Legend','Last Hope +7, normal items +5, special items +3, score mult x(1.5 x count), exponent +0.03 x count'] } },
-  ko:{ legendUp:'🌟 전설의 예감: 레전드 +5%', gWin:'🎲 모 아니면 도: 성공! 점수 배율 ×1.5', gLose:'🎲 모 아니면 도: 꽝…', pickTitle:'🃏 카드 1장 선택', nth:'{n}번째', owned:'보유', luck:'🍀 행운의 징조: 커먼 -10% / 레어 +10%', epicG:'💜 에픽 확정', rar:{C:'커먼',R:'레어',E:'에픽',L:'레전드'},
+           l_all:['Legend','Last Hope +7, normal items +5, special items +3, score mult x1.5 (x1.5 again per extra card), exponent +0.03 x count'] } },
+  ko:{ sumCards:'🃏 이번 게임 카드: {n}장 ({C}{c}·{R}{r}·{E}{e}·{L}{l})', sumMult:'🃏 최종: 점수 ×{m} ^{x}', legendUp:'🌟 전설의 예감: 레전드 +5%', gWin:'🎲 모 아니면 도: 성공! 점수 배율 ×1.5', gLose:'🎲 모 아니면 도: 꽝…', pickTitle:'🃏 카드 1장 선택', nth:'{n}번째', owned:'보유', luck:'🍀 행운의 징조: 커먼 -10% / 레어 +10%', epicG:'💜 에픽 확정', rar:{C:'커먼',R:'레어',E:'에픽',L:'레전드'},
        hudCards:'🃏 카드', hudNext:'다음 카드', hudNow:'현재', hudMult:'점수', listBtn:'🃏 보유 카드', listTitle:'🃏 보유 카드', none:'아직 카드가 없습니다', close:'닫기',
        bomb:'💣 폭탄 출현', rainbow:'🌈 무지개 출현', bigbomb:'💥 다음 대폭탄: 파괴수', got:'획득',
        n:{ c_mult:['점수 배율 UP','숫자 점수 배율 ×(1+0.1×장수)'], c_exp:['점수 지수 UP','숫자 점수 지수 +0.001×장수'],
@@ -37430,7 +37437,7 @@ const _CD_TXT = {
            c_box:['상자와 맞교환','HP3 상자 블록 50개 출현, 대신 점수 지수 +0.05×장수'], c_top3:['세 색 일소','해금된 색 중 위에서 3색(예: 10색이면 10·9·8번)을 모두 파괴'],
            r_top3most:['다수파 일소','가장 많은 색 1·2·3위를 모두 파괴'], r_item:['일반 아이템','일반 아이템 +1'], r_smallbomb:['소폭탄 살포','소폭탄을 무작위로 10개 배치'],
            r_exp:['점수 지수 UP+','숫자 점수 지수 +0.01×장수'], r_two:['커먼 2장','좋은 효과만 있는 커먼 카드 2장 무작위 획득'],
-           e_2020:['20×20','판을 20×20으로 (1회만)'], e_special:['특수 아이템','특수 아이템 +1'], e_mult5:['점수 배율×5','숫자 점수 배율 ×(5×장수)'],
+           e_2020:['20×20','판을 20×20으로 (1회만)'], e_special:['특수 아이템','특수 아이템 +1'], e_mult5:['점수 배율×5','숫자 점수 배율 ×5 (겹칠 때마다 ×5)'],
            e_bigbomb:['대폭탄 주기','파괴수 150마다 대폭탄 1개 출현 (1회만)'],
            c_minor:['소수파 일소','가장 적은 색을 모두 파괴'], c_row:['가로 일섬','무작위 가로 1줄 파괴'], c_col:['세로 일섬','무작위 세로 1줄 파괴'],
            c_bomb3:['폭탄 3개','폭탄을 무작위로 3개 배치'], c_unconstr:['철거 작업','공사장 칸 3개 철거 (공사장이 있을 때만 나옴)'], c_gamble:['모 아니면 도','50%로 점수 배율 ×1.5 (중첩), 50%로 아무 일도 없음'],
@@ -37439,8 +37446,8 @@ const _CD_TXT = {
            e_exp2:['점수 지수 UP++','숫자 점수 지수 +0.02×장수'], e_half:['절반 붕괴','판 위쪽 절반의 블록을 모두 파괴'], e_rare2:['레어 2장','레어 카드 2장 무작위 획득'],
            e_legendnext:['전설의 예감','다음 선택만 레전드 확률 +5% (1회만)'],
            l_wipe:['대청소','판의 블록을 모두 파괴·마지막 희망+3·점수 지수+0.02×장수'],
-           l_all:['레전드','마지막 희망+7·일반 아이템+5·특수 아이템+3·점수 배율×(1.5×장수)·지수+0.03×장수'] } },
-  zh:{ legendUp:'🌟 传说预感: 传说+5%', gWin:'🎲 孤注一掷: 成功! 得分倍率 ×1.5', gLose:'🎲 孤注一掷: 落空…', pickTitle:'🃏 选择1张卡', nth:'第{n}张', owned:'持有', luck:'🍀 幸运预兆: 普通-10% / 稀有+10%', epicG:'💜 史诗确定', rar:{C:'普通',R:'稀有',E:'史诗',L:'传说'},
+           l_all:['레전드','마지막 희망+7·일반 아이템+5·특수 아이템+3·점수 배율×1.5 (겹칠 때마다 ×1.5)·지수+0.03×장수'] } },
+  zh:{ sumCards:'🃏 本局卡牌: {n}张 ({C}{c}·{R}{r}·{E}{e}·{L}{l})', sumMult:'🃏 最终: 得分 ×{m} ^{x}', legendUp:'🌟 传说预感: 传说+5%', gWin:'🎲 孤注一掷: 成功! 得分倍率 ×1.5', gLose:'🎲 孤注一掷: 落空…', pickTitle:'🃏 选择1张卡', nth:'第{n}张', owned:'持有', luck:'🍀 幸运预兆: 普通-10% / 稀有+10%', epicG:'💜 史诗确定', rar:{C:'普通',R:'稀有',E:'史诗',L:'传说'},
        hudCards:'🃏 卡牌', hudNext:'下一张', hudNow:'当前', hudMult:'得分', listBtn:'🃏 持有卡牌', listTitle:'🃏 持有卡牌', none:'还没有卡牌', close:'关闭',
        bomb:'💣 炸弹出现', rainbow:'🌈 彩虹出现', bigbomb:'💥 下个大炸弹: 破坏数', got:'获得',
        n:{ c_mult:['得分倍率UP','数字得分倍率 ×(1+0.1×张数)'], c_exp:['得分指数UP','数字得分指数 +0.001×张数'],
@@ -37451,7 +37458,7 @@ const _CD_TXT = {
            c_box:['以箱子交换','出现50个HP3箱子方块,作为交换得分指数 +0.05×张数'], c_top3:['三色清扫','破坏已解锁颜色中最上面3色(例:10色时为第10·9·8号)的全部方块'],
            r_top3most:['多数派清扫','破坏数量第1·2·3多的颜色的全部方块'], r_item:['普通道具','普通道具 +1'], r_smallbomb:['散布小炸弹','随机放置10个小炸弹'],
            r_exp:['得分指数UP+','数字得分指数 +0.01×张数'], r_two:['普通卡2张','随机获得2张只有好效果的普通卡'],
-           e_2020:['20×20','把棋盘变为20×20 (仅1次)'], e_special:['特殊道具','特殊道具 +1'], e_mult5:['得分倍率×5','数字得分倍率 ×(5×张数)'],
+           e_2020:['20×20','把棋盘变为20×20 (仅1次)'], e_special:['特殊道具','特殊道具 +1'], e_mult5:['得分倍率×5','数字得分倍率 ×5 (每叠加一张再×5)'],
            e_bigbomb:['大炸弹周期','每破坏150个出现1个大炸弹 (仅1次)'],
            c_minor:['少数派清扫','破坏数量最少的颜色的全部方块'], c_row:['横斩','破坏随机1行'], c_col:['纵斩','破坏随机1列'],
            c_bomb3:['3个炸弹','随机放置3个炸弹'], c_unconstr:['拆除作业','拆除3个工地格 (有工地时才出现)'], c_gamble:['孤注一掷','50%得分倍率 ×1.5 (可叠加), 50%无事发生'],
@@ -37460,7 +37467,7 @@ const _CD_TXT = {
            e_exp2:['得分指数UP++','数字得分指数 +0.02×张数'], e_half:['半盘崩塌','破坏棋盘上半部分的全部方块'], e_rare2:['稀有卡2张','随机获得2张稀有卡'],
            e_legendnext:['传说预感','仅下次选择传说概率 +5% (仅1次)'],
            l_wipe:['大扫除','破坏棋盘上的全部方块·最后的希望+3·得分指数+0.02×张数'],
-           l_all:['传说','最后的希望+7·普通道具+5·特殊道具+3·得分倍率×(1.5×张数)·指数+0.03×张数'] } },
+           l_all:['传说','最后的希望+7·普通道具+5·特殊道具+3·得分倍率×1.5 (每叠加一张再×1.5)·指数+0.03×张数'] } },
 }
 function _cdL(){ return (typeof currentLang !== 'undefined' && _CD_TXT[currentLang]) ? _CD_TXT[currentLang] : _CD_TXT.ja }
 function _cdT(k, p){ const L = _cdL(); let s = (L[k] != null) ? L[k] : (_CD_TXT.ja[k] || k); if(p) for(const x in p) s = String(s).split('{' + x + '}').join(p[x]); return s }
@@ -37491,7 +37498,7 @@ window.openCardModeList = function(){
   if(_cd.selecting){ _cdCheckDraw(); return }
   const body = document.getElementById('cardModeBody'); if(!body) return
   let h = '<h2 style="color:#fff;font-size:19px;border-bottom:2px solid rgba(255,255,255,0.15);padding-bottom:8px;margin-bottom:10px;">' + _cdT('listTitle') + '</h2>'
-  h += '<div style="font-size:12px;color:#cbd5e1;line-height:1.7;margin-bottom:8px;">' + _cdT('hudMult') + ' ×' + _cdMult().toFixed(2) + ' ^' + _cdExp().toFixed(3)
+  h += '<div style="font-size:12px;color:#cbd5e1;line-height:1.7;margin-bottom:8px;">' + _cdT('hudMult') + ' ×' + _cdFmtMult(_cdMult()) + ' ^' + _cdExp().toFixed(3)
      + '<br>' + _cdT('bomb') + ' ' + (_cdBombRate() * 100).toFixed(2) + '% ／ ' + _cdT('rainbow') + ' ' + (_cdRainbowRate() * 100).toFixed(2) + '%'
      + (_cd.bigBombOn ? '<br>' + _cdT('bigbomb') + ' ' + _cd.nextBigBomb : '') + '</div>'
   const ids = CD_CARDS.filter(function(c){ return _cdN(c.id) > 0 }).map(function(c){ return c.id })
@@ -37506,6 +37513,16 @@ window.closeCardModeList = function(){
   const m = document.getElementById('cardModeModal')
   if(m){ m.classList.remove('open'); m.setAttribute('aria-hidden', 'true') }
 }
+function _cdFmtMult(m){ m = Number(m) || 0; return (m >= 1e6) ? m.toExponential(2) : m.toFixed(2) }
+// 🃏 ゲーム終了時のまとめ: 選んだカードの枚数 (レア度別) と最終倍率/指数
+function _cdSummary(){
+  if(!_cd) return ''
+  const by = { C:0, R:0, E:0, L:0 }; let tot = 0
+  CD_CARDS.forEach(function(c){ const n = _cdN(c.id); if(n > 0){ by[c.r] += n; tot += n } })
+  const R = _cdL().rar
+  return _cdT('sumCards', { n: tot, c: by.C, r: by.R, e: by.E, l: by.L, C: R.C, R: R.R, E: R.E, L: R.L })
+    + '\n' + _cdT('sumMult', { m: _cdFmtMult(_cdMult()), x: _cdExp().toFixed(3) })
+}
 function _cdUpdateHud(){
   const el = document.getElementById('cardHud'); if(!el) return
   if(!isCardModeActive()){ el.style.display = 'none'; return }
@@ -37514,7 +37531,7 @@ function _cdUpdateHud(){
   const nextLv = _cdLevelForCard(_cd.drawn + 1)
   let h = '<div style="font-weight:bold;font-size:14px;color:#fde68a;">' + _cdT('hudCards') + ': ' + _cd.drawn + '</div>'
   h += '<div>' + _cdT('hudNext') + ': Lv' + nextLv + ' (' + _cdT('hudNow') + ' Lv' + _cdCurLevel() + ')</div>'
-  h += '<div style="color:#c4b5fd;">' + _cdT('hudMult') + ' ×' + _cdMult().toFixed(2) + ' ^' + _cdExp().toFixed(3) + '</div>'
+  h += '<div style="color:#c4b5fd;">' + _cdT('hudMult') + ' ×' + _cdFmtMult(_cdMult()) + ' ^' + _cdExp().toFixed(3) + '</div>'
   h += '<button onclick="openCardModeList()" style="pointer-events:auto;margin-top:4px;padding:2px 8px;border:none;border-radius:6px;background:linear-gradient(135deg,#f59e0b,#7c3aed);color:#fff;font-size:11px;font-weight:bold;cursor:pointer;">' + _cdT('listBtn') + '</button>'
   el.innerHTML = h
 }
@@ -57247,6 +57264,8 @@ window.endGame = function(){
     // 🌟 プレステージ: 増えた分 (今回 − 最高) で倍率・指数を強化し、結果を表示 (initGame より前)
     try { if(typeof isPrestigeActive === 'function' && isPrestigeActive()){ _msg += '\n\n' + _prT('title') + '\n' + _prGameEndMsg(_prOnGameEnd()); if(typeof renderPrestigeArea === 'function') renderPrestigeArea() } } catch(e){}
     if(currentMode==='defense' && typeof _df!=='undefined' && _df && typeof _dfT==='function') _msg += '\n' + _dfT('over',{t:_df.turn,h:_dfFmt(_df.maxHp)});
+    // 🃏 カードモード: このゲームで選んだカードのまとめ
+    if(currentMode==='cardmode' && typeof _cdSummary==='function'){ try{ const _cs = _cdSummary(); if(_cs) _msg += '\n\n' + _cs }catch(e){} }
     if(currentMode==='point') _msg += '\n💰 今回獲得: '+pointCoins+'© ／ 累計保持: '+totalPointCoins+'©\n△ 今回獲得: '+trianglePoints+'△ ／ 累計保持: '+totalTrianglePoints+'△';
     alert(_msg);
     // ★ Firebaseに世界ランキングのスコアを送る
@@ -58509,7 +58528,7 @@ window.addEventListener('load', function(){
 <!-- ========== 👹 攻撃モード HUD & ブースト ========== -->
 <div id="attackHud" style="display:none;position:fixed;top:8px;left:8px;z-index:11000;background:rgba(30,15,15,0.88);border-radius:10px;padding:10px 14px;min-width:180px;border:1px solid rgba(255,120,120,0.3);"></div>
 <div id="defenseHud" style="display:none;position:fixed;top:8px;left:8px;z-index:11000;background:rgba(10,20,40,0.9);border-radius:10px;padding:10px 14px;min-width:190px;max-width:260px;overflow-wrap:anywhere;word-break:break-all;border:1px solid rgba(120,180,255,0.35);color:#e2e8f0;font-size:12px;line-height:1.5;pointer-events:none;"></div>
-<div id="cardHud" style="display:none;position:fixed;top:8px;left:8px;z-index:11000;background:rgba(30,20,50,0.9);border-radius:10px;padding:10px 14px;min-width:170px;max-width:260px;overflow-wrap:anywhere;border:1px solid rgba(250,204,21,0.35);color:#e2e8f0;font-size:12px;line-height:1.5;pointer-events:none;"></div>
+<div id="cardHud" style="display:none;position:fixed;top:8px;left:8px;z-index:9000;background:rgba(30,20,50,0.9);border-radius:10px;padding:10px 14px;min-width:170px;max-width:260px;overflow-wrap:anywhere;border:1px solid rgba(250,204,21,0.35);color:#e2e8f0;font-size:12px;line-height:1.5;pointer-events:none;"></div>
 
 <div id="cardModeModal" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-content" id="cardModeBody" style="max-width:440px;max-height:88vh;overflow-y:auto;background:linear-gradient(145deg,#1e1530,#2a1f45);color:#eee;border:1px solid rgba(255,255,255,0.12);"></div>
