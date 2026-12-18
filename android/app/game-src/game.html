@@ -7718,7 +7718,7 @@ Tブロック専用: 1</div>
         <span style="color:#bef264;font-weight:bold;font-size:12px;">🌳 t: </span>
         <span id="treeMapBalance" style="font-weight:bold;color:#d9f99d;font-size:15px;">-</span>
       </div>
-      <button id="treeMapClaimBtn" onclick="claimTreePointFromDigitScore(); renderTreeMap()" style="padding:9px 14px;background:linear-gradient(135deg,#facc15,#a16207);color:white;border:none;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer;white-space:nowrap;">💎 <span data-i18n="treeMapClaim">t 獲得</span></button>
+      <button id="treeMapClaimBtn" onclick="claimTreePointFromDigitScore(); renderTreeMap()" style="padding:9px 14px;background:linear-gradient(135deg,#facc15,#a16207);color:white;border:none;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer;white-space:nowrap;">💎 <span data-i18n="treeMapClaim">t 獲得</span><small id="treeMapClaimGain" style="font-size:11px;font-weight:normal;opacity:0.9;margin-left:3px;"></small></button>
     </div>
     <!-- 🌱 MT残高 + 獲得ボタン (ミニ木ノード解禁時のみ表示) -->
     <div id="treeMapMtBar" style="display:none;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
@@ -7726,7 +7726,7 @@ Tブロック専用: 1</div>
         <span style="color:#86efac;font-weight:bold;font-size:12px;">🌱 MT: </span>
         <span id="treeMapMtBalance" style="font-weight:bold;color:#dcfce7;font-size:15px;">-</span>
       </div>
-      <button id="treeMapMtClaimBtn" onclick="claimMiniTreePoint(); renderTreeMap()" style="padding:9px 14px;background:linear-gradient(135deg,#22c55e,#15803d);color:white;border:none;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer;white-space:nowrap;">🌱 <span data-i18n="miniTreeClaim">MT を獲得</span></button>
+      <button id="treeMapMtClaimBtn" onclick="claimMiniTreePoint(); renderTreeMap()" style="padding:9px 14px;background:linear-gradient(135deg,#22c55e,#15803d);color:white;border:none;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer;white-space:nowrap;">🌱 <span data-i18n="miniTreeClaim">MT を獲得</span><small id="treeMapMtClaimGain" style="font-size:11px;font-weight:normal;opacity:0.9;margin-left:3px;"></small></button>
     </div>
     <!-- 🌿 BT残高 + 獲得ボタン (木の苗1購入時のみ表示) -->
     <div id="treeMapBtBar" style="display:none;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
@@ -7734,7 +7734,7 @@ Tブロック専用: 1</div>
         <span style="color:#a3e635;font-weight:bold;font-size:12px;">🌿 BT: </span>
         <span id="treeMapBtBalance" style="font-weight:bold;color:#ecfccb;font-size:15px;">-</span>
       </div>
-      <button id="treeMapBtClaimBtn" onclick="claimBtPoint(); renderTreeMap()" style="padding:9px 14px;background:linear-gradient(135deg,#84cc16,#4d7c0f);color:white;border:none;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer;white-space:nowrap;">🌿 <span data-i18n="btClaim">BT を獲得</span></button>
+      <button id="treeMapBtClaimBtn" onclick="claimBtPoint(); renderTreeMap()" style="padding:9px 14px;background:linear-gradient(135deg,#84cc16,#4d7c0f);color:white;border:none;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer;white-space:nowrap;">🌿 <span data-i18n="btClaim">BT を獲得</span><small id="treeMapBtClaimGain" style="font-size:11px;font-weight:normal;opacity:0.9;margin-left:3px;"></small></button>
     </div>
     <!-- 🌱 木の芽ノード (20×20チャレンジLv10クリアで解禁) -->
     <!-- 🌱 TE残高バー + 獲得ボタン (t/MT/BT と同様) -->
@@ -7743,7 +7743,7 @@ Tブロック専用: 1</div>
         <span style="color:#86efac;font-weight:bold;font-size:12px;">🌱 TE: </span>
         <span id="treeMapSproutTE" style="font-weight:bold;color:#dcfce7;font-size:15px;">-</span>
       </div>
-      <button id="treeMapSproutClaimBtn" onclick="claimTreeSproutTE()" style="padding:9px 14px;background:linear-gradient(135deg,#22c55e,#15803d);color:white;border:none;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer;white-space:nowrap;">🌱 TE を獲得</button>
+      <button id="treeMapSproutClaimBtn" onclick="claimTreeSproutTE()" style="padding:9px 14px;background:linear-gradient(135deg,#22c55e,#15803d);color:white;border:none;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer;white-space:nowrap;">🌱 <span data-i18n="teClaim">TE を獲得</span><small id="treeMapSproutClaimGain" style="font-size:11px;font-weight:normal;opacity:0.9;margin-left:3px;"></small></button>
     </div>
 
     <!-- 🏆 20×20チャレンジ (木の苗8解禁時のみ表示。中身は準備中) -->
@@ -10167,9 +10167,8 @@ function computeLog2Score(v){
   //     非有限になる場合は Number.MAX_VALUE(有限)に丸めて「壊れず・変換可能」を維持する。
   const LOG10_2 = Math.log10(2)
   if(typeof isBigNum === 'function' && isBigNum(v)){
-    const l10 = (typeof bnLog10 === 'function') ? bnLog10(v) : (v.e + Math.log10(v.m || 1))
-    // e が BigNum のとき bnLog10 は BigNum を返す → plain換算不能なので上限扱い
-    if(typeof isBigNum === 'function' && isBigNum(l10)) return Number.MAX_VALUE
+    // bnLog10Num: 指数が BigNum でも Number 範囲なら実値、超えたら Number.MAX_VALUE
+    const l10 = (typeof bnLog10Num === 'function') ? bnLog10Num(v) : (v.e + Math.log10(v.m || 1))
     const r = (Number(l10) || 0) / LOG10_2
     return isFinite(r) ? r : Number.MAX_VALUE
   }
@@ -12851,7 +12850,6 @@ function renderMiniTreeShop(){
   if(!body) return
   const tt = (k, fb) => (typeof t === 'function' && t(k)) ? t(k) : fb
   // 破壊数0でフラグリセット
-  if((typeof score !== 'undefined') && (Number(score)||0) === 0) _miniTreeClaimedThisGame = false
   const ds = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : 0
   const dsLog = (typeof bnLog10Num === 'function') ? bnLog10Num(ds) : ((Number(ds)||0) > 0 ? Math.log10(Number(ds)) : 0)
   const canClaim = miniTreeUnlocked && !_miniTreeClaimedThisGame && dsLog >= MINI_TREE_DS_REQ_LOG
@@ -13389,10 +13387,21 @@ function saveMiniTreePoints(){
   try { localStorage.setItem(MINI_TREE_NODES_KEY, JSON.stringify(_miniTreeNodePurchased)) } catch(e){}
 }
 
+// 🌱 今押した場合の MT 獲得量 (digitScore 1e+1500 未満なら 0)
+function getMiniTreeGain(){
+  const ds = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : 0
+  const dsLog = (typeof bnLog10Num === 'function') ? bnLog10Num(ds) : ((Number(ds)||0) > 0 ? Math.log10(Number(ds)) : 0)
+  if(!(dsLog >= MINI_TREE_DS_REQ_LOG)) return 0
+  let gain = dsLog - MINI_TREE_DS_REQ_LOG   // log10(ds/1e1500)
+  // 🌱 m8: MT獲得量 ×100
+  if(typeof getMiniTreeNode8MtMult === 'function') gain *= getMiniTreeNode8MtMult()
+  // 👑 月額プレミアム: ショップ通貨(MT)の獲得 ×1.5
+  if(typeof window.getShopEarnMult === 'function') gain *= window.getShopEarnMult()
+  return (isFinite(gain) && gain > 0) ? gain : 0
+}
 // 🌱 MT 獲得ボタン (ゲーム中1回、digitScore消費なし)
 window.claimMiniTreePoint = function(){
   if(!miniTreeUnlocked) return
-  if((typeof score !== 'undefined') && (Number(score)||0) === 0) _miniTreeClaimedThisGame = false
   if(_miniTreeClaimedThisGame){
     const _m = (typeof t === 'function' && t('miniTreeClaimedMsg')) ? t('miniTreeClaimedMsg') : '🌱 このゲームでは既に MT を獲得しています。'
     if(typeof appAlert === 'function') appAlert(_m, { icon:'🌱' }); else alert(_m)
@@ -13405,11 +13414,7 @@ window.claimMiniTreePoint = function(){
     if(typeof appAlert === 'function') appAlert(_m, { icon:'🌱' }); else alert(_m)
     return
   }
-  let gain = dsLog - MINI_TREE_DS_REQ_LOG   // log10(ds/1e1500)
-  // 🌱 m8: MT獲得量 ×100
-  if(typeof getMiniTreeNode8MtMult === 'function') gain *= getMiniTreeNode8MtMult()
-  // 👑 月額プレミアム: ショップ通貨(MT)の獲得 ×1.5
-  if(typeof window.getShopEarnMult === 'function') gain *= window.getShopEarnMult()
+  const gain = getMiniTreeGain()
   if(gain > 0){
     _miniTreePoints += gain
     // 🌱 MT上限 1e+6 (超えないようにクランプ)
@@ -13417,7 +13422,7 @@ window.claimMiniTreePoint = function(){
     _miniTreeClaimedThisGame = true
     saveMiniTreePoints()
     const _m = (typeof t === 'function' && t('miniTreeGained')) ? t('miniTreeGained') : '🌱 MT を獲得しました!'
-    if(typeof appAlert === 'function') appAlert(_m + ' (+' + gain.toFixed(2) + ' MT)', { icon:'🌱' })
+    if(typeof appAlert === 'function') appAlert(_m + ' (+' + _fmtTreeAmt(Math.round(gain*100)/100) + ' MT)', { icon:'🌱' })
   }
   if(typeof renderMiniTreeShop === 'function') renderMiniTreeShop()
 }
@@ -13542,8 +13547,6 @@ window.claimBtPoint = function(){
     if(typeof appAlert === 'function') appAlert(_m, { icon:'🌿' }); else alert(_m)
     return
   }
-  if((typeof score !== 'undefined') && (Number(score)||0) === 0) _btClaimedThisGame = false
-  if((typeof score !== 'undefined') && (Number(score)||0) === 0) _dnClaimedThisGame = false
   if(_btClaimedThisGame){
     const _m = (typeof t === 'function' && t('btClaimedMsg')) ? t('btClaimedMsg') : '🌿 このゲームでは既に BT を獲得しています。'
     if(typeof appAlert === 'function') appAlert(_m, { icon:'🌿' }); else alert(_m)
@@ -13567,7 +13570,7 @@ window.claimBtPoint = function(){
     const _gainStr = (typeof gain === 'number') ? Math.floor(gain).toLocaleString() : String(gain)
     if(_btPoints >= BT_MAX){
       // 💠 上限到達: 実際は増えないが、獲得予定量(gain)を「+〇〇BT獲得」と表示して成長感を出す
-      appAlert(_m + ' (+' + _gainStr + ' BT)\n🔒 上限' + BT_MAX + 'のため保有は' + BT_MAX + 'のままです', { icon:'🌿' })
+      appAlert(_m + ' (+' + _gainStr + ' BT)\n' + _ttk('btCapNote', '🔒 上限{cap}のため保有は{cap}のままです', { cap: BT_MAX }), { icon:'🌿' })
     } else {
       appAlert(_m + ' (+' + Math.floor(_actual).toLocaleString() + ' BT)', { icon:'🌿' })
     }
@@ -13624,11 +13627,10 @@ function getTsproutTEGain(){
 }
 // 芽1: 変換 (1ゲーム1回)
 window.claimTreeSproutTE = function(){
-  if(!isTsproutOwned(1)){ if(typeof appAlert==='function') appAlert('先に木の芽ノード1を取得してください', {icon:'🌱'}); return }
-  if((typeof score!=='undefined') && (Number(score)||0)===0) _tsproutClaimedThisGame = false
-  if(_tsproutClaimedThisGame){ if(typeof appAlert==='function') appAlert('🌱 このゲームでは既にTEを獲得しています。', {icon:'🌱'}); return }
+  if(!isTsproutOwned(1)){ if(typeof appAlert==='function') appAlert(_ttk('teNeedNode1','先に木の芽ノード1を取得してください'), {icon:'🌱'}); return }
+  if(_tsproutClaimedThisGame){ if(typeof appAlert==='function') appAlert(_ttk('teClaimedMsg','🌱 このゲームでは既にTEを獲得しています。'), {icon:'🌱'}); return }
   const gain = getTsproutTEGain()
-  if(gain < 1){ if(typeof appAlert==='function') appAlert('🌱 digitScore がまだ足りません。\n1TE獲得には digitScore ≥ 1e+(1e+10) が必要です。', {icon:'🌱', title:'木の芽'}); return }
+  if(gain < 1){ if(typeof appAlert==='function') appAlert(_ttk('teNoGain','🌱 digitScore がまだ足りません。\n1TE獲得には digitScore ≥ 1e+(1e+10) が必要です。'), {icon:'🌱', title:_ttk('teTitle','木の芽')}); return }
   const before = Number(_tsproutTE)||0
   _tsproutTE = before + gain
   _capTsproutTE()                              // 🌱 上限1000でクランプ (超過分は増えない)
@@ -13643,9 +13645,10 @@ window.claimTreeSproutTE = function(){
   if(typeof renderTreeSprout==='function') renderTreeSprout()
   if(typeof window._refreshTreeMap==='function') window._refreshTreeMap()   // 🌱 マップ更新
   if(typeof appAlert==='function'){
-    const msg = (actual>0) ? ('🌱 TE +'+actual+' を獲得！ (保有 '+Math.floor(_tsproutTE).toLocaleString()+' / '+TSPROUT_TE_CAP.toLocaleString()+' TE)')
-                           : ('🌱 TEは上限('+TSPROUT_TE_CAP.toLocaleString()+')に達しています。これ以上は増えません。')
-    appAlert(msg, {icon:'🌱', title:'木の芽'})
+    const _pp = { n: actual, have: Math.floor(_tsproutTE).toLocaleString(), cap: TSPROUT_TE_CAP.toLocaleString() }
+    const msg = (actual>0) ? _ttk('teGained', '🌱 TE +{n} を獲得！ (保有 {have} / {cap} TE)', _pp)
+                           : _ttk('teAtCap', '🌱 TEは上限({cap})に達しています。これ以上は増えません。', _pp)
+    appAlert(msg, {icon:'🌱', title:_ttk('teTitle','木の芽')})
   }
 }
 // 購入
@@ -13714,8 +13717,8 @@ function renderTreeSprout(){
   // 🌱 TE獲得ボタン: 芽1取得済み かつ 今ゲーム未獲得 のとき有効 (t/MT/BT と同じ流儀)
   const claimBtn = document.getElementById('treeMapSproutClaimBtn')
   if(claimBtn){
-    if((typeof score !== 'undefined') && (Number(score)||0) === 0) _tsproutClaimedThisGame = false
     const canClaim = isTsproutOwned(1) && !_tsproutClaimedThisGame && (getTsproutTEGain() >= 1)
+    if(typeof _setClaimGainLabel === 'function') _setClaimGainLabel('treeMapSproutClaimGain', _tsproutClaimedThisGame, canClaim, canClaim ? getTsproutTEGain().toLocaleString() : '')
     claimBtn.disabled = !canClaim
     claimBtn.style.opacity = canClaim ? '1' : '0.5'
     claimBtn.style.cursor = canClaim ? 'pointer' : 'not-allowed'
@@ -16341,22 +16344,39 @@ function _treeSpend(cur, cost){
   return Math.max(0, (Number(cur) || 0) - (Number(cost) || 0))
 }
 
-function claimTreePointFromDigitScore(){
-  if(isTreePointClaimedThisGame()){
-    appAlert((typeof t === 'function') ? t('treeClaimAlready') : '🌳 このゲーム中はすでに使用済みです', { icon:'🌳' })
-    return
-  }
-  if(!treeNodeUnlocked || !isTreeNode1Purchased()){
-    appAlert((typeof t === 'function') ? t('treeNode2Req') : '🌳 まず 1TN を購入してください', { icon:'🌳' })
-    return
-  }
+// 🌳 獲得ボタン用: 翻訳 (未定義キーは fb) + {name} 置換
+function _ttk(k, fb, params){
+  let v = (typeof t === 'function') ? t(k) : null
+  if(!v || v === k) v = fb
+  if(params) Object.keys(params).forEach(function(n){ v = String(v).split('{' + n + '}').join(String(params[n])) })
+  return v
+}
+// 🌳 獲得量の表示 (BigNum 対応、1e+6 以上は e+ 表記)
+function _fmtTreeAmt(v){
+  if(typeof isBigNum === 'function' && isBigNum(v)) return (typeof bnToString === 'function') ? bnToString(v) : '1e+?'
+  const nn = Number(v) || 0
+  if(nn >= 1e6) return nn.toExponential(2)
+  if(nn % 1 === 0) return String(Math.floor(nn))
+  return nn.toFixed(2)
+}
+// 🌳 倍率の表示 (1e+6 以上は e+ 表記)
+function _fmtTreeMul(m){
+  const n = Number(m) || 0
+  if(!isFinite(n)) return '1.80e+308'
+  return (n >= 1e6) ? n.toExponential(2) : n.toFixed(2)
+}
+// 🌳 獲得ボタン横の表示: 獲得済み ✔ / 獲得できる時は +獲得量 / それ以外は空
+function _setClaimGainLabel(id, claimed, canClaim, amt){
+  const el = document.getElementById(id)
+  if(!el) return
+  el.textContent = claimed ? ' ✔' : (canClaim ? (' +' + amt) : '')
+}
+// 🌳 今押した場合の t 獲得量 (digitScore が 1e+100 未満なら null)
+function _computeTreeClaimGain(){
   const dv = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : 0
   const logV = (typeof bnLog10 === 'function') ? bnLog10(dv) : Math.log10(Math.max(1e-300, +dv || 0))
   const logVNum = (typeof logV === 'number') ? logV : 1e16
-  if(logVNum < 100){
-    appAlert((typeof t === 'function') ? t('treeClaimNotEnough') : '🌳 digitScore が 1e+100 未満です', { icon:'🌳' })
-    return
-  }
+  if(!(logVNum >= 100)) return null
   // n = floor(digitScore / 1e+100)
   let n
   const diff = logVNum - 100
@@ -16414,6 +16434,25 @@ function claimTreePointFromDigitScore(){
   if(typeof window.applyShopEarnMult === 'function'){
     gain = window.applyShopEarnMult(gain, (typeof isBigNum === 'function' && isBigNum(gain)))
   }
+  return { n: n, gMul: gMul, gain: gain }
+}
+
+function claimTreePointFromDigitScore(){
+  if(isTreePointClaimedThisGame()){
+    appAlert((typeof t === 'function') ? t('treeClaimAlready') : '🌳 このゲーム中はすでに使用済みです', { icon:'🌳' })
+    return
+  }
+  if(!treeNodeUnlocked || !isTreeNode1Purchased()){
+    appAlert((typeof t === 'function') ? t('treeNode2Req') : '🌳 まず 1TN を購入してください', { icon:'🌳' })
+    return
+  }
+  const _tg = _computeTreeClaimGain()
+  if(!_tg){
+    appAlert((typeof t === 'function') ? t('treeClaimNotEnough') : '🌳 digitScore が 1e+100 未満です', { icon:'🌳' })
+    return
+  }
+  const n = _tg.n, gMul = _tg.gMul
+  let gain = _tg.gain
   // _treePoints += gain  (🌳 上限 1e+1000: 到達後は増えない)
   if(_treeIsMaxed()){
     _treeClampMax()
@@ -16425,19 +16464,13 @@ function claimTreePointFromDigitScore(){
   _treePointClaimedGameId = _currentGameId   // 現在のゲームIDで取得済みマーク
   saveTreeNode()
   // フォーマッタ
-  const _fmt = (v) => {
-    if(typeof isBigNum === 'function' && isBigNum(v)) return (typeof bnToString === 'function') ? bnToString(v) : '1e+?'
-    const nn = Number(v) || 0
-    if(nn >= 1e6) return nn.toExponential(2)
-    if(nn % 1 === 0) return String(nn | 0)
-    return nn.toFixed(2)
-  }
+  const _fmt = _fmtTreeAmt
   const _lang = (typeof currentLang !== 'undefined') ? currentLang : 'ja'
   const _msgs = {
-    ja: '🌳 t 獲得成功!\n\ndigitScore / 1e+100 = ' + _fmt(n) + '\n倍率 ×' + (gMul.toFixed ? gMul.toFixed(2) : gMul) + '\n\n+' + _fmt(gain) + ' t を獲得しました!',
-    en: '🌳 t earned!\n\ndigitScore / 1e+100 = ' + _fmt(n) + '\nMultiplier ×' + (gMul.toFixed ? gMul.toFixed(2) : gMul) + '\n\n+' + _fmt(gain) + ' t earned!',
-    ko: '🌳 t 획득 성공!\n\ndigitScore / 1e+100 = ' + _fmt(n) + '\n배율 ×' + (gMul.toFixed ? gMul.toFixed(2) : gMul) + '\n\n+' + _fmt(gain) + ' t 획득!',
-    zh: '🌳 t 获得成功!\n\ndigitScore / 1e+100 = ' + _fmt(n) + '\n倍率 ×' + (gMul.toFixed ? gMul.toFixed(2) : gMul) + '\n\n+' + _fmt(gain) + ' t 获得!',
+    ja: '🌳 t 獲得成功!\n\ndigitScore / 1e+100 = ' + _fmt(n) + '\n倍率 ×' + _fmtTreeMul(gMul) + '\n\n+' + _fmt(gain) + ' t を獲得しました!',
+    en: '🌳 t earned!\n\ndigitScore / 1e+100 = ' + _fmt(n) + '\nMultiplier ×' + _fmtTreeMul(gMul) + '\n\n+' + _fmt(gain) + ' t earned!',
+    ko: '🌳 t 획득 성공!\n\ndigitScore / 1e+100 = ' + _fmt(n) + '\n배율 ×' + _fmtTreeMul(gMul) + '\n\n+' + _fmt(gain) + ' t 획득!',
+    zh: '🌳 t 获得成功!\n\ndigitScore / 1e+100 = ' + _fmt(n) + '\n倍率 ×' + _fmtTreeMul(gMul) + '\n\n+' + _fmt(gain) + ' t 获得!',
   }
   appAlert(_msgs[_lang] || _msgs.ja, { icon:'🌳' })
   if(typeof renderTreeNodeShop === 'function') renderTreeNodeShop()
@@ -38956,6 +38989,12 @@ function initGame(resetScore=true){
     try { if(typeof window._acReset === 'function') window._acReset() } catch(e){}
     if(typeof _currentGameId === 'undefined') _currentGameId = 1
     _currentGameId++
+    // 🌿🌱🧬 BT/TE/dn/MT の「1ゲーム1回」フラグもここで必ずリセット
+    //   (以前は得点0の時にボタン/マップを開いた場合しかリセットされず、押せないことがあった)
+    try{ _btClaimedThisGame = false }catch(e){}
+    try{ _dnClaimedThisGame = false }catch(e){}
+    try{ _tsproutClaimedThisGame = false }catch(e){}
+    try{ _miniTreeClaimedThisGame = false }catch(e){}
     // 👹 攻撃モード: 新規ゲーム開始で敵をLv1にリセット (ゲーム終了→再開で続きにならないように)
     if(currentMode === 'attack' && typeof attackResetEnemy === 'function'){ attackResetEnemy() }
     // 🏗️ 工事現場ゾーンをクリア (前回ゲームの残りを持ち越さない)
@@ -40262,7 +40301,15 @@ function bnLog10(v){
 //   ・仮数(例 3.55 vs 3.00)は log10 では誤差なので自然に無視され軽量。
 function bnLog10Num(v){
   const l = bnLog10(v)
-  if(isBigNum(l)) return Number.MAX_VALUE          // 指数が BigNum = 上限扱い
+  if(isBigNum(l)){
+    // ★ 指数 e が BigNum 表現でも、その値が Number 範囲 (例 2.22e+23) なら実値を返す。
+    //   以前は常に上限扱いにしていたため、BT/TE/dn 等の獲得量が本来の何倍にもなっていた。
+    if(typeof l.e === 'number' && l.e < 308){
+      const n = (Number(l.m) || 0) * Math.pow(10, l.e)
+      if(isFinite(n) && n >= 0) return n
+    }
+    return Number.MAX_VALUE          // 指数が天文学的 = 上限扱い
+  }
   const n = Number(l)
   if(!isFinite(n)) return (n > 0) ? Number.MAX_VALUE : 0   // +Inf→上限, -Inf/NaN→0
   return n
@@ -44933,6 +44980,10 @@ function endGame(){
   // ============================================================
   if(typeof _treePointClaimedThisGame !== 'undefined') _treePointClaimedThisGame = false
   if(typeof resetMiniTreeClaim === 'function') resetMiniTreeClaim()
+  // 🌿🌱🧬 BT/TE/dn の「1ゲーム1回」フラグもゲーム終了時にリセット
+  try{ _btClaimedThisGame = false }catch(e){}
+  try{ _dnClaimedThisGame = false }catch(e){}
+  try{ _tsproutClaimedThisGame = false }catch(e){}
   // 🎲 マイルストーンボタンのフラグもリセット
   if(typeof _sevenClaimedThisGame !== 'undefined') _sevenClaimedThisGame = false
   // 💠 宝石選択フラグをリセット (次のゲームで再選択可能に)
@@ -47126,7 +47177,7 @@ const I18N = {
     btnMiniTree:'🌱 小さい木', miniTreeUnlocked:'🌱 小さい木ノードが解禁されました!', miniTreeComingSoon:'🌱 小さい木ノードは準備中です。お楽しみに!',
     treeMapOpen:'マップ表示', treeMapTitle:'木ノード マップ', treeMapClose:'閉じる', treeMapHint:'ノードをタップで詳細・購入。スクロールで全体を移動できます。',
     treeMapClaim:'t 獲得',
-    miniTreeTitle:'🌱 ミニ木ノード', miniTreeClose:'閉じる', miniTreeBalance:'ミニ木ポイント(MT)', miniTreeClaim:'MT を獲得', btClaim:'BT を獲得', btGained:'🌿 BT を獲得しました!', btClaimedMsg:'🌿 このゲームでは既に BT を獲得しています。', btNeedS1:'🌿 木の苗1 を購入すると BT を獲得できます。', btNoGain:'🌿 digitScore がまだ足りません (BT獲得量0)。', btMaxMsg:'🌿 BT は上限 (100) に達しています。', challenge2020Btn:'20×20チャレンジ', helixBtn:'二重らせん', helixUnlockMsg:'🧬 二重らせんがアンロックされました!', challenge2020Coming:'🏆 20×20チャレンジは準備中です。', challenge2020Title:'20×20チャレンジ', challenge1Name:'チャレンジ1: 破壊数', challenge1Unit:'破壊数', challenge1Desc0:'破壊数を目標まで稼ぐ。Lvが上がるほど必要破壊数が増える。', challenge2Name:'チャレンジ2: digitScore抑制', challenge4Name:'チャレンジ4: 倍率^&指数×抑制', challenge5Name:'チャレンジ5: 倍率^&指数^^抑制', challenge6Name:'チャレンジ6: 超抑制', challenge7Name:'チャレンジ7: 指数無効&倍率^', challenge8Name:'チャレンジ8: 破壊数制限', challenge9Name:'チャレンジ9: 指数&倍率^0.001', challenge10Name:'チャレンジ10: 工事現場', challenge10Desc0:'おじゃまブロック5個 + 中央5×5が工事現場(タップ不可)。得点指数を^0.003、得点倍率を^0.002で超抑制した状態で目標digitScoreに到達する。', challenge10RewardLabel:'20×20得点指数', challenge10RewardMsg:'🏆 宝石強化ショップ&カードの20×20系を全てMAXにしました!', challenge9Desc0:'得点指数も得点倍率も ^0.001 で超抑制した状態で目標digitScoreに到達する。Lvが上がるほど目標が上がる。', challenge9RewardLabel:'指数×(1+0.1×lv) & 得点×(1e20)^lv', challenge8Desc0:'破壊数が閾値以上になると digitScore が増えなくなる。Lvが上がるほど閾値が下がる (lv5は最初の破壊のみ)。', challenge8RewardLabel:'20×20得点指数', challenge7Desc0:'得点指数を無効化(^1)し、得点倍率を ^factor で抑制した状態で目標digitScoreに到達する。Lvが上がるほど抑制が強くなる。', challenge7RewardLabel:'20×20得点', challenge6Desc0:'得点倍率を (×1e-5)^0.2、得点指数を ^0.01 で超抑制した状態で目標digitScoreに到達する。', challenge6RewardLabel:'20×20得点', challenge5Desc0:'得点倍率を ^factor、得点指数を ^factor して さらに ^factor で抑制した状態で目標digitScoreに到達する。Lvが上がるほど抑制が強くなる。', challenge5RewardLabel:'20×20得点指数', challenge4Desc0:'得点倍率を ^factor、得点指数を ×factor で抑制した状態で目標digitScoreに到達する。Lvが上がるほど抑制が強くなる。', challenge4RewardLabel:'木の苗7効果', challenge3Name:'チャレンジ3: 倍率無効', challenge3Desc0:'得点倍率が全て無効(×1)の状態で、目標digitScoreに到達する。', challenge3DescShort:'得点倍率なし', challenge3RewardLabel:'木ノード53効果', challenge2Desc0:'digitScoreの指数が抑制された状態で、目標digitScoreに到達する。Lvが上がるほど抑制が強くなる。', challenge2020InProgress:'挑戦中', challenge2020Target:'目標', challenge2020Current:'現在', challenge2020Check:'達成確認', challenge2020Exit:'チャレンジ退出', challenge2020Cleared:'達成済み最高Lv', challenge2020Reward:'報酬', challenge2020ExpLabel:'得点指数', challenge2020EnterNote:'Lvを選ぶと現在のゲームを終了してチャレンジを開始します。', challenge2020Success:'✔ チャレンジ達成!', challenge2020Fail:'✗ まだ達成していません', challenge2020NoEnd:'🏆 チャレンジ中はゲーム終了できません。退出ボタンを使ってください。', btShort:'🌿 BT が足りません。', seedlingS1Eff:'🌿 BT を獲得できるようになります (log10(log10(digitScore))/log10(2000) ごとに +1BT、1ゲーム1回)。', seedlingS2Eff:'🌿 ミニ木ノード 3・4・5・9 の効果値に それぞれ +0.1。', seedlingS3Eff:'🌿 20×20得点 ×log10(エメラルド) (倍率。log10が0.999以下なら×1)。', seedlingS4Eff:'🌿 宝石の指数: エメラルド×5・ルビー×3・ダイヤモンド×1.5、さらに 20×20得点指数 ×1.08。', seedlingS5Eff:'🌿 20×20得点 ×(1+保有BT)² (倍率。BT100で ×10201)。', seedlingS6Eff:'🌿 木の苗5 の指数 +1 (得点倍率が ×(1+保有BT)³ になる)。', seedlingS7Eff:'🌿 木ノード 28・29・30 の効果値に各 +0.1。', seedlingS8Eff:'🌿 20×20チャレンジを解禁 + 20×20得点指数 ×1.05。', seedlingS8Need:'🔒 木の苗5・6・7 をすべて購入すると解禁されます。', seedlingOwned:'購入済み', seedlingCost:'コスト', btHave:'保有', seedlingBuy:'購入する', seedlingLockedMsg:'前提ノードが未購入です。',
+    miniTreeTitle:'🌱 ミニ木ノード', miniTreeClose:'閉じる', miniTreeBalance:'ミニ木ポイント(MT)', miniTreeClaim:'MT を獲得', btClaim:'BT を獲得', btGained:'🌿 BT を獲得しました!', btClaimedMsg:'🌿 このゲームでは既に BT を獲得しています。', btNeedS1:'🌿 木の苗1 を購入すると BT を獲得できます。', btNoGain:'🌿 digitScore がまだ足りません (BT獲得量0)。', btMaxMsg:'🌿 BT は上限 (100) に達しています。', teClaim:'TE を獲得', teTitle:'木の芽', teNeedNode1:'先に木の芽ノード1を取得してください', teClaimedMsg:'🌱 このゲームでは既にTEを獲得しています。', teClaimedShort:'このゲームは獲得済', teNoGain:'🌱 digitScore がまだ足りません。\n1TE獲得には digitScore ≥ 1e+(1e+10) が必要です。', teGained:'🌱 TE +{n} を獲得！ (保有 {have} / {cap} TE)', teAtCap:'🌱 TEは上限({cap})に達しています。これ以上は増えません。', btCapNote:'🔒 上限{cap}のため保有は{cap}のままです', challenge2020Btn:'20×20チャレンジ', helixBtn:'二重らせん', helixUnlockMsg:'🧬 二重らせんがアンロックされました!', challenge2020Coming:'🏆 20×20チャレンジは準備中です。', challenge2020Title:'20×20チャレンジ', challenge1Name:'チャレンジ1: 破壊数', challenge1Unit:'破壊数', challenge1Desc0:'破壊数を目標まで稼ぐ。Lvが上がるほど必要破壊数が増える。', challenge2Name:'チャレンジ2: digitScore抑制', challenge4Name:'チャレンジ4: 倍率^&指数×抑制', challenge5Name:'チャレンジ5: 倍率^&指数^^抑制', challenge6Name:'チャレンジ6: 超抑制', challenge7Name:'チャレンジ7: 指数無効&倍率^', challenge8Name:'チャレンジ8: 破壊数制限', challenge9Name:'チャレンジ9: 指数&倍率^0.001', challenge10Name:'チャレンジ10: 工事現場', challenge10Desc0:'おじゃまブロック5個 + 中央5×5が工事現場(タップ不可)。得点指数を^0.003、得点倍率を^0.002で超抑制した状態で目標digitScoreに到達する。', challenge10RewardLabel:'20×20得点指数', challenge10RewardMsg:'🏆 宝石強化ショップ&カードの20×20系を全てMAXにしました!', challenge9Desc0:'得点指数も得点倍率も ^0.001 で超抑制した状態で目標digitScoreに到達する。Lvが上がるほど目標が上がる。', challenge9RewardLabel:'指数×(1+0.1×lv) & 得点×(1e20)^lv', challenge8Desc0:'破壊数が閾値以上になると digitScore が増えなくなる。Lvが上がるほど閾値が下がる (lv5は最初の破壊のみ)。', challenge8RewardLabel:'20×20得点指数', challenge7Desc0:'得点指数を無効化(^1)し、得点倍率を ^factor で抑制した状態で目標digitScoreに到達する。Lvが上がるほど抑制が強くなる。', challenge7RewardLabel:'20×20得点', challenge6Desc0:'得点倍率を (×1e-5)^0.2、得点指数を ^0.01 で超抑制した状態で目標digitScoreに到達する。', challenge6RewardLabel:'20×20得点', challenge5Desc0:'得点倍率を ^factor、得点指数を ^factor して さらに ^factor で抑制した状態で目標digitScoreに到達する。Lvが上がるほど抑制が強くなる。', challenge5RewardLabel:'20×20得点指数', challenge4Desc0:'得点倍率を ^factor、得点指数を ×factor で抑制した状態で目標digitScoreに到達する。Lvが上がるほど抑制が強くなる。', challenge4RewardLabel:'木の苗7効果', challenge3Name:'チャレンジ3: 倍率無効', challenge3Desc0:'得点倍率が全て無効(×1)の状態で、目標digitScoreに到達する。', challenge3DescShort:'得点倍率なし', challenge3RewardLabel:'木ノード53効果', challenge2Desc0:'digitScoreの指数が抑制された状態で、目標digitScoreに到達する。Lvが上がるほど抑制が強くなる。', challenge2020InProgress:'挑戦中', challenge2020Target:'目標', challenge2020Current:'現在', challenge2020Check:'達成確認', challenge2020Exit:'チャレンジ退出', challenge2020Cleared:'達成済み最高Lv', challenge2020Reward:'報酬', challenge2020ExpLabel:'得点指数', challenge2020EnterNote:'Lvを選ぶと現在のゲームを終了してチャレンジを開始します。', challenge2020Success:'✔ チャレンジ達成!', challenge2020Fail:'✗ まだ達成していません', challenge2020NoEnd:'🏆 チャレンジ中はゲーム終了できません。退出ボタンを使ってください。', btShort:'🌿 BT が足りません。', seedlingS1Eff:'🌿 BT を獲得できるようになります (log10(log10(digitScore))/log10(2000) ごとに +1BT、1ゲーム1回)。', seedlingS2Eff:'🌿 ミニ木ノード 3・4・5・9 の効果値に それぞれ +0.1。', seedlingS3Eff:'🌿 20×20得点 ×log10(エメラルド) (倍率。log10が0.999以下なら×1)。', seedlingS4Eff:'🌿 宝石の指数: エメラルド×5・ルビー×3・ダイヤモンド×1.5、さらに 20×20得点指数 ×1.08。', seedlingS5Eff:'🌿 20×20得点 ×(1+保有BT)² (倍率。BT100で ×10201)。', seedlingS6Eff:'🌿 木の苗5 の指数 +1 (得点倍率が ×(1+保有BT)³ になる)。', seedlingS7Eff:'🌿 木ノード 28・29・30 の効果値に各 +0.1。', seedlingS8Eff:'🌿 20×20チャレンジを解禁 + 20×20得点指数 ×1.05。', seedlingS8Need:'🔒 木の苗5・6・7 をすべて購入すると解禁されます。', seedlingOwned:'購入済み', seedlingCost:'コスト', btHave:'保有', seedlingBuy:'購入する', seedlingLockedMsg:'前提ノードが未購入です。',
     miniTreeClaimHint:'ゲーム中1回だけ。digitScoreは消費しません。最低 1e+1500 必要。', miniTreeDesc:'ゲーム中に1回、digitScoreに応じて MT を獲得できます (消費なし、最低 1e+1500 必要)。MT でミニ木ノードを購入し、木ノードや風ノードを強化します。',
     miniTreeOwned:'購入済み', miniTreeLockedLabel:'未解禁', miniTreeN1:'m1: 木ノード58の効果 +1 (W11獲得量指数 ^4→^5)', miniTreeN2:'m2: 全宝石ファクターの指数 ×1.5 (上限は据え置き)', miniTreeN3:'m3: U6 に +0.2', miniTreeN4:'m4: 20×20得点指数 ×1.1', miniTreeN5:'m5: ミニ木ノード2の効果 +0.3 (宝石指数倍率 ×1.5→×1.8)', miniTreeN6:'m6: 購入済みミニ木ノードの最大番号Nに応じて 20×20指数 ×(1+N/130) (最大m13で×1.1)', miniTreeN7:'m7: 木ノード53の効果 +0.02 (W7のstarMult合計べき +0.01→+0.03)', miniTreeN8:'m8: MT獲得量 ×100', miniTreeN9:'m9: 20×20得点指数 +0.5', miniTreeN10:'m10: 64進数スコア表示をアンロック', miniTreeN11:'m11: MT保有数に応じて 20×20指数 ×(1+log10(MT)/100)', miniTreeN12:'m12: 20×20得点指数 ×1.15', miniTreeN13:'m13: 🌱 木の苗をアンロック',
     miniTreeClaimedMsg:'🌱 このゲームでは既に MT を獲得しています。', miniTreeNeedDs:'🌱 digitScore が 1e+1500 に届いていません。', miniTreeGained:'🌱 MT を獲得しました!',
@@ -49702,7 +49753,7 @@ const I18N = {
     btnMiniTree:'🌱 Mini Tree', miniTreeUnlocked:'🌱 Mini Tree Nodes unlocked!', miniTreeComingSoon:'🌱 Mini Tree Nodes are coming soon. Stay tuned!',
     treeMapOpen:'Map view', treeMapTitle:'Tree Node Map', treeMapClose:'Close', treeMapHint:'Tap a node for details & purchase. Scroll to move around.',
     treeMapClaim:'Claim t',
-    miniTreeTitle:'🌱 Mini Tree Nodes', miniTreeClose:'Close', miniTreeBalance:'Mini Tree Points (MT)', miniTreeClaim:'Claim MT', btClaim:'Claim BT', btGained:'🌿 BT claimed!', btClaimedMsg:'🌿 BT already claimed this game.', btNeedS1:'🌿 Buy Seedling 1 to claim BT.', btNoGain:'🌿 digitScore too low (BT gain 0).', btMaxMsg:'🌿 BT is at the cap (100).', challenge2020Btn:'20×20 Challenge', helixBtn:'Double Helix', helixUnlockMsg:'🧬 Double Helix unlocked!', challenge2020Coming:'🏆 The 20×20 Challenge is coming soon.', challenge2020Title:'20×20 Challenge', challenge1Name:'Challenge 1: Breaks', challenge1Unit:'Breaks', challenge1Desc0:'Reach the target break count. Higher Lv needs more breaks.', challenge2Name:'Challenge 2: digitScore Suppression', challenge4Name:'Challenge 4: mult^ & exp× Suppression', challenge5Name:'Challenge 5: mult^ & exp^^ Suppression', challenge6Name:'Challenge 6: Ultra Suppression', challenge7Name:'Challenge 7: exp Null & mult^', challenge8Name:'Challenge 8: Destroy Limit', challenge9Name:'Challenge 9: exp&mult^0.001', challenge10Name:'Challenge 10: Construction', challenge10Desc0:'5 obstacle blocks + central 5×5 construction zone (untappable). Reach target digitScore while exp is ^0.003 and mult is ^0.002.', challenge10RewardLabel:'20×20 score exponent', challenge10RewardMsg:'🏆 Maxed out all 20×20 gem-shop upgrades & cards!', challenge9Desc0:'Reach the target digitScore while both exp and mult are ^0.001. Higher Lv = higher target.', challenge9RewardLabel:'exp×(1+0.1×lv) & score×(1e20)^lv', challenge8Desc0:'digitScore stops increasing once destroy count reaches the threshold. Higher Lv = lower threshold (lv5: first destroy only).', challenge8RewardLabel:'20×20 score exponent', challenge7Desc0:'Reach the target digitScore while exp is nullified (^1) and mult is ^factor. Higher Lv = stronger suppression.', challenge7RewardLabel:'20×20 score', challenge6Desc0:'Reach the target digitScore while mult is (×1e-5)^0.2 and exp is ^0.01.', challenge6RewardLabel:'20×20 score', challenge5Desc0:'Reach the target digitScore while mult is ^factor and exp is ^factor then ^factor again. Higher Lv = stronger suppression.', challenge5RewardLabel:'20×20 score exponent', challenge4Desc0:'Reach the target digitScore while mult is ^factor and exp is ×factor. Higher Lv = stronger suppression.', challenge4RewardLabel:'Seedling 7 effect', challenge3Name:'Challenge 3: No Multiplier', challenge3Desc0:'Reach the target digitScore with all score multipliers disabled (×1).', challenge3DescShort:'No score mult', challenge3RewardLabel:'Tree node 53 effect', challenge2Desc0:'Reach the target digitScore while its exponent is suppressed. Higher Lv = stronger suppression.', challenge2020InProgress:'In progress', challenge2020Target:'Target', challenge2020Current:'Current', challenge2020Check:'Check', challenge2020Exit:'Exit Challenge', challenge2020Cleared:'Max cleared Lv', challenge2020Reward:'Reward', challenge2020ExpLabel:'score exponent', challenge2020EnterNote:'Selecting a Lv ends the current game and starts the challenge.', challenge2020Success:'✔ Challenge cleared!', challenge2020Fail:'✗ Not cleared yet', challenge2020NoEnd:'🏆 Cannot end game during a challenge. Use the Exit button.', btShort:'🌿 Not enough BT.', seedlingS1Eff:'🌿 Unlocks BT claiming (+1 BT per log10(log10(digitScore))/log10(2000), once per game).', seedlingS2Eff:'🌿 +0.1 to the effect value of Mini-Tree nodes 3, 4, 5, 9 each.', seedlingS3Eff:'🌿 20×20 score ×log10(Emerald) (multiplier; ×1 if log10 ≤ 0.999).', seedlingS4Eff:'🌿 Gem exponents: Emerald×5, Ruby×3, Diamond×1.5, plus 20×20 score exponent ×1.08.', seedlingS5Eff:'🌿 20×20 score ×(1+BT)² (multiplier; ×10201 at 100 BT).', seedlingS6Eff:'🌿 Seedling 5 exponent +1 (multiplier becomes ×(1+BT)³).', seedlingS7Eff:'🌿 +0.1 to the effect value of Tree nodes 28, 29, 30 each.', seedlingS8Eff:'🌿 Unlocks the 20×20 Challenge + 20×20 score exponent ×1.05.', seedlingS8Need:'🔒 Unlocked once Seedlings 5, 6 and 7 are all purchased.', seedlingOwned:'Owned', seedlingCost:'Cost', btHave:'Have', seedlingBuy:'Buy', seedlingLockedMsg:'Prerequisite node not purchased.',
+    miniTreeTitle:'🌱 Mini Tree Nodes', miniTreeClose:'Close', miniTreeBalance:'Mini Tree Points (MT)', miniTreeClaim:'Claim MT', btClaim:'Claim BT', btGained:'🌿 BT claimed!', btClaimedMsg:'🌿 BT already claimed this game.', btNeedS1:'🌿 Buy Seedling 1 to claim BT.', btNoGain:'🌿 digitScore too low (BT gain 0).', btMaxMsg:'🌿 BT is at the cap (100).', teClaim:'Claim TE', teTitle:'Tree Sprout', teNeedNode1:'Get Tree Sprout node 1 first.', teClaimedMsg:'🌱 TE already claimed this game.', teClaimedShort:'Claimed this game', teNoGain:'🌱 digitScore too low.\n1 TE requires digitScore ≥ 1e+(1e+10).', teGained:'🌱 +{n} TE claimed! (Have {have} / {cap} TE)', teAtCap:'🌱 TE is at the cap ({cap}). It will not increase further.', btCapNote:'🔒 At the cap of {cap}, so you still have {cap}.', challenge2020Btn:'20×20 Challenge', helixBtn:'Double Helix', helixUnlockMsg:'🧬 Double Helix unlocked!', challenge2020Coming:'🏆 The 20×20 Challenge is coming soon.', challenge2020Title:'20×20 Challenge', challenge1Name:'Challenge 1: Breaks', challenge1Unit:'Breaks', challenge1Desc0:'Reach the target break count. Higher Lv needs more breaks.', challenge2Name:'Challenge 2: digitScore Suppression', challenge4Name:'Challenge 4: mult^ & exp× Suppression', challenge5Name:'Challenge 5: mult^ & exp^^ Suppression', challenge6Name:'Challenge 6: Ultra Suppression', challenge7Name:'Challenge 7: exp Null & mult^', challenge8Name:'Challenge 8: Destroy Limit', challenge9Name:'Challenge 9: exp&mult^0.001', challenge10Name:'Challenge 10: Construction', challenge10Desc0:'5 obstacle blocks + central 5×5 construction zone (untappable). Reach target digitScore while exp is ^0.003 and mult is ^0.002.', challenge10RewardLabel:'20×20 score exponent', challenge10RewardMsg:'🏆 Maxed out all 20×20 gem-shop upgrades & cards!', challenge9Desc0:'Reach the target digitScore while both exp and mult are ^0.001. Higher Lv = higher target.', challenge9RewardLabel:'exp×(1+0.1×lv) & score×(1e20)^lv', challenge8Desc0:'digitScore stops increasing once destroy count reaches the threshold. Higher Lv = lower threshold (lv5: first destroy only).', challenge8RewardLabel:'20×20 score exponent', challenge7Desc0:'Reach the target digitScore while exp is nullified (^1) and mult is ^factor. Higher Lv = stronger suppression.', challenge7RewardLabel:'20×20 score', challenge6Desc0:'Reach the target digitScore while mult is (×1e-5)^0.2 and exp is ^0.01.', challenge6RewardLabel:'20×20 score', challenge5Desc0:'Reach the target digitScore while mult is ^factor and exp is ^factor then ^factor again. Higher Lv = stronger suppression.', challenge5RewardLabel:'20×20 score exponent', challenge4Desc0:'Reach the target digitScore while mult is ^factor and exp is ×factor. Higher Lv = stronger suppression.', challenge4RewardLabel:'Seedling 7 effect', challenge3Name:'Challenge 3: No Multiplier', challenge3Desc0:'Reach the target digitScore with all score multipliers disabled (×1).', challenge3DescShort:'No score mult', challenge3RewardLabel:'Tree node 53 effect', challenge2Desc0:'Reach the target digitScore while its exponent is suppressed. Higher Lv = stronger suppression.', challenge2020InProgress:'In progress', challenge2020Target:'Target', challenge2020Current:'Current', challenge2020Check:'Check', challenge2020Exit:'Exit Challenge', challenge2020Cleared:'Max cleared Lv', challenge2020Reward:'Reward', challenge2020ExpLabel:'score exponent', challenge2020EnterNote:'Selecting a Lv ends the current game and starts the challenge.', challenge2020Success:'✔ Challenge cleared!', challenge2020Fail:'✗ Not cleared yet', challenge2020NoEnd:'🏆 Cannot end game during a challenge. Use the Exit button.', btShort:'🌿 Not enough BT.', seedlingS1Eff:'🌿 Unlocks BT claiming (+1 BT per log10(log10(digitScore))/log10(2000), once per game).', seedlingS2Eff:'🌿 +0.1 to the effect value of Mini-Tree nodes 3, 4, 5, 9 each.', seedlingS3Eff:'🌿 20×20 score ×log10(Emerald) (multiplier; ×1 if log10 ≤ 0.999).', seedlingS4Eff:'🌿 Gem exponents: Emerald×5, Ruby×3, Diamond×1.5, plus 20×20 score exponent ×1.08.', seedlingS5Eff:'🌿 20×20 score ×(1+BT)² (multiplier; ×10201 at 100 BT).', seedlingS6Eff:'🌿 Seedling 5 exponent +1 (multiplier becomes ×(1+BT)³).', seedlingS7Eff:'🌿 +0.1 to the effect value of Tree nodes 28, 29, 30 each.', seedlingS8Eff:'🌿 Unlocks the 20×20 Challenge + 20×20 score exponent ×1.05.', seedlingS8Need:'🔒 Unlocked once Seedlings 5, 6 and 7 are all purchased.', seedlingOwned:'Owned', seedlingCost:'Cost', btHave:'Have', seedlingBuy:'Buy', seedlingLockedMsg:'Prerequisite node not purchased.',
     miniTreeClaimHint:'Once per game. Does not consume digitScore. Min 1e+1500 needed.', miniTreeDesc:'Once per game you can claim MT based on digitScore (no consumption, min 1e+1500). Spend MT on mini tree nodes to boost tree/wind nodes.',
     miniTreeOwned:'Owned', miniTreeLockedLabel:'Locked', miniTreeN1:'m1: Tree Node 58 effect +1 (W11 gain exp ^4→^5)', miniTreeN2:'m2: All gemstone factor exponent ×1.5 (caps unchanged)', miniTreeN3:'m3: U6 +0.2', miniTreeN4:'m4: 20×20 score exponent ×1.1', miniTreeN5:'m5: Mini Tree Node 2 effect +0.3 (gem exp mult ×1.5→×1.8)', miniTreeN6:'m6: 20×20 exponent ×(1+N/130) by highest owned mini node N (max ×1.1 at m13)', miniTreeN7:'m7: Tree Node 53 effect +0.02 (W7 starMult power +0.01→+0.03)', miniTreeN8:'m8: MT gain ×100', miniTreeN9:'m9: 20×20 score exponent +0.5', miniTreeN10:'m10: Unlock base-64 score display', miniTreeN11:'m11: 20×20 exponent ×(1+log10(MT)/100) by MT held', miniTreeN12:'m12: 20×20 score exponent ×1.15', miniTreeN13:'m13: 🌱 Unlock tree seedlings',
     miniTreeClaimedMsg:'🌱 You already claimed MT this game.', miniTreeNeedDs:'🌱 digitScore has not reached 1e+1500.', miniTreeGained:'🌱 MT claimed!',
@@ -52187,7 +52238,7 @@ const I18N = {
     btnMiniTree:'🌱 작은 나무', miniTreeUnlocked:'🌱 작은 나무 노드가 해제되었습니다!', miniTreeComingSoon:'🌱 작은 나무 노드는 준비 중입니다. 기대해 주세요!',
     treeMapOpen:'맵 보기', treeMapTitle:'나무 노드 맵', treeMapClose:'닫기', treeMapHint:'노드를 탭하면 상세·구매. 스크롤로 이동할 수 있습니다.',
     treeMapClaim:'t 획득',
-    miniTreeTitle:'🌱 미니 나무 노드', miniTreeClose:'닫기', miniTreeBalance:'미니 나무 포인트(MT)', miniTreeClaim:'MT 획득', btClaim:'BT 획득', btGained:'🌿 BT를 획득했습니다!', btClaimedMsg:'🌿 이 게임에서는 이미 BT를 획득했습니다.', btNeedS1:'🌿 나무 묘목1을 구매하면 BT를 획득할 수 있습니다.', btNoGain:'🌿 digitScore가 아직 부족합니다 (BT 획득량 0).', btMaxMsg:'🌿 BT가 상한 (100) 에 도달했습니다.', challenge2020Btn:'20×20 챌린지', helixBtn:'이중나선', helixUnlockMsg:'🧬 이중나선이 잠금 해제되었습니다!', challenge2020Coming:'🏆 20×20 챌린지는 준비 중입니다.', challenge2020Title:'20×20 챌린지', challenge1Name:'챌린지1: 파괴 수', challenge1Unit:'파괴 수', challenge1Desc0:'파괴 수를 목표까지 쌓는다. Lv이 오를수록 필요 파괴 수 증가.', challenge2Name:'챌린지2: digitScore 억제', challenge4Name:'챌린지4: 배율^ & 지수× 억제', challenge5Name:'챌린지5: 배율^ & 지수^^ 억제', challenge6Name:'챌린지6: 초억제', challenge7Name:'챌린지7: 지수무효&배율^', challenge8Name:'챌린지8: 파괴수 제한', challenge9Name:'챌린지9: 지수&배율^0.001', challenge10Name:'챌린지10: 공사현장', challenge10Desc0:'방해블록 5개 + 중앙 5×5가 공사현장(탭 불가). 득점 지수를 ^0.003, 득점 배율을 ^0.002로 초억제한 상태에서 목표 digitScore에 도달.', challenge10RewardLabel:'20×20 득점 지수', challenge10RewardMsg:'🏆 보석강화샵&카드의 20×20계열을 모두 MAX로!', challenge9Desc0:'득점 지수도 득점 배율도 ^0.001로 초억제한 상태에서 목표 digitScore에 도달. Lv이 오를수록 목표가 오른다.', challenge9RewardLabel:'지수×(1+0.1×lv) & 득점×(1e20)^lv', challenge8Desc0:'파괴수가 임계값 이상이 되면 digitScore가 증가하지 않는다. Lv이 오를수록 임계값이 낮아진다 (lv5는 첫 파괴만).', challenge8RewardLabel:'20×20 득점 지수', challenge7Desc0:'득점 지수를 무효화(^1)하고 득점 배율을 ^factor로 억제한 상태에서 목표 digitScore에 도달. Lv이 오를수록 억제가 강해진다.', challenge7RewardLabel:'20×20 득점', challenge6Desc0:'득점 배율을 (×1e-5)^0.2, 득점 지수를 ^0.01로 초억제한 상태에서 목표 digitScore에 도달.', challenge6RewardLabel:'20×20 득점', challenge5Desc0:'득점 배율을 ^factor, 득점 지수를 ^factor 후 다시 ^factor로 억제한 상태에서 목표 digitScore에 도달. Lv이 오를수록 억제가 강해진다.', challenge5RewardLabel:'20×20 득점 지수', challenge4Desc0:'득점 배율을 ^factor, 득점 지수를 ×factor로 억제한 상태에서 목표 digitScore에 도달. Lv이 오를수록 억제가 강해진다.', challenge4RewardLabel:'나무 묘목7 효과', challenge3Name:'챌린지3: 배율 무효', challenge3Desc0:'점수 배율이 모두 무효(×1)인 상태에서 목표 digitScore에 도달.', challenge3DescShort:'점수 배율 없음', challenge3RewardLabel:'나무 노드53 효과', challenge2Desc0:'digitScore 지수가 억제된 상태에서 목표 digitScore에 도달. Lv이 오를수록 억제가 강해진다.', challenge2020InProgress:'도전 중', challenge2020Target:'목표', challenge2020Current:'현재', challenge2020Check:'달성 확인', challenge2020Exit:'챌린지 퇴장', challenge2020Cleared:'달성한 최고 Lv', challenge2020Reward:'보상', challenge2020ExpLabel:'점수 지수', challenge2020EnterNote:'Lv을 선택하면 현재 게임을 종료하고 챌린지를 시작합니다.', challenge2020Success:'✔ 챌린지 달성!', challenge2020Fail:'✗ 아직 달성하지 못했습니다', challenge2020NoEnd:'🏆 챌린지 중에는 게임을 종료할 수 없습니다. 퇴장 버튼을 사용하세요.', btShort:'🌿 BT가 부족합니다.', seedlingS1Eff:'🌿 BT를 획득할 수 있게 됩니다 (log10(log10(digitScore))/log10(2000) 마다 +1BT, 게임당 1회).', seedlingS2Eff:'🌿 미니 나무 노드 3·4·5·9 의 효과값에 각각 +0.1.', seedlingS3Eff:'🌿 20×20 점수 ×log10(에메랄드) (배율; log10이 0.999 이하면 ×1).', seedlingS4Eff:'🌿 보석 지수: 에메랄드×5·루비×3·다이아몬드×1.5, 추가로 20×20 점수 지수 ×1.08.', seedlingS5Eff:'🌿 20×20 점수 ×(1+보유BT)² (배율; BT 100에서 ×10201).', seedlingS6Eff:'🌿 나무 묘목5 의 지수 +1 (점수 배율이 ×(1+보유BT)³ 가 됨).', seedlingS7Eff:'🌿 나무 노드 28·29·30 의 효과값에 각 +0.1.', seedlingS8Eff:'🌿 20×20 챌린지 해금 + 20×20 점수 지수 ×1.05.', seedlingS8Need:'🔒 나무 묘목 5·6·7 을 모두 구매하면 해금됩니다.', seedlingOwned:'구매 완료', seedlingCost:'비용', btHave:'보유', seedlingBuy:'구매하기', seedlingLockedMsg:'전제 노드가 미구매 상태입니다.',
+    miniTreeTitle:'🌱 미니 나무 노드', miniTreeClose:'닫기', miniTreeBalance:'미니 나무 포인트(MT)', miniTreeClaim:'MT 획득', btClaim:'BT 획득', btGained:'🌿 BT를 획득했습니다!', btClaimedMsg:'🌿 이 게임에서는 이미 BT를 획득했습니다.', btNeedS1:'🌿 나무 묘목1을 구매하면 BT를 획득할 수 있습니다.', btNoGain:'🌿 digitScore가 아직 부족합니다 (BT 획득량 0).', btMaxMsg:'🌿 BT가 상한 (100) 에 도달했습니다.', teClaim:'TE 획득', teTitle:'나무 새싹', teNeedNode1:'먼저 나무 새싹 노드1을 획득하세요', teClaimedMsg:'🌱 이 게임에서는 이미 TE를 획득했습니다.', teClaimedShort:'이 게임은 획득 완료', teNoGain:'🌱 digitScore가 아직 부족합니다.\n1TE 획득에는 digitScore ≥ 1e+(1e+10)이 필요합니다.', teGained:'🌱 TE +{n} 획득! (보유 {have} / {cap} TE)', teAtCap:'🌱 TE가 상한({cap})에 도달했습니다. 더 이상 늘지 않습니다.', btCapNote:'🔒 상한 {cap}이므로 보유량은 {cap} 그대로입니다', challenge2020Btn:'20×20 챌린지', helixBtn:'이중나선', helixUnlockMsg:'🧬 이중나선이 잠금 해제되었습니다!', challenge2020Coming:'🏆 20×20 챌린지는 준비 중입니다.', challenge2020Title:'20×20 챌린지', challenge1Name:'챌린지1: 파괴 수', challenge1Unit:'파괴 수', challenge1Desc0:'파괴 수를 목표까지 쌓는다. Lv이 오를수록 필요 파괴 수 증가.', challenge2Name:'챌린지2: digitScore 억제', challenge4Name:'챌린지4: 배율^ & 지수× 억제', challenge5Name:'챌린지5: 배율^ & 지수^^ 억제', challenge6Name:'챌린지6: 초억제', challenge7Name:'챌린지7: 지수무효&배율^', challenge8Name:'챌린지8: 파괴수 제한', challenge9Name:'챌린지9: 지수&배율^0.001', challenge10Name:'챌린지10: 공사현장', challenge10Desc0:'방해블록 5개 + 중앙 5×5가 공사현장(탭 불가). 득점 지수를 ^0.003, 득점 배율을 ^0.002로 초억제한 상태에서 목표 digitScore에 도달.', challenge10RewardLabel:'20×20 득점 지수', challenge10RewardMsg:'🏆 보석강화샵&카드의 20×20계열을 모두 MAX로!', challenge9Desc0:'득점 지수도 득점 배율도 ^0.001로 초억제한 상태에서 목표 digitScore에 도달. Lv이 오를수록 목표가 오른다.', challenge9RewardLabel:'지수×(1+0.1×lv) & 득점×(1e20)^lv', challenge8Desc0:'파괴수가 임계값 이상이 되면 digitScore가 증가하지 않는다. Lv이 오를수록 임계값이 낮아진다 (lv5는 첫 파괴만).', challenge8RewardLabel:'20×20 득점 지수', challenge7Desc0:'득점 지수를 무효화(^1)하고 득점 배율을 ^factor로 억제한 상태에서 목표 digitScore에 도달. Lv이 오를수록 억제가 강해진다.', challenge7RewardLabel:'20×20 득점', challenge6Desc0:'득점 배율을 (×1e-5)^0.2, 득점 지수를 ^0.01로 초억제한 상태에서 목표 digitScore에 도달.', challenge6RewardLabel:'20×20 득점', challenge5Desc0:'득점 배율을 ^factor, 득점 지수를 ^factor 후 다시 ^factor로 억제한 상태에서 목표 digitScore에 도달. Lv이 오를수록 억제가 강해진다.', challenge5RewardLabel:'20×20 득점 지수', challenge4Desc0:'득점 배율을 ^factor, 득점 지수를 ×factor로 억제한 상태에서 목표 digitScore에 도달. Lv이 오를수록 억제가 강해진다.', challenge4RewardLabel:'나무 묘목7 효과', challenge3Name:'챌린지3: 배율 무효', challenge3Desc0:'점수 배율이 모두 무효(×1)인 상태에서 목표 digitScore에 도달.', challenge3DescShort:'점수 배율 없음', challenge3RewardLabel:'나무 노드53 효과', challenge2Desc0:'digitScore 지수가 억제된 상태에서 목표 digitScore에 도달. Lv이 오를수록 억제가 강해진다.', challenge2020InProgress:'도전 중', challenge2020Target:'목표', challenge2020Current:'현재', challenge2020Check:'달성 확인', challenge2020Exit:'챌린지 퇴장', challenge2020Cleared:'달성한 최고 Lv', challenge2020Reward:'보상', challenge2020ExpLabel:'점수 지수', challenge2020EnterNote:'Lv을 선택하면 현재 게임을 종료하고 챌린지를 시작합니다.', challenge2020Success:'✔ 챌린지 달성!', challenge2020Fail:'✗ 아직 달성하지 못했습니다', challenge2020NoEnd:'🏆 챌린지 중에는 게임을 종료할 수 없습니다. 퇴장 버튼을 사용하세요.', btShort:'🌿 BT가 부족합니다.', seedlingS1Eff:'🌿 BT를 획득할 수 있게 됩니다 (log10(log10(digitScore))/log10(2000) 마다 +1BT, 게임당 1회).', seedlingS2Eff:'🌿 미니 나무 노드 3·4·5·9 의 효과값에 각각 +0.1.', seedlingS3Eff:'🌿 20×20 점수 ×log10(에메랄드) (배율; log10이 0.999 이하면 ×1).', seedlingS4Eff:'🌿 보석 지수: 에메랄드×5·루비×3·다이아몬드×1.5, 추가로 20×20 점수 지수 ×1.08.', seedlingS5Eff:'🌿 20×20 점수 ×(1+보유BT)² (배율; BT 100에서 ×10201).', seedlingS6Eff:'🌿 나무 묘목5 의 지수 +1 (점수 배율이 ×(1+보유BT)³ 가 됨).', seedlingS7Eff:'🌿 나무 노드 28·29·30 의 효과값에 각 +0.1.', seedlingS8Eff:'🌿 20×20 챌린지 해금 + 20×20 점수 지수 ×1.05.', seedlingS8Need:'🔒 나무 묘목 5·6·7 을 모두 구매하면 해금됩니다.', seedlingOwned:'구매 완료', seedlingCost:'비용', btHave:'보유', seedlingBuy:'구매하기', seedlingLockedMsg:'전제 노드가 미구매 상태입니다.',
     miniTreeClaimHint:'게임 중 1회. digitScore 소비 없음. 최소 1e+1500 필요.', miniTreeDesc:'게임 중 1회, digitScore에 따라 MT를 획득할 수 있습니다 (소비 없음, 최소 1e+1500). MT로 미니 나무 노드를 구매해 나무/바람 노드를 강화합니다.',
     miniTreeOwned:'구매됨', miniTreeLockedLabel:'미해제', miniTreeN1:'m1: 나무 노드58 효과 +1 (W11 획득량 지수 ^4→^5)', miniTreeN2:'m2: 모든 보석 팩터 지수 ×1.5 (상한 유지)', miniTreeN3:'m3: U6 에 +0.2', miniTreeN4:'m4: 20×20 점수 지수 ×1.1', miniTreeN5:'m5: 미니 나무 노드2 효과 +0.3 (보석 지수 배율 ×1.5→×1.8)', miniTreeN6:'m6: 구매한 미니 나무 노드 최대 번호 N에 따라 20×20 지수 ×(1+N/130) (최대 m13에서 ×1.1)', miniTreeN7:'m7: 나무 노드53 효과 +0.02 (W7 starMult 합계 거듭제곱 +0.01→+0.03)', miniTreeN8:'m8: MT 획득량 ×100', miniTreeN9:'m9: 20×20 점수 지수 +0.5', miniTreeN10:'m10: 64진수 점수 표시 해제', miniTreeN11:'m11: MT 보유량에 따라 20×20 지수 ×(1+log10(MT)/100)', miniTreeN12:'m12: 20×20 점수 지수 ×1.15', miniTreeN13:'m13: 🌱 나무 묘목 해제',
     miniTreeClaimedMsg:'🌱 이번 게임에서는 이미 MT를 획득했습니다.', miniTreeNeedDs:'🌱 digitScore가 1e+1500에 도달하지 않았습니다.', miniTreeGained:'🌱 MT 획득!',
@@ -54666,7 +54717,7 @@ const I18N = {
     btnMiniTree:'🌱 小树', miniTreeUnlocked:'🌱 小树节点已解锁!', miniTreeComingSoon:'🌱 小树节点正在准备中。敬请期待!',
     treeMapOpen:'地图视图', treeMapTitle:'树节点地图', treeMapClose:'关闭', treeMapHint:'点击节点查看详情·购买。滚动可移动。',
     treeMapClaim:'获得t',
-    miniTreeTitle:'🌱 迷你树节点', miniTreeClose:'关闭', miniTreeBalance:'迷你树点数(MT)', miniTreeClaim:'获得MT', btClaim:'获得BT', btGained:'🌿 已获得BT!', btClaimedMsg:'🌿 本局游戏已获得过BT。', btNeedS1:'🌿 购买树苗1后即可获得BT。', btNoGain:'🌿 digitScore尚不足 (BT获得量0)。', btMaxMsg:'🌿 BT已达上限 (100)。', challenge2020Btn:'20×20挑战', helixBtn:'双螺旋', helixUnlockMsg:'🧬 双螺旋已解锁!', challenge2020Coming:'🏆 20×20挑战正在准备中。', challenge2020Title:'20×20挑战', challenge1Name:'挑战1: 破坏数', challenge1Unit:'破坏数', challenge1Desc0:'将破坏数累积到目标。Lv越高所需破坏数越多。', challenge2Name:'挑战2: digitScore抑制', challenge4Name:'挑战4: 倍率^ & 指数× 抑制', challenge5Name:'挑战5: 倍率^ & 指数^^ 抑制', challenge6Name:'挑战6: 超抑制', challenge7Name:'挑战7: 指数无效&倍率^', challenge8Name:'挑战8: 破坏数限制', challenge9Name:'挑战9: 指数&倍率^0.001', challenge10Name:'挑战10: 工地', challenge10Desc0:'干扰块5个 + 中央5×5为工地(不可点击)。在得分指数^0.003、得分倍率^0.002超抑制的状态下达到目标digitScore。', challenge10RewardLabel:'20×20得分指数', challenge10RewardMsg:'🏆 已将宝石强化商店&卡片的20×20系全部MAX!', challenge9Desc0:'在得分指数和得分倍率都^0.001超抑制的状态下达到目标digitScore。Lv越高目标越高。', challenge9RewardLabel:'指数×(1+0.1×lv) & 得分×(1e20)^lv', challenge8Desc0:'破坏数达到阈值后 digitScore 不再增加。Lv越高阈值越低 (lv5仅第一次破坏)。', challenge8RewardLabel:'20×20得分指数', challenge7Desc0:'在得分指数无效化(^1)、得分倍率^factor抑制的状态下达到目标digitScore。Lv越高抑制越强。', challenge7RewardLabel:'20×20得分', challenge6Desc0:'在得分倍率(×1e-5)^0.2、得分指数^0.01超抑制的状态下达到目标digitScore。', challenge6RewardLabel:'20×20得分', challenge5Desc0:'在得分倍率^factor、得分指数^factor后再^factor抑制的状态下达到目标digitScore。Lv越高抑制越强。', challenge5RewardLabel:'20×20得分指数', challenge4Desc0:'在得分倍率^factor、得分指数×factor抑制的状态下达到目标digitScore。Lv越高抑制越强。', challenge4RewardLabel:'树苗7效果', challenge3Name:'挑战3: 倍率无效', challenge3Desc0:'在所有得分倍率无效(×1)的状态下达到目标digitScore。', challenge3DescShort:'无得分倍率', challenge3RewardLabel:'树节点53效果', challenge2Desc0:'在digitScore指数被抑制的状态下达到目标digitScore。Lv越高抑制越强。', challenge2020InProgress:'挑战中', challenge2020Target:'目标', challenge2020Current:'当前', challenge2020Check:'达成确认', challenge2020Exit:'退出挑战', challenge2020Cleared:'已达成最高Lv', challenge2020Reward:'奖励', challenge2020ExpLabel:'得分指数', challenge2020EnterNote:'选择Lv后将结束当前游戏并开始挑战。', challenge2020Success:'✔ 挑战达成!', challenge2020Fail:'✗ 尚未达成', challenge2020NoEnd:'🏆 挑战中无法结束游戏。请使用退出按钮。', btShort:'🌿 BT不足。', seedlingS1Eff:'🌿 可以获得BT (每 log10(log10(digitScore))/log10(2000) +1BT，每局一次)。', seedlingS2Eff:'🌿 迷你树节点 3・4・5・9 的效果值各 +0.1。', seedlingS3Eff:'🌿 20×20得分 ×log10(绿宝石) (倍率; log10在0.999以下则×1)。', seedlingS4Eff:'🌿 宝石指数: 绿宝石×5・红宝石×3・钻石×1.5, 另外 20×20得分指数 ×1.08。', seedlingS5Eff:'🌿 20×20得分 ×(1+持有BT)² (倍率; BT100时 ×10201)。', seedlingS6Eff:'🌿 树苗5 的指数 +1 (得分倍率变为 ×(1+持有BT)³)。', seedlingS7Eff:'🌿 树节点 28・29・30 的效果值各 +0.1。', seedlingS8Eff:'🌿 解锁20×20挑战 + 20×20得分指数 ×1.05。', seedlingS8Need:'🔒 购买树苗5・6・7 后即可解锁。', seedlingOwned:'已购买', seedlingCost:'成本', btHave:'持有', seedlingBuy:'购买', seedlingLockedMsg:'前置节点未购买。',
+    miniTreeTitle:'🌱 迷你树节点', miniTreeClose:'关闭', miniTreeBalance:'迷你树点数(MT)', miniTreeClaim:'获得MT', btClaim:'获得BT', btGained:'🌿 已获得BT!', btClaimedMsg:'🌿 本局游戏已获得过BT。', btNeedS1:'🌿 购买树苗1后即可获得BT。', btNoGain:'🌿 digitScore尚不足 (BT获得量0)。', btMaxMsg:'🌿 BT已达上限 (100)。', teClaim:'获得TE', teTitle:'树芽', teNeedNode1:'请先获得树芽节点1', teClaimedMsg:'🌱 本局游戏已获得过TE。', teClaimedShort:'本局已获得', teNoGain:'🌱 digitScore尚不足。\n获得1TE需要 digitScore ≥ 1e+(1e+10)。', teGained:'🌱 获得 TE +{n}！ (持有 {have} / {cap} TE)', teAtCap:'🌱 TE已达上限({cap})。不会再增加。', btCapNote:'🔒 已达上限{cap}，持有量仍为{cap}', challenge2020Btn:'20×20挑战', helixBtn:'双螺旋', helixUnlockMsg:'🧬 双螺旋已解锁!', challenge2020Coming:'🏆 20×20挑战正在准备中。', challenge2020Title:'20×20挑战', challenge1Name:'挑战1: 破坏数', challenge1Unit:'破坏数', challenge1Desc0:'将破坏数累积到目标。Lv越高所需破坏数越多。', challenge2Name:'挑战2: digitScore抑制', challenge4Name:'挑战4: 倍率^ & 指数× 抑制', challenge5Name:'挑战5: 倍率^ & 指数^^ 抑制', challenge6Name:'挑战6: 超抑制', challenge7Name:'挑战7: 指数无效&倍率^', challenge8Name:'挑战8: 破坏数限制', challenge9Name:'挑战9: 指数&倍率^0.001', challenge10Name:'挑战10: 工地', challenge10Desc0:'干扰块5个 + 中央5×5为工地(不可点击)。在得分指数^0.003、得分倍率^0.002超抑制的状态下达到目标digitScore。', challenge10RewardLabel:'20×20得分指数', challenge10RewardMsg:'🏆 已将宝石强化商店&卡片的20×20系全部MAX!', challenge9Desc0:'在得分指数和得分倍率都^0.001超抑制的状态下达到目标digitScore。Lv越高目标越高。', challenge9RewardLabel:'指数×(1+0.1×lv) & 得分×(1e20)^lv', challenge8Desc0:'破坏数达到阈值后 digitScore 不再增加。Lv越高阈值越低 (lv5仅第一次破坏)。', challenge8RewardLabel:'20×20得分指数', challenge7Desc0:'在得分指数无效化(^1)、得分倍率^factor抑制的状态下达到目标digitScore。Lv越高抑制越强。', challenge7RewardLabel:'20×20得分', challenge6Desc0:'在得分倍率(×1e-5)^0.2、得分指数^0.01超抑制的状态下达到目标digitScore。', challenge6RewardLabel:'20×20得分', challenge5Desc0:'在得分倍率^factor、得分指数^factor后再^factor抑制的状态下达到目标digitScore。Lv越高抑制越强。', challenge5RewardLabel:'20×20得分指数', challenge4Desc0:'在得分倍率^factor、得分指数×factor抑制的状态下达到目标digitScore。Lv越高抑制越强。', challenge4RewardLabel:'树苗7效果', challenge3Name:'挑战3: 倍率无效', challenge3Desc0:'在所有得分倍率无效(×1)的状态下达到目标digitScore。', challenge3DescShort:'无得分倍率', challenge3RewardLabel:'树节点53效果', challenge2Desc0:'在digitScore指数被抑制的状态下达到目标digitScore。Lv越高抑制越强。', challenge2020InProgress:'挑战中', challenge2020Target:'目标', challenge2020Current:'当前', challenge2020Check:'达成确认', challenge2020Exit:'退出挑战', challenge2020Cleared:'已达成最高Lv', challenge2020Reward:'奖励', challenge2020ExpLabel:'得分指数', challenge2020EnterNote:'选择Lv后将结束当前游戏并开始挑战。', challenge2020Success:'✔ 挑战达成!', challenge2020Fail:'✗ 尚未达成', challenge2020NoEnd:'🏆 挑战中无法结束游戏。请使用退出按钮。', btShort:'🌿 BT不足。', seedlingS1Eff:'🌿 可以获得BT (每 log10(log10(digitScore))/log10(2000) +1BT，每局一次)。', seedlingS2Eff:'🌿 迷你树节点 3・4・5・9 的效果值各 +0.1。', seedlingS3Eff:'🌿 20×20得分 ×log10(绿宝石) (倍率; log10在0.999以下则×1)。', seedlingS4Eff:'🌿 宝石指数: 绿宝石×5・红宝石×3・钻石×1.5, 另外 20×20得分指数 ×1.08。', seedlingS5Eff:'🌿 20×20得分 ×(1+持有BT)² (倍率; BT100时 ×10201)。', seedlingS6Eff:'🌿 树苗5 的指数 +1 (得分倍率变为 ×(1+持有BT)³)。', seedlingS7Eff:'🌿 树节点 28・29・30 的效果值各 +0.1。', seedlingS8Eff:'🌿 解锁20×20挑战 + 20×20得分指数 ×1.05。', seedlingS8Need:'🔒 购买树苗5・6・7 后即可解锁。', seedlingOwned:'已购买', seedlingCost:'成本', btHave:'持有', seedlingBuy:'购买', seedlingLockedMsg:'前置节点未购买。',
     miniTreeClaimHint:'每局一次。不消耗digitScore。最低需要 1e+1500。', miniTreeDesc:'每局可获得一次MT (根据digitScore, 不消耗, 最低 1e+1500)。用MT购买迷你树节点来强化树/风节点。',
     miniTreeOwned:'已购买', miniTreeLockedLabel:'未解锁', miniTreeN1:'m1: 树节点58效果 +1 (W11获得量指数 ^4→^5)', miniTreeN2:'m2: 全宝石因子指数 ×1.5 (上限不变)', miniTreeN3:'m3: U6 +0.2', miniTreeN4:'m4: 20×20得分指数 ×1.1', miniTreeN5:'m5: 迷你树节点2效果 +0.3 (宝石指数倍率 ×1.5→×1.8)', miniTreeN6:'m6: 按已购买迷你树节点最大编号N 20×20指数 ×(1+N/130) (最大m13时×1.1)', miniTreeN7:'m7: 树节点53效果 +0.02 (W7 starMult合计幂 +0.01→+0.03)', miniTreeN8:'m8: MT获得量 ×100', miniTreeN9:'m9: 20×20得分指数 +0.5', miniTreeN10:'m10: 解锁64进制分数显示', miniTreeN11:'m11: 按MT持有量 20×20指数 ×(1+log10(MT)/100)', miniTreeN12:'m12: 20×20得分指数 ×1.15', miniTreeN13:'m13: 🌱 解锁树苗',
     miniTreeClaimedMsg:'🌱 本局已获得过MT。', miniTreeNeedDs:'🌱 digitScore 未达到 1e+1500。', miniTreeGained:'🌱 已获得MT!',
@@ -68278,6 +68329,9 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
       const _lg = (typeof bnLog10 === 'function') ? bnLog10(_dv) : ((Number(_dv)||0)>0?Math.log10(Number(_dv)):0)
       const _lgNum = (typeof _lg === 'number') ? _lg : 200
       const canClaim = !claimed && _lgNum >= 100 && isTreeNode1Purchased()
+      let _tAmt = ''
+      if(canClaim){ try{ const _g = _computeTreeClaimGain(); _tAmt = _g ? _fmtTreeAmt(_g.gain) : '' }catch(e){} }
+      _setClaimGainLabel('treeMapClaimGain', claimed, canClaim, _tAmt)
       claimBtn.disabled = !canClaim
       claimBtn.style.opacity = canClaim ? '1' : '0.5'
       claimBtn.style.cursor = canClaim ? 'pointer' : 'not-allowed'
@@ -68292,10 +68346,10 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
         if(mtBal) mtBal.textContent = (typeof _miniTreePoints !== 'undefined') ? (_miniTreePoints >= MINI_TREE_POINTS_MAX ? '1e+6 (MAX)' : _miniTreePoints.toFixed(2)) : '0'
         const mtBtn = document.getElementById('treeMapMtClaimBtn')
         if(mtBtn){
-          if((typeof score !== 'undefined') && (Number(score)||0) === 0) _miniTreeClaimedThisGame = false
           const _ds = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : 0
           const _dsLog = (typeof bnLog10Num === 'function') ? bnLog10Num(_ds) : ((Number(_ds)||0)>0?Math.log10(Number(_ds)):0)
           const canMt = !_miniTreeClaimedThisGame && _dsLog >= MINI_TREE_DS_REQ_LOG
+          _setClaimGainLabel('treeMapMtClaimGain', _miniTreeClaimedThisGame, canMt, canMt ? _fmtTreeAmt(Math.round(getMiniTreeGain()*100)/100) : '')
           mtBtn.disabled = !canMt
           mtBtn.style.opacity = canMt ? '1' : '0.5'
           mtBtn.style.cursor = canMt ? 'pointer' : 'not-allowed'
@@ -68312,10 +68366,9 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
         if(btBal) btBal.textContent = (typeof _btPoints !== 'undefined') ? (_btPoints >= BT_MAX ? (BT_MAX + ' (MAX)') : String(_btPoints)) : '0'
         const btBtn = document.getElementById('treeMapBtClaimBtn')
         if(btBtn){
-          if((typeof score !== 'undefined') && (Number(score)||0) === 0) _btClaimedThisGame = false
-          if((typeof score !== 'undefined') && (Number(score)||0) === 0) _dnClaimedThisGame = false
           // 💠 上限到達後もボタンは押せる(増えないだけ)。無効化条件からBT_MAXを除外。
           const canBt = !_btClaimedThisGame && (typeof getBtGain === 'function') && getBtGain() > 0
+          _setClaimGainLabel('treeMapBtClaimGain', _btClaimedThisGame, canBt, canBt ? getBtGain().toLocaleString() : '')
           btBtn.disabled = !canBt
           btBtn.style.opacity = canBt ? '1' : '0.5'
           btBtn.style.cursor = canBt ? 'pointer' : 'not-allowed'
@@ -68428,7 +68481,7 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
     if(st.owned){
       if(id === 1){
         const claimed = _tsproutClaimedThisGame
-        act = `<button onclick="claimTreeSproutTE();showSproutMapDetail(1)" ${claimed?'disabled':''} style="width:100%;padding:9px;border:none;border-radius:6px;font-weight:bold;margin-bottom:8px;cursor:${claimed?'not-allowed':'pointer'};opacity:${claimed?'0.55':'1'};background:linear-gradient(135deg,#22c55e,#15803d);color:white;">${claimed?'このゲームは獲得済':'🌱 TE獲得'}</button>`
+        act = `<button onclick="claimTreeSproutTE();showSproutMapDetail(1)" ${claimed?'disabled':''} style="width:100%;padding:9px;border:none;border-radius:6px;font-weight:bold;margin-bottom:8px;cursor:${claimed?'not-allowed':'pointer'};opacity:${claimed?'0.55':'1'};background:linear-gradient(135deg,#22c55e,#15803d);color:white;">${claimed?_ttk('teClaimedShort','このゲームは獲得済'):'🌱 '+_ttk('teClaim','TE を獲得')}</button>`
       } else {
         act = `<div style="font-size:12px;color:#a3e635;margin-bottom:8px;">✅ 取得済み</div>`
       }
@@ -68468,7 +68521,6 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
         d.innerHTML = inner; d.style.display = 'block'; return
       }
       // このノードの購入情報 (m1)。MT残高・獲得は上部バーにあるのでここでは省略
-      if((typeof score !== 'undefined') && (Number(score)||0) === 0) _miniTreeClaimedThisGame = false
       if(MINI_TREE_NODE_COST.hasOwnProperty(id)){
         const owned = isMiniTreeNodePurchased(id)
         const cost = MINI_TREE_NODE_COST[id]
