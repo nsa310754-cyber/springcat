@@ -6900,7 +6900,7 @@ Tブロック専用: 1</div>
 ">
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
     <span style="font-size:16px;">📺</span>
-    <span style="font-weight:bold;color:#ff6b6b;font-size:14px;">配信モード LIVE</span>
+    <span id="streamLiveLabel" data-i18n="stLive" style="font-weight:bold;color:#ff6b6b;font-size:14px;">配信モード LIVE</span>
     <span id="streamLiveIndicator" style="
       width:10px;height:10px;border-radius:50%;
       background:#ff0000;
@@ -6913,15 +6913,15 @@ Tブロック専用: 1</div>
     background:rgba(0,0,0,0.4);border-radius:6px;padding:6px 8px;
     font-size:11px;color:#ccc;line-height:1.5;
   ">
-    <div style="color:#718096;">チャット待機中...</div>
+    <div style="color:#718096;" data-i18n="stChatWait">チャット待機中...</div>
   </div>
   <div style="margin-top:8px;font-size:11px;color:#a0aec0;">
-    視聴者コマンド: <code style="color:#ff6b6b;">行,列</code> (例: 3,5) でブロック破壊
+    <span data-i18n="stCmdA">視聴者コマンド:</span> <code style="color:#ff6b6b;" data-i18n="stCmdRC">行,列</code> <span data-i18n="stCmdB">(例: 3,5) でブロック破壊</span>
   </div>
   <button onclick="openStreamingModal()" style="
     margin-top:8px;padding:6px 12px;border-radius:6px;border:none;cursor:pointer;
     background:rgba(255,255,255,0.1);color:#ff6b6b;font-size:12px;font-weight:bold;
-  ">⚙ 設定</button>
+  " data-i18n="stSettingsBtn">⚙ 設定</button>
 </div>
 
 <div id="rulesModal" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
@@ -7854,17 +7854,17 @@ Tブロック専用: 1</div>
       <h3>📺 <span data-i18n="cfgStreamerTitle">配信者向け設定</span></h3>
       <div style="background:linear-gradient(145deg,#0d0d1a,#1a0033);color:#eee;border:1px solid rgba(255,100,100,0.25);border-radius:10px;padding:12px;">
         <p style="font-size:12px;color:#a0aec0;margin:0 0 12px;">
-          YouTube Liveのチャットと連携して通常モードをプレイ！<br>
-          視聴者が「行,列」(例: 3,5)とコメントするとそのブロックが消えます。<br>
-          スパチャで全消し＋大爆弾が出現！（アイテム無し・ランキング無し）<br>
-          <span style="color:#fbbf24;">🔒 配信開始を押すと設定画面が閉じ、配信中は 🪪 ID が見えなくなります。</span>
+          <span data-i18n="stDesc1">YouTube Liveのチャットと連携して通常モードをプレイ！</span><br>
+          <span data-i18n="stDesc2">視聴者が「行,列」(例: 3,5)とコメントするとそのブロックが消えます。全角数字もOK。</span><br>
+          <span data-i18n="stDesc3">スパチャで全消し＋大爆弾が出現！（アイテム無し・ランキング無し）</span><br>
+          <span style="color:#fbbf24;" data-i18n="stDesc4">🔒 配信開始を押すと設定画面が閉じ、配信中は 🪪 ID が見えなくなります。</span>
         </p>
         <div style="margin-bottom:12px;">
           <label style="font-size:13px;font-weight:bold;color:#ff6b6b;">YouTube Data API Key</label>
           <input type="password" id="streamApiKey" autocomplete="off" placeholder="AIzaSy..." style="width:100%;box-sizing:border-box;padding:8px 10px;margin-top:4px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:6px;color:white;font-size:13px;font-family:monospace;">
         </div>
         <div style="margin-bottom:12px;">
-          <label style="font-size:13px;font-weight:bold;color:#ff6b6b;">YouTube Live URL または Video ID</label>
+          <label style="font-size:13px;font-weight:bold;color:#ff6b6b;"><span data-i18n="stUrlLabel">YouTube Live URL または Video ID</span></label>
           <input type="text" id="streamVideoId" autocomplete="off" placeholder="https://www.youtube.com/watch?v=... or dQw4w9WgXcQ" style="width:100%;box-sizing:border-box;padding:8px 10px;margin-top:4px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:6px;color:white;font-size:13px;font-family:monospace;">
         </div>
         <div class="settings-row" style="margin:0 0 12px;padding:0;">
@@ -7878,9 +7878,10 @@ Tブロック専用: 1</div>
           </label>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:10px;">
-          <button onclick="startStreaming()" style="flex:1;padding:10px;border-radius:8px;border:none;cursor:pointer;background:linear-gradient(135deg,#ff416c,#ff4b2b);color:white;font-weight:bold;font-size:14px;">🔴 配信開始</button>
-          <button onclick="stopStreaming()" style="flex:1;padding:10px;border-radius:8px;border:none;cursor:pointer;background:rgba(255,255,255,0.1);color:#aaa;font-weight:bold;font-size:14px;">⏹ 停止</button>
+          <button onclick="startStreaming()" style="flex:1;padding:10px;border-radius:8px;border:none;cursor:pointer;background:linear-gradient(135deg,#ff416c,#ff4b2b);color:white;font-weight:bold;font-size:14px;" data-i18n="stStart">🔴 配信開始</button>
+          <button onclick="stopStreaming()" style="flex:1;padding:10px;border-radius:8px;border:none;cursor:pointer;background:rgba(255,255,255,0.1);color:#aaa;font-weight:bold;font-size:14px;" data-i18n="stStop">⏹ 停止</button>
         </div>
+        <button onclick="streamDeleteSavedKey()" style="width:100%;padding:7px;margin-bottom:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);cursor:pointer;background:transparent;color:#a0aec0;font-size:12px;" data-i18n="stKeyDel">🗑 保存したAPIキーとURLを消す</button>
         <div id="streamStatus" style="font-size:12px;color:#718096;margin-bottom:8px;min-height:20px;"></div>
         <div id="streamLog" style="max-height:150px;overflow-y:auto;background:rgba(0,0,0,0.3);border-radius:6px;padding:8px;font-size:11px;font-family:monospace;color:#68d391;display:none;"></div>
       </div>
@@ -36279,7 +36280,7 @@ function unlockStreaming(){
   streamingOption.style.display='block'
   streamingOption.disabled=false
   const orig = unlockNotif.textContent
-  unlockNotif.textContent='📺 配信モード アンロック！ 🎉'
+  unlockNotif.textContent=t('stUnlock')
   unlockNotif.style.display='block'
   setTimeout(()=>{
     unlockNotif.style.display='none'
@@ -45666,7 +45667,7 @@ function endGame(){
   // 配信モードはサイレントリセット（世界ランキング無し）
   if(currentMode==='streaming'){
     saveScore(currentMode, score)
-    streamLog('⚡ ゲームリセット (スコア: ' + score + ')')
+    if(typeof window.streamLog === 'function') window.streamLog(t('stReset', { s: score }))
     initGame()
     return
   }
@@ -47017,6 +47018,7 @@ window._bdWipeProgressKeys = function(){
     if(_BD_RESET_KEEP.indexOf(k) >= 0 || _BD_RESET_KEEP_PREFIX.some(function(p){ return k.indexOf(p) === 0 })) continue
     del.push(k)
   }
+  try { if(localStorage.getItem('streamingConfig') != null) del.push('streamingConfig') } catch(e){}   // 📺 配信用 APIキー/URL も消す
   del.forEach(function(k){ try { localStorage.removeItem(k) } catch(e){} })
   return del
 }
@@ -48583,6 +48585,7 @@ const I18N = {
     minigameParadise:                '🌈 楽園',
     cfgVisualExtra:                '🎨 数字・背景',
     cfgNumReadable:                '数字を見やすくする',
+    stLive:'配信モード LIVE', stStoppedLbl:'配信モード ⏹ 停止中', stChatWait:'チャット待機中...', stCmdA:'視聴者コマンド:', stCmdRC:'行,列', stCmdB:'(例: 3,5) でブロック破壊', stSettingsBtn:'⚙ 設定', stDesc1:'YouTube Liveのチャットと連携して通常モードをプレイ！', stDesc2:'視聴者が「行,列」(例: 3,5)とコメントするとそのブロックが消えます。全角数字もOK。', stDesc3:'スパチャで全消し＋大爆弾が出現！（アイテム無し・ランキング無し）', stDesc4:'🔒 配信開始を押すと設定画面が閉じ、配信中は 🪪 ID が見えなくなります。', stUrlLabel:'YouTube Live URL または Video ID', stStart:'🔴 配信開始', stStop:'⏹ 停止', stKeyDel:'🗑 保存したAPIキーとURLを消す', stKeyDeleted:'🗑 保存していたAPIキーとURLを消しました', stNeedKey:'❌ APIキーを入力してください', stNeedUrl:'❌ YouTube Live URLまたはVideo IDを入力してください', stBadId:'❌ 有効なVideo IDが見つかりません', stFetching:'⏳ Live Chat IDを取得中...', stNoVideo:'❌ 動画が見つかりません', stNoChat:'❌ このライブにチャットが見つかりません（配信中か確認してください）', stConnected:'✅ 接続成功！チャット監視開始', stLogStart:'🔴 配信モード開始 - チャット監視中', stReady:'✅ 接続完了！コメント待機中...', stNetErr:'❌ ネットワークエラー: ', stApiErr:'❌ API エラー: ', stStoppedStatus:'⏹ 停止しました', stLogStop:'⏹ 配信モード停止', stCheckSettings:'⚙️設定 の「📺 配信者向け設定」を確認してください。', stCantStartT:'📺 配信を開始できません', stStoppedT:'📺 配信が止まりました', stQuota:'今日の YouTube API の使用量の上限に達したため、チャットを読めなくなりました。\n上限は太平洋時間の0:00 (日本時間の16〜17時ごろ) にリセットされます。', stKeyBad:'APIキーが使えません (無効・制限あり・YouTube Data API v3 が有効になっていない など)。', stChatEnded:'ライブ配信が終了したか、チャットが見つからなくなりました。', stOther:'YouTube からエラーが返されました: ', stSuper:'💰 スパチャ！ {name} : {amt}', stSuperFx:'🎉 {name} のスパチャ効果発動！', stBombsPlaced:'💣 大爆弾 {n}個 配置完了！', stOut:'→ 範囲外', stObst:'→ おじゃまブロック', stEmpty:'→ 空マス', stNoClick:'→ クリック不可', stNoMatch:'→ マッチなし', stBomb:'💥 {name} が爆弾起爆！', stBigBomb:'💥💥 {name} が大爆弾起爆！', stColorBomb:'🎨 {name} がカラー爆弾起爆！', stTClear:'{name}: Tブロック {n}個消去！', stClear:'→ {n}個消去！', stDeadlock:'🔄 詰み検出！自動リセットします...', stReset:'⚡ ゲームリセット (スコア: {s})', stUnlock:'📺 配信モード アンロック！ 🎉',
     cfgStreamDanmaku:'💬 コメントを画面に流す', cfgStreamDanmakuDesc:'配信中にチャットが来たら、ニコニコ動画みたいに文字が右から左へ流れる',
     cfgKbdSection:'⌨️ キーボード', cfgAppKbd:'アプリ専用キーボード', cfgAppKbdDesc:'入力欄でアプリ専用キーボード (a〜z・A〜Z・0〜9・+・-・/・@) を使う。コメント・音楽URL・ログイン(OAuth)・APIキー・管理者の欄は除く',
     cfgNumReadableDesc:            '明るい色のブロックは数字を黒に変更',
@@ -51159,6 +51162,7 @@ const I18N = {
     minigameParadise:                '🌈 Paradise',
     cfgVisualExtra:                '🎨 Numbers & Background',
     cfgNumReadable:                'Readable Numbers',
+    stLive:'Streaming LIVE', stStoppedLbl:'Streaming ⏹ Stopped', stChatWait:'Waiting for chat...', stCmdA:'Viewer command:', stCmdRC:'row,col', stCmdB:'(e.g. 3,5) destroys that block', stSettingsBtn:'⚙ Settings', stDesc1:'Play Normal mode linked with your YouTube Live chat!', stDesc2:'When a viewer comments "row,col" (e.g. 3,5), that block is destroyed.', stDesc3:'Super Chats clear the board and drop big bombs! (No items, no ranking)', stDesc4:'🔒 Pressing Start closes Settings, and your 🪪 ID is hidden while streaming.', stUrlLabel:'YouTube Live URL or Video ID', stStart:'🔴 Start', stStop:'⏹ Stop', stKeyDel:'🗑 Delete saved API key and URL', stKeyDeleted:'🗑 Deleted the saved API key and URL', stNeedKey:'❌ Please enter an API key', stNeedUrl:'❌ Please enter a YouTube Live URL or Video ID', stBadId:'❌ No valid Video ID found', stFetching:'⏳ Getting Live Chat ID...', stNoVideo:'❌ Video not found', stNoChat:'❌ No chat found for this live (check that you are live)', stConnected:'✅ Connected! Watching chat', stLogStart:'🔴 Streaming started - watching chat', stReady:'✅ Connected! Waiting for comments...', stNetErr:'❌ Network error: ', stApiErr:'❌ API error: ', stStoppedStatus:'⏹ Stopped', stLogStop:'⏹ Streaming stopped', stCheckSettings:'Please check "📺 Streamer Settings" in ⚙️ Settings.', stCantStartT:'📺 Cannot start streaming', stStoppedT:'📺 Streaming stopped', stQuota:'You have reached today’s YouTube API usage limit, so chat can no longer be read.\nThe limit resets at midnight Pacific Time.', stKeyBad:'The API key cannot be used (invalid, restricted, or YouTube Data API v3 not enabled).', stChatEnded:'The live stream ended or its chat is no longer available.', stOther:'YouTube returned an error: ', stSuper:'💰 Super Chat! {name} : {amt}', stSuperFx:'🎉 {name}’s Super Chat effect!', stBombsPlaced:'💣 Placed {n} big bombs!', stOut:'→ out of range', stObst:'→ obstacle block', stEmpty:'→ empty cell', stNoClick:'→ can’t be tapped', stNoMatch:'→ no match', stBomb:'💥 {name} set off a bomb!', stBigBomb:'💥💥 {name} set off a big bomb!', stColorBomb:'🎨 {name} set off a color bomb!', stTClear:'{name}: cleared {n} T-blocks!', stClear:'→ cleared {n}!', stDeadlock:'🔄 No moves left! Resetting...', stReset:'⚡ Game reset (score: {s})', stUnlock:'📺 Streaming Mode unlocked! 🎉',
     cfgStreamDanmaku:'💬 Scroll comments across the screen', cfgStreamDanmakuDesc:'While streaming, chat messages fly across the screen from right to left (Niconico style)',
     cfgKbdSection:'⌨️ Keyboard', cfgAppKbd:'App Keyboard', cfgAppKbdDesc:'Use the in-app keyboard (a–z, A–Z, 0–9, +, -, /, @) in input fields. Not used for comments, music URLs, login (OAuth), API keys or admin fields',
     cfgNumReadableDesc:            'Use black text on bright-colored blocks',
@@ -54223,6 +54227,7 @@ const I18N = {
     minigameParadise:                '🌈 낙원',
     cfgVisualExtra:                '🎨 숫자・배경',
     cfgNumReadable:                '숫자 가독성 향상',
+    stLive:'방송 모드 LIVE', stStoppedLbl:'방송 모드 ⏹ 정지됨', stChatWait:'채팅 대기 중...', stCmdA:'시청자 명령:', stCmdRC:'행,열', stCmdB:'(예: 3,5)로 블록 파괴', stSettingsBtn:'⚙ 설정', stDesc1:'YouTube Live 채팅과 연동해 일반 모드를 플레이!', stDesc2:'시청자가 "행,열"(예: 3,5)이라고 댓글을 달면 그 블록이 사라집니다.', stDesc3:'슈퍼챗으로 전체 삭제 + 큰 폭탄 등장! (아이템 없음·랭킹 없음)', stDesc4:'🔒 방송 시작을 누르면 설정 화면이 닫히고, 방송 중에는 🪪 ID가 보이지 않습니다.', stUrlLabel:'YouTube Live URL 또는 Video ID', stStart:'🔴 방송 시작', stStop:'⏹ 정지', stKeyDel:'🗑 저장된 API 키와 URL 삭제', stKeyDeleted:'🗑 저장된 API 키와 URL을 삭제했습니다', stNeedKey:'❌ API 키를 입력하세요', stNeedUrl:'❌ YouTube Live URL 또는 Video ID를 입력하세요', stBadId:'❌ 유효한 Video ID를 찾을 수 없습니다', stFetching:'⏳ Live Chat ID 가져오는 중...', stNoVideo:'❌ 동영상을 찾을 수 없습니다', stNoChat:'❌ 이 라이브에서 채팅을 찾을 수 없습니다 (방송 중인지 확인하세요)', stConnected:'✅ 연결 성공! 채팅 감시 시작', stLogStart:'🔴 방송 모드 시작 - 채팅 감시 중', stReady:'✅ 연결 완료! 댓글 대기 중...', stNetErr:'❌ 네트워크 오류: ', stApiErr:'❌ API 오류: ', stStoppedStatus:'⏹ 정지했습니다', stLogStop:'⏹ 방송 모드 정지', stCheckSettings:'⚙️설정의 "📺 스트리머 설정"을 확인하세요.', stCantStartT:'📺 방송을 시작할 수 없습니다', stStoppedT:'📺 방송이 멈췄습니다', stQuota:'오늘의 YouTube API 사용량 한도에 도달해 채팅을 읽을 수 없게 되었습니다.\n한도는 태평양 시간 0:00 (한국 시간 16~17시경)에 리셋됩니다.', stKeyBad:'API 키를 사용할 수 없습니다 (무효·제한됨·YouTube Data API v3 미활성화 등).', stChatEnded:'라이브 방송이 종료되었거나 채팅을 찾을 수 없게 되었습니다.', stOther:'YouTube에서 오류가 반환되었습니다: ', stSuper:'💰 슈퍼챗! {name} : {amt}', stSuperFx:'🎉 {name}의 슈퍼챗 효과 발동!', stBombsPlaced:'💣 큰 폭탄 {n}개 배치 완료!', stOut:'→ 범위 밖', stObst:'→ 방해 블록', stEmpty:'→ 빈 칸', stNoClick:'→ 클릭 불가', stNoMatch:'→ 매치 없음', stBomb:'💥 {name}이(가) 폭탄 기폭!', stBigBomb:'💥💥 {name}이(가) 큰 폭탄 기폭!', stColorBomb:'🎨 {name}이(가) 컬러 폭탄 기폭!', stTClear:'{name}: T블록 {n}개 삭제!', stClear:'→ {n}개 삭제!', stDeadlock:'🔄 막힘 감지! 자동 리셋합니다...', stReset:'⚡ 게임 리셋 (점수: {s})', stUnlock:'📺 방송 모드 해금! 🎉',
     cfgStreamDanmaku:'💬 댓글을 화면에 흘리기', cfgStreamDanmakuDesc:'방송 중 채팅이 오면 니코니코 동화처럼 글자가 오른쪽에서 왼쪽으로 흐름',
     cfgKbdSection:'⌨️ 키보드', cfgAppKbd:'앱 전용 키보드', cfgAppKbdDesc:'입력란에서 앱 전용 키보드 (a~z·A~Z·0~9·+·-·/·@) 사용. 댓글·음악 URL·로그인(OAuth)·API 키·관리자 입력란은 제외',
     cfgNumReadableDesc:            '밝은 색 블록의 숫자를 검게 변경',
@@ -56703,6 +56708,7 @@ const I18N = {
     minigameParadise:                '🌈 乐园',
     cfgVisualExtra:                '🎨 数字·背景',
     cfgNumReadable:                '数字易读模式',
+    stLive:'直播模式 LIVE', stStoppedLbl:'直播模式 ⏹ 已停止', stChatWait:'等待聊天中...', stCmdA:'观众指令:', stCmdRC:'行,列', stCmdB:'(例: 3,5) 破坏方块', stSettingsBtn:'⚙ 设置', stDesc1:'与YouTube直播聊天联动来玩普通模式！', stDesc2:'观众评论"行,列"(例: 3,5) 后，该方块就会消除。全角数字也可以。', stDesc3:'超级留言可清空全盘并出现大炸弹！（无道具・无排行榜）', stDesc4:'🔒 按下开始直播后设置画面会关闭，直播中 🪪 ID 不会显示。', stUrlLabel:'YouTube Live 网址或 Video ID', stStart:'🔴 开始直播', stStop:'⏹ 停止', stKeyDel:'🗑 删除已保存的API密钥和网址', stKeyDeleted:'🗑 已删除保存的API密钥和网址', stNeedKey:'❌ 请输入API密钥', stNeedUrl:'❌ 请输入YouTube直播网址或Video ID', stBadId:'❌ 找不到有效的Video ID', stFetching:'⏳ 正在获取Live Chat ID...', stNoVideo:'❌ 找不到视频', stNoChat:'❌ 此直播没有找到聊天（请确认是否正在直播）', stConnected:'✅ 连接成功！开始监视聊天', stLogStart:'🔴 直播模式开始 - 正在监视聊天', stReady:'✅ 连接完成！等待评论...', stNetErr:'❌ 网络错误: ', stApiErr:'❌ API错误: ', stStoppedStatus:'⏹ 已停止', stLogStop:'⏹ 直播模式已停止', stCheckSettings:'请检查 ⚙️设置 中的“📺 直播者设置”。', stCantStartT:'📺 无法开始直播', stStoppedT:'📺 直播已停止', stQuota:'已达到今天的YouTube API使用上限，无法再读取聊天。\n上限会在太平洋时间0:00重置。', stKeyBad:'API密钥无法使用（无效、受限或未启用YouTube Data API v3 等）。', stChatEnded:'直播已结束或找不到聊天。', stOther:'YouTube返回了错误: ', stSuper:'💰 超级留言！{name} : {amt}', stSuperFx:'🎉 {name} 的超级留言效果发动！', stBombsPlaced:'💣 已放置 {n} 个大炸弹！', stOut:'→ 超出范围', stObst:'→ 障碍方块', stEmpty:'→ 空格', stNoClick:'→ 不可点击', stNoMatch:'→ 无匹配', stBomb:'💥 {name} 引爆了炸弹！', stBigBomb:'💥💥 {name} 引爆了大炸弹！', stColorBomb:'🎨 {name} 引爆了彩色炸弹！', stTClear:'{name}: 消除了 {n} 个T方块！', stClear:'→ 消除了 {n} 个！', stDeadlock:'🔄 检测到无路可走！自动重置...', stReset:'⚡ 游戏重置 (分数: {s})', stUnlock:'📺 直播模式已解锁！🎉',
     cfgStreamDanmaku:'💬 弹幕显示评论', cfgStreamDanmakuDesc:'直播时收到聊天后，文字像 Niconico 弹幕一样从右向左飘过',
     cfgKbdSection:'⌨️ 键盘', cfgAppKbd:'应用专用键盘', cfgAppKbdDesc:'在输入框中使用应用专用键盘 (a~z·A~Z·0~9·+·-·/·@)。评论、音乐URL、登录(OAuth)、API密钥、管理员输入框除外',
     cfgNumReadableDesc:            '亮色方块上的数字改为黑色',
@@ -57726,6 +57732,13 @@ window.endGame = function(){
   const origEndGameCore = function(){
     stopAuto();
     saveScore(currentMode, score);
+    // 📺 配信モード: ポップアップを出さずに静かにリセット (配信を止めない)。ランキング送信もしない
+    if(currentMode==='streaming'){
+      try { if(typeof window.streamLog === 'function') window.streamLog(t('stReset', { s: score })) } catch(e){}
+      window._streamResetPending = false;
+      initGame();
+      return;
+    }
     // 🕳️ 不確定重力で2000破壊に達していたら、ここでボロボロを解禁する
     //   ⚠️ initGame() より前に判定すること。initGame は score を0に戻すため、
     //      後ろに置くと永久に条件を満たさなくなる。
@@ -66287,7 +66300,7 @@ function renderRefinedNodePanel(){
   function _streamError(html){
     const st = document.getElementById('streamStatus'); if(st) st.innerHTML = '<span style="color:#fc8181;">' + html + '</span>';
     _streamSetPrivacy(false);
-    try { if(typeof appAlert === 'function') appAlert(html.replace(/<[^>]*>/g, '') + '\n\n⚙️設定 の「📺 配信者向け設定」を確認してください。', { icon:'📺', title:'📺 配信を開始できませんでした' }); } catch(e){}
+    try { if(typeof appAlert === 'function') appAlert(html.replace(/<[^>]*>/g, '') + '\n\n' + t('stCheckSettings'), { icon:'📺', title:t('stCantStartT') }); } catch(e){}
   }
 
   // ===== Video ID 抽出 =====
@@ -66311,17 +66324,17 @@ function renderRefinedNodePanel(){
     const videoInput = document.getElementById('streamVideoId').value.trim();
 
     if(!apiKey){
-      document.getElementById('streamStatus').innerHTML = '<span style="color:#fc8181;">❌ APIキーを入力してください</span>';
+      document.getElementById('streamStatus').innerHTML = '<span style="color:#fc8181;">' + t('stNeedKey') + '</span>';
       return;
     }
     if(!videoInput){
-      document.getElementById('streamStatus').innerHTML = '<span style="color:#fc8181;">❌ YouTube Live URLまたはVideo IDを入力してください</span>';
+      document.getElementById('streamStatus').innerHTML = '<span style="color:#fc8181;">' + t('stNeedUrl') + '</span>';
       return;
     }
 
     const videoId = extractVideoId(videoInput);
     if(!videoId){
-      document.getElementById('streamStatus').innerHTML = '<span style="color:#fc8181;">❌ 有効なVideo IDが見つかりません</span>';
+      document.getElementById('streamStatus').innerHTML = '<span style="color:#fc8181;">' + t('stBadId') + '</span>';
       return;
     }
 
@@ -66334,7 +66347,7 @@ function renderRefinedNodePanel(){
     // 設定を保存
     localStorage.setItem('streamingConfig', JSON.stringify({ apiKey: apiKey, videoId: videoInput }));
 
-    document.getElementById('streamStatus').innerHTML = '<span style="color:#f6d365;">⏳ Live Chat IDを取得中...</span>';
+    document.getElementById('streamStatus').innerHTML = '<span style="color:#f6d365;">' + t('stFetching') + '</span>';
     document.getElementById('streamLog').style.display = 'block';
 
     // Step 1: Get liveChatId from video
@@ -66347,28 +66360,29 @@ function renderRefinedNodePanel(){
       .then(function(r){ return r.json(); })
       .then(function(data){
         if(data.error){
-          _streamError('❌ API Error: ' + (data.error.message || 'unknown') + '');
+          _streamError(t('stApiErr') + esc(data.error.message || 'unknown'));
           return;
         }
         if(!data.items || data.items.length === 0){
-          _streamError('❌ 動画が見つかりません');
+          _streamError(t('stNoVideo'));
           return;
         }
         const details = data.items[0].liveStreamingDetails;
         if(!details || !details.activeLiveChatId){
-          _streamError('❌ このライブにチャットが見つかりません（配信中か確認してください）');
+          _streamError(t('stNoChat'));
           return;
         }
         _streamLiveChatId = details.activeLiveChatId;
         _streamActive = true;
         _streamNextPageToken = '';
         _processedMessageIds = new Set();
-        document.getElementById('streamStatus').innerHTML = '<span style="color:#68d391;">✅ 接続成功！チャット監視開始</span>';
-        streamLog('🔴 配信モード開始 - チャット監視中');
+        document.getElementById('streamStatus').innerHTML = '<span style="color:#68d391;">' + t('stConnected') + '</span>';
+        _streamSetLive(true);
+        streamLog(t('stLogStart'));
 
         // 配信パネル表示
         document.getElementById('streamingPanel').style.display = 'block';
-        document.getElementById('streamChatFeed').innerHTML = '<div style="color:#68d391;">✅ 接続完了！コメント待機中...</div>';
+        document.getElementById('streamChatFeed').innerHTML = '<div style="color:#68d391;">' + t('stReady') + '</div>';
 
         // モードが配信じゃなければ切り替え
         if(currentMode !== 'streaming'){
@@ -66389,7 +66403,7 @@ function renderRefinedNodePanel(){
         closeStreamingModal();
       })
       .catch(function(err){
-        _streamError('❌ ネットワークエラー: ' + err.message);
+        _streamError(t('stNetErr') + esc(err && err.message || ''));
       });
   }
 
@@ -66401,8 +66415,22 @@ function renderRefinedNodePanel(){
     if(_streamPollTimer){ clearInterval(_streamPollTimer); _streamPollTimer = null; }
     if(_deadlockCheckTimer){ clearInterval(_deadlockCheckTimer); _deadlockCheckTimer = null; }
     _processedMessageIds = new Set();
-    document.getElementById('streamStatus').innerHTML = '<span style="color:#a0aec0;">⏹ 停止しました</span>';
-    streamLog('⏹ 配信モード停止');
+    document.getElementById('streamStatus').innerHTML = '<span style="color:#a0aec0;">' + t('stStoppedStatus') + '</span>';
+    _streamSetLive(false);
+    streamLog(t('stLogStop'));
+  };
+  // 📺 パネルの LIVE 表示: 配信中=赤く点滅 / 停止中=灰色
+  function _streamSetLive(on){
+    const lb = document.getElementById('streamLiveLabel'), ind = document.getElementById('streamLiveIndicator')
+    if(lb){ lb.setAttribute('data-i18n', on ? 'stLive' : 'stStoppedLbl'); lb.textContent = t(on ? 'stLive' : 'stStoppedLbl'); lb.style.color = on ? '#ff6b6b' : '#a0aec0' }
+    if(ind){ ind.style.background = on ? '#ff0000' : '#64748b'; ind.style.animation = on ? 'streamBlink 1s ease-in-out infinite' : 'none' }
+  }
+  // 🗑 保存した APIキー/URL を消す
+  window.streamDeleteSavedKey = function(){
+    try { localStorage.removeItem('streamingConfig') } catch(e){}
+    const k = document.getElementById('streamApiKey'), v = document.getElementById('streamVideoId')
+    if(k) k.value = ''; if(v) v.value = ''
+    const st = document.getElementById('streamStatus'); if(st) st.innerHTML = '<span style="color:#a0aec0;">' + t('stKeyDeleted') + '</span>'
   };
 
   // ===== チャットポーリング =====
@@ -66417,9 +66445,16 @@ function renderRefinedNodePanel(){
       .then(function(r){ return r.json(); })
       .then(function(data){
         if(data.error){
-          streamLog('❌ Chat API Error: ' + (data.error.message || 'unknown'));
-          if(data.error.code === 403 || data.error.code === 404){
+          streamLog('❌ Chat API Error: ' + esc(data.error.message || 'unknown'));
+          if(data.error.code === 403 || data.error.code === 404 || data.error.code === 400 || data.error.code === 401){
+            const reason = (data.error.errors && data.error.errors[0] && data.error.errors[0].reason) || ''
+            let why
+            if(/quota|rateLimit|dailyLimit/i.test(reason)) why = t('stQuota')
+            else if(data.error.code === 404 || /liveChatEnded|liveChatNotFound|liveChatDisabled/i.test(reason)) why = t('stChatEnded')
+            else if(data.error.code === 400 || data.error.code === 401 || /keyInvalid|forbidden|accessNotConfigured|ipRefererBlocked/i.test(reason)) why = t('stKeyBad')
+            else why = t('stOther') + (data.error.message || reason || data.error.code)
             stopStreaming();
+            try { if(typeof appAlert === 'function') appAlert(why, { icon:'📺', title:t('stStoppedT') }) } catch(e){}
           }
           return;
         }
@@ -66504,7 +66539,7 @@ function renderRefinedNodePanel(){
       const amount = amountMicros ? Math.floor(parseInt(amountMicros) / 1000000) : 0;
       const currency = snippet.superChatDetails ? snippet.superChatDetails.currency : '???';
 
-      streamLog('<span style="color:#ffd700;font-weight:bold;">💰 スパチャ！ ' + displayName + ' : ' + currency + ' ' + amount + '</span>');
+      streamLog('<span style="color:#ffd700;font-weight:bold;">' + esc(t('stSuper', { name: displayName, amt: currency + ' ' + amount })) + '</span>');
       try { window.bdDanmaku('💰 ' + currency + ' ' + amount + (msgText ? '  ' + msgText : ''), { super:true }) } catch(e){}
 
       // スパチャ効果: 全消し + 大爆弾 floor(1/90 × 金額) 個
@@ -66515,7 +66550,9 @@ function renderRefinedNodePanel(){
     // 💬 コメントを画面に流す
     try { window.bdDanmaku(msgText) } catch(e){}
     // 通常メッセージ: 行,列 パターンをチェック
-    const match = msgText.match(/^\s*(\d{1,2})\s*[,、，.]\s*(\d{1,2})\s*$/);
+    // 全角数字 → 半角。区切りは , 、 ， . ． - ー × x * : / スペース のどれでもOK
+    const _norm = msgText.replace(/[０-９]/g, function(d){ return String.fromCharCode(d.charCodeAt(0) - 0xFEE0) }).replace(/\u3000/g, ' ');
+    const match = _norm.match(/^\s*(\d{1,2})\s*(?:[,、，.．\-ー－−xX×*:：\/／]|\s)\s*(\d{1,2})\s*$/);
     if(match){
       const row = parseInt(match[1]);
       const col = parseInt(match[2]);
@@ -66530,34 +66567,34 @@ function renderRefinedNodePanel(){
     const c = col - 1;
 
     if(r < 0 || r >= numRows || c < 0 || c >= numCols){
-      streamLog('<span style="color:#fc8181;">' + esc(name) + ': ' + row + ',' + col + ' → 範囲外</span>');
+      streamLog('<span style="color:#fc8181;">' + esc(name) + ': ' + row + ',' + col + ' ' + t('stOut') + '</span>');
       return;
     }
     if(isObstacleAt(r, c)){
-      streamLog('<span style="color:#fc8181;">' + esc(name) + ': ' + row + ',' + col + ' → おじゃまブロック</span>');
+      streamLog('<span style="color:#fc8181;">' + esc(name) + ': ' + row + ',' + col + ' ' + t('stObst') + '</span>');
       return;
     }
     const cell = grid[r][c];
     if(!cell){
-      streamLog('<span style="color:#718096;">' + esc(name) + ': ' + row + ',' + col + ' → 空マス</span>');
+      streamLog('<span style="color:#718096;">' + esc(name) + ': ' + row + ',' + col + ' ' + t('stEmpty') + '</span>');
       return;
     }
 
     // 爆弾系
     if(cell.type === 'bomb'){
-      streamLog('<span style="color:#ff6b6b;font-weight:bold;">💥 ' + esc(name) + ' が爆弾起爆！ (' + row + ',' + col + ')</span>');
+      streamLog('<span style="color:#ff6b6b;font-weight:bold;">' + esc(t('stBomb', { name: name })) + ' (' + row + ',' + col + ')</span>');
       afterAction(function(){ explode(r, c, 1); });
       highlightCell(r, c);
       return;
     }
     if(cell.type === 'bigbomb'){
-      streamLog('<span style="color:#ff416c;font-weight:bold;">💥💥 ' + esc(name) + ' が大爆弾起爆！ (' + row + ',' + col + ')</span>');
+      streamLog('<span style="color:#ff416c;font-weight:bold;">' + esc(t('stBigBomb', { name: name })) + ' (' + row + ',' + col + ')</span>');
       afterAction(function(){ explode(r, c, 2); });
       highlightCell(r, c);
       return;
     }
     if(cell.type === 'colorbomb'){
-      streamLog('<span style="color:#a855f7;font-weight:bold;">🎨 ' + esc(name) + ' がカラー爆弾起爆！ (' + row + ',' + col + ')</span>');
+      streamLog('<span style="color:#a855f7;font-weight:bold;">' + esc(t('stColorBomb', { name: name })) + ' (' + row + ',' + col + ')</span>');
       afterAction(function(){ colorBombExplode(r, c); });
       highlightCell(r, c);
       return;
@@ -66565,7 +66602,7 @@ function renderRefinedNodePanel(){
 
     // クリック不可ブロック
     if(cell.type === 'rainbow' || cell.type === 'bombOnly' || cell.type === 'box'){
-      streamLog('<span style="color:#718096;">' + esc(name) + ': ' + row + ',' + col + ' → クリック不可</span>');
+      streamLog('<span style="color:#718096;">' + esc(name) + ': ' + row + ',' + col + ' ' + t('stNoClick') + '</span>');
       return;
     }
 
@@ -66573,7 +66610,7 @@ function renderRefinedNodePanel(){
     if(cell.type === 'tblock'){
       const list = find(r, c, cell);
       if(list.length >= 2){
-        streamLog('<span style="color:#63b3ed;">' + esc(name) + ': Tブロック ' + list.length + '個消去！</span>');
+        streamLog('<span style="color:#63b3ed;">' + esc(t('stTClear', { name: name, n: list.length })) + '</span>');
         afterAction(function(){
           list.forEach(function(pos){
             if(!isObstacleAt(pos[0], pos[1])){
@@ -66587,7 +66624,7 @@ function renderRefinedNodePanel(){
         });
         highlightCell(r, c);
       } else {
-        streamLog('<span style="color:#718096;">' + esc(name) + ': ' + row + ',' + col + ' → マッチなし</span>');
+        streamLog('<span style="color:#718096;">' + esc(name) + ': ' + row + ',' + col + ' ' + t('stNoMatch') + '</span>');
       }
       return;
     }
@@ -66595,11 +66632,11 @@ function renderRefinedNodePanel(){
     // 通常ブロック
     const list = find(r, c, cell);
     if(list.length >= 2){
-      streamLog('<span style="color:#68d391;font-weight:bold;">✨ ' + esc(name) + ': ' + row + ',' + col + ' → ' + list.length + '個消去！</span>');
+      streamLog('<span style="color:#68d391;font-weight:bold;">✨ ' + esc(name) + ': ' + row + ',' + col + ' ' + t('stClear', { n: list.length }) + '</span>');
       afterAction(function(){ remove(list); });
       highlightCell(r, c);
     } else {
-      streamLog('<span style="color:#718096;">' + esc(name) + ': ' + row + ',' + col + ' → マッチなし</span>');
+      streamLog('<span style="color:#718096;">' + esc(name) + ': ' + row + ',' + col + ' ' + t('stNoMatch') + '</span>');
     }
   }
 
@@ -66624,7 +66661,7 @@ function renderRefinedNodePanel(){
   function handleSuperChat(name, amount){
     if(currentMode !== 'streaming') return;
 
-    streamLog('<span style="color:#ffd700;font-weight:bold;">🎉 ' + esc(name) + ' のスパチャ効果発動！</span>');
+    streamLog('<span style="color:#ffd700;font-weight:bold;">' + esc(t('stSuperFx', { name: name })) + '</span>');
 
     // 1. 全消し（虹ブロック以外）
     for(var r = 0; r < numRows; r++){
@@ -66663,7 +66700,7 @@ function renderRefinedNodePanel(){
       placed++;
     }
 
-    streamLog('<span style="color:#ffd700;">💣 大爆弾 ' + placed + '個 配置完了！</span>');
+    streamLog('<span style="color:#ffd700;">' + esc(t('stBombsPlaced', { n: placed })) + '</span>');
 
     tickShiftBlocks();
     moveObstacleBlock();
@@ -66679,11 +66716,16 @@ function renderRefinedNodePanel(){
     if(_deadlockCheckTimer) clearInterval(_deadlockCheckTimer);
     _deadlockCheckTimer = setInterval(function(){
       if(currentMode !== 'streaming' || !_streamActive) return;
+      if(window._streamResetPending) return;
       if(isDeadlocked()){
-        streamLog('<span style="color:#f6d365;font-weight:bold;">🔄 詰み検出！自動リセットします...</span>');
+        window._streamResetPending = true;
+        setTimeout(function(){ window._streamResetPending = false }, 4000);
+        streamLog('<span style="color:#f6d365;font-weight:bold;">' + t('stDeadlock') + '</span>');
         setTimeout(function(){
-          initGame();
-          streamLog('🔄 リセット完了');
+          // 通常のゲーム終了と同じ流れ (スコア保存・ログ) を通す。endGame の配信モード分岐がリセットする
+          if(currentMode !== 'streaming' || !isDeadlocked()){ window._streamResetPending = false; return; }
+          if(typeof window.endGame === 'function') window.endGame();
+          else initGame();
         }, 800);
       }
     }, 2000);
