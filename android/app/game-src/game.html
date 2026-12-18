@@ -23799,6 +23799,58 @@ let _attackMultGems = 0        // 攻撃mult に投資した💎数 (1つ=×1.1)
 let _attackExpGems = 0         // 攻撃指数に投資した💎数 (2つ=+0.01)
 
 function isAttackActive(){ return currentMode === 'attack' }
+// 🛡️ シールド履歴: 付いた時点の実効ダメージ d0 と、その敵の残りHP r を記録する。
+//   付いた敵だけ「d0 から先のダメージ」が95%カット。r×20 を与えて倒したら外れ、以降は通常ダメージ。
+let _attackShields = []
+let _attackLastEffDmg = 0
+// 🌐 攻撃モードの表示テキスト (ja/en/ko/zh)
+const _ATK_T = {
+  ja:{ title:'👹 攻撃モード', intro:'ブロックを消して敵を攻撃！ 1 digitScore = ダメージ。<br>敵を倒すたびに<strong>HP×1.25・Lv+1</strong>で強くなって再登場。<br>💎でブーストを買って挑もう。',
+       gemHave:'保有💎:', multHead:'⚔️ 攻撃mult（1💎 = ×1.1）', expHead:'🔺 攻撃指数（2💎 = +0.01）', sevenHead:'🎲 Lv300〜の報酬（7×7得点指数 +0.2）',
+       sendBtn:'🌍 最高Lvを登録', rankBtn:'🏆 ランキング', startBtn:'⚔️ 戦闘開始', close:'閉じる',
+       multInfo:'現在 ×{v}（投資 {n}💎）', expInfo:'現在 ^{v}（投資 {n}💎 / 2💎ごと+0.01）',
+       best:'🏆最高Lv.', expReward:'🔷 20×20指数 ×{v} (最高Lv報酬)', capped:'🧱 Lv{n} 到達 — 報酬はここで打ち止め',
+       shieldOn:'🛡️ シールド展開中 — この敵へのダメージ95%カット', noGems:'💎が足りません', bigNum:'大きすぎる数' },
+  en:{ title:'👹 Attack Mode', intro:'Clear blocks to attack the enemy! 1 digitScore = 1 damage.<br>Each defeated enemy returns stronger with <strong>HP×1.25 and Lv+1</strong>.<br>Buy boosts with 💎 and take it on.',
+       gemHave:'💎 owned:', multHead:'⚔️ Attack mult (1💎 = ×1.1)', expHead:'🔺 Attack exponent (2💎 = +0.01)', sevenHead:'🎲 Reward from Lv300 (7×7 exponent +0.2)',
+       sendBtn:'🌍 Submit best Lv', rankBtn:'🏆 Ranking', startBtn:'⚔️ Start battle', close:'Close',
+       multInfo:'Now ×{v} ({n}💎 invested)', expInfo:'Now ^{v} ({n}💎 invested / +0.01 per 2💎)',
+       best:'🏆Best Lv.', expReward:'🔷 20×20 exponent ×{v} (best Lv reward)', capped:'🧱 Reached Lv{n} — rewards stop here',
+       shieldOn:'🛡️ Shield up — 95% of damage to this enemy is blocked', noGems:'Not enough 💎', bigNum:'Too large' },
+  ko:{ title:'👹 공격 모드', intro:'블록을 지워 적을 공격! 1 digitScore = 1 대미지.<br>적을 쓰러뜨릴 때마다 <strong>HP×1.25・Lv+1</strong>로 강해져서 다시 등장.<br>💎로 부스트를 사서 도전하세요.',
+       gemHave:'보유💎:', multHead:'⚔️ 공격 mult (1💎 = ×1.1)', expHead:'🔺 공격 지수 (2💎 = +0.01)', sevenHead:'🎲 Lv300부터의 보상 (7×7 지수 +0.2)',
+       sendBtn:'🌍 최고 Lv 등록', rankBtn:'🏆 랭킹', startBtn:'⚔️ 전투 시작', close:'닫기',
+       multInfo:'현재 ×{v} (투자 {n}💎)', expInfo:'현재 ^{v} (투자 {n}💎 / 2💎마다 +0.01)',
+       best:'🏆최고 Lv.', expReward:'🔷 20×20 지수 ×{v} (최고 Lv 보상)', capped:'🧱 Lv{n} 도달 — 보상은 여기까지',
+       shieldOn:'🛡️ 실드 전개 중 — 이 적에 대한 대미지 95% 감소', noGems:'💎가 부족합니다', bigNum:'너무 큰 수' },
+  zh:{ title:'👹 攻击模式', intro:'消除方块攻击敌人！1 digitScore = 1 伤害。<br>每击败一个敌人，它会以<strong>HP×1.25・Lv+1</strong>变强后再次出现。<br>用💎购买强化来挑战吧。',
+       gemHave:'持有💎:', multHead:'⚔️ 攻击倍率（1💎 = ×1.1）', expHead:'🔺 攻击指数（2💎 = +0.01）', sevenHead:'🎲 Lv300起的奖励（7×7指数 +0.2）',
+       sendBtn:'🌍 登记最高Lv', rankBtn:'🏆 排行榜', startBtn:'⚔️ 开始战斗', close:'关闭',
+       multInfo:'当前 ×{v}（投入 {n}💎）', expInfo:'当前 ^{v}（投入 {n}💎 / 每2💎 +0.01）',
+       best:'🏆最高Lv.', expReward:'🔷 20×20指数 ×{v} (最高Lv奖励)', capped:'🧱 已达Lv{n} — 奖励到此为止',
+       shieldOn:'🛡️ 护盾展开中 — 对该敌人的伤害减少95%', noGems:'💎不足', bigNum:'数值过大' },
+}
+function _atkT(k, params){
+  const L = (typeof currentLang !== 'undefined' && _ATK_T[currentLang]) ? _ATK_T[currentLang] : _ATK_T.ja
+  let v = (L[k] != null) ? L[k] : _ATK_T.ja[k]
+  if(params) Object.keys(params).forEach(function(p){ v = v.split('{'+p+'}').join(String(params[p])) })
+  return v
+}
+// 🛡️ シールドを順番に適用して実効ダメージを返す (付いている敵がいれば _attackEnemyShield=true)
+function _attackApplyShields(raw){
+  let d = raw, active = false
+  const keep = 1 - ATTACK_SHIELD_BLOCK_RATE
+  for(let i = 0; i < _attackShields.length; i++){
+    const sh = _attackShields[i]
+    if(!bnGreater(d, sh.d0)){ active = true; break }          // まだその敵を攻撃中 (付いた直後)
+    const over = bnSub(d, sh.d0)
+    const need = bnMul(sh.r, 1 / keep)                         // この敵を倒すのに必要な生ダメージ (= r×20)
+    if(bnGreater(need, over)){ d = bnAdd(sh.d0, bnMul(over, keep)); active = true; break }
+    d = bnSub(d, bnMul(sh.r, 1 / keep - 1))                   // 倒した: 余分に吸われた r×19 を差し引いて先へ
+  }
+  _attackEnemyShield = active
+  return d
+}
 // 攻撃モード解禁 = 20×20チャレンジ10クリア
 function isAttackUnlocked(){
   return !!(typeof _challenge2020Progress !== 'undefined' && _challenge2020Progress && _challenge2020Progress.c10 >= 1)
@@ -23914,6 +23966,7 @@ function _attackSave(){
 // 敵をLv1にリセット (モード開始時)
 function attackResetEnemy(){
   _attackEnemyShield = false   // 🛡️ リセット時もシールド解除
+  _attackShields = []; _attackLastEffDmg = 0
   _attackEnemyLv = 1
   _attackEnemyMaxHp = ATTACK_BASE_HP
   _attackEnemyHp = ATTACK_BASE_HP
@@ -23952,8 +24005,9 @@ function attackRecalcFromScratch(){
   if(!isAttackActive()) return
   // ① 現在の得点(数字)からダメージを算出
   let dmg = bnPow(bnMul((typeof digitScore !== 'undefined' ? digitScore : 0), getAttackMult()), getAttackExp())
-  // 🛡️ シールド中は95%カット
-  if(_attackEnemyShield) dmg = bnMul(dmg, 1 - ATTACK_SHIELD_BLOCK_RATE)
+  // 🛡️ シールドが付いた敵だけ、付いた後のダメージを95%カット (倒せば外れる)
+  dmg = _attackApplyShields(dmg)
+  _attackLastEffDmg = dmg
   if(!bnGreater(dmg, 0)){ _updateAttackHud(); return }
 
   // ② 倒しきれるLv数 n を対数で一括算出 (ループしない)
@@ -24002,7 +24056,7 @@ function _attackHpAtLv(lv){
 // 💎で攻撃mult を強化 (1💎 = ×1.1)
 window.attackBuyMult = function(n){
   n = Math.max(1, parseInt(n,10)||1)
-  if(_currentGems < n){ if(typeof appAlert==='function') appAlert('💎が足りません', {icon:'⚠️'}); return }
+  if(_currentGems < n){ if(typeof appAlert==='function') appAlert(_atkT('noGems'), {icon:'⚠️'}); return }
   _currentGems -= n
   _attackMultGems += n
   if(typeof _capGems==='function') _capGems()
@@ -24013,7 +24067,7 @@ window.attackBuyMult = function(n){
 // 💎で攻撃指数 を強化 (2💎 = +0.01)
 window.attackBuyExp = function(n){
   n = Math.max(1, parseInt(n,10)||1)
-  if(_currentGems < n){ if(typeof appAlert==='function') appAlert('💎が足りません', {icon:'⚠️'}); return }
+  if(_currentGems < n){ if(typeof appAlert==='function') appAlert(_atkT('noGems'), {icon:'⚠️'}); return }
   _currentGems -= n
   _attackExpGems += n
   if(typeof _capGems==='function') _capGems()
@@ -24025,7 +24079,7 @@ window.attackBuyExp = function(n){
 // 数値フォーマット (📏 BigNum対応)
 function _attackFmt(n){
   if(typeof isBigNum === 'function' && isBigNum(n)){
-    return (typeof bnToString === 'function') ? bnToString(n) : '大きすぎる数'
+    return (typeof bnToString === 'function') ? bnToString(n) : _atkT('bigNum')
   }
   n = Number(n)||0
   if(n >= 1e6 || (n>0 && n<0.01)) return n.toExponential(2)
@@ -24034,7 +24088,7 @@ function _attackFmt(n){
 // ⚔️ 攻撃mult 専用フォーマット: 常に小数点2位まで表示。100万以上は e+ 表記。
 function _attackFmtMult(n){
   if(typeof isBigNum === 'function' && isBigNum(n)){
-    return (typeof bnToString === 'function') ? bnToString(n) : '大きすぎる数'
+    return (typeof bnToString === 'function') ? bnToString(n) : _atkT('bigNum')
   }
   n = Number(n)||0
   if(!isFinite(n)) return '∞'
@@ -24117,18 +24171,18 @@ function _updateAttackHud(){
     + '<span>' + _attackFmt(_attackEnemyHp) + ' / ' + _attackFmt(_attackEnemyMaxHp) + '</span></div>'
     + '<div style="height:10px;background:rgba(0,0,0,0.4);border-radius:5px;overflow:hidden;">'
     + '<div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#ef4444,#f59e0b);transition:width 0.15s;"></div></div>'
-    + '<div style="font-size:11px;color:#cbd5e1;margin-top:3px;">⚔️mult ×' + _attackFmtMult(getAttackMult()) + '　🔺exp ^' + getAttackExp().toFixed(2) + '　🏆最高Lv.' + _attackFmtLv(_attackBestLv) + '</div>'
-    + '<div style="font-size:10px;color:#a78bfa;margin-top:2px;">🔷 20×20指数 ×' + _attackFmt(getAttackBestLvExpMult()) + ' (最高Lv報酬)</div>'
-    + (isAttackBonusCapped() ? '<div style="font-size:10px;color:#fca5a5;margin-top:2px;">🧱 Lv' + ATTACK_BONUS_LV_CAP.toLocaleString() + ' 到達 — 報酬はここで打ち止め</div>' : '')
-    + (_attackEnemyShield ? '<div style="font-size:11px;color:#60a5fa;margin-top:2px;font-weight:bold;">🛡️ シールド展開中 — ダメージ95%カット</div>' : '')
+    + '<div style="font-size:11px;color:#cbd5e1;margin-top:3px;">⚔️mult ×' + _attackFmtMult(getAttackMult()) + '　🔺exp ^' + getAttackExp().toFixed(2) + '　' + _atkT('best') + _attackFmtLv(_attackBestLv) + '</div>'
+    + '<div style="font-size:10px;color:#a78bfa;margin-top:2px;">' + _atkT('expReward', { v: _attackFmt(getAttackBestLvExpMult()) }) + '</div>'
+    + (isAttackBonusCapped() ? '<div style="font-size:10px;color:#fca5a5;margin-top:2px;">' + _atkT('capped', { n: ATTACK_BONUS_LV_CAP.toLocaleString() }) + '</div>' : '')
+    + (_attackEnemyShield ? '<div style="font-size:11px;color:#60a5fa;margin-top:2px;font-weight:bold;">' + _atkT('shieldOn') + '</div>' : '')
 }
 
 // ブースト購入UI更新
 function _updateAttackBoostUI(){
   const mEl = document.getElementById('attackMultInfo')
   const eEl = document.getElementById('attackExpInfo')
-  if(mEl) mEl.textContent = '現在 ×' + _attackFmtMult(getAttackMult()) + '（投資 ' + _attackMultGems + '💎）'
-  if(eEl) eEl.textContent = '現在 ^' + getAttackExp().toFixed(2) + '（投資 ' + _attackExpGems + '💎 / 2💎ごと+0.01）'
+  if(mEl) mEl.textContent = _atkT('multInfo', { v: _attackFmtMult(getAttackMult()), n: _attackMultGems })
+  if(eEl) eEl.textContent = _atkT('expInfo', { v: getAttackExp().toFixed(2), n: _attackExpGems })
   const availEl = document.getElementById('attackGemAvail')
   if(availEl) availEl.textContent = _fmtGem(_currentGems)
   // 🏅 Lv50ごとの指数ボーナス: 取得回数と次のLvまでの残りを表示
@@ -24186,6 +24240,13 @@ function _updateAttackBoostUI(){
 window.openAttackBoost = function(){
   const m = document.getElementById('attackBoostModal')
   if(!m) return
+  // 🌐 モーダルの固定テキストを現在の言語に
+  try {
+    const set = function(id, k, html){ const el = document.getElementById(id); if(el){ if(html) el.innerHTML = _atkT(k); else el.textContent = _atkT(k) } }
+    set('atkTitle','title'); set('atkIntro','intro',true); set('atkGemLbl','gemHave')
+    set('atkMultHead','multHead'); set('atkExpHead','expHead'); set('atkSevenHead','sevenHead')
+    set('atkSendBtn','sendBtn'); set('atkRankBtn','rankBtn'); set('atkStartBtn','startBtn'); set('atkCloseBtn','close')
+  } catch(e){}
   if(typeof _updateAttackBoostUI==='function') _updateAttackBoostUI()
   m.classList.add('open'); m.setAttribute('aria-hidden','false')
 }
@@ -37780,6 +37841,8 @@ function onShieldBlockDestroyed(){
   if(typeof _attackEnemyShield === 'undefined') return
   if(_attackEnemyShield) return       // 既にシールド中 → 重ねがけしない
   if(typeof isAttackActive === 'function' && !isAttackActive()) return
+  // 今の敵 (残りHP) にだけ付く。付いた時点までのダメージはそのまま
+  _attackShields.push({ d0: _attackLastEffDmg || 0, r: _attackEnemyHp })
   _attackEnemyShield = true
   if(typeof _updateAttackHud === 'function') _updateAttackHud()
   // 罠を踏んだことを知らせる
@@ -44815,7 +44878,7 @@ function toggleAuto(){
   //   1ブロック壊すごとに敵Lvを丸ごと再計算するため、自動で連打すると重い。
   if(currentMode === 'attack'){
     if(typeof appAlert === 'function'){
-      appAlert(t('attackNoAuto'), { icon:'⚔️', title:'⚔️ 攻撃モード' })
+      appAlert(t('attackNoAuto'), { icon:'⚔️', title:(typeof _atkT==='function' ? _atkT('title') : '⚔️ 攻撃モード') })
     } else {
       alert('⚔️ 攻撃モードでは自動モードを使えません')
     }
@@ -58563,16 +58626,16 @@ window.addEventListener('load', function(){
 </div>
 <div id="attackBoostModal" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-content" style="max-width:380px;background:linear-gradient(145deg,#2a1520,#3a1e1e);color:#eee;border:1px solid rgba(255,255,255,0.12);">
-    <h2 style="color:#fff;font-size:20px;border-bottom:2px solid rgba(255,255,255,0.15);padding-bottom:10px;margin-bottom:14px;">👹 攻撃モード</h2>
-    <p style="font-size:13px;color:#cbd5e1;line-height:1.6;margin:0 0 14px;">
+    <h2 style="color:#fff;font-size:20px;border-bottom:2px solid rgba(255,255,255,0.15);padding-bottom:10px;margin-bottom:14px;" id="atkTitle">👹 攻撃モード</h2>
+    <p id="atkIntro" style="font-size:13px;color:#cbd5e1;line-height:1.6;margin:0 0 14px;">
       ブロックを消して敵を攻撃！ 1 digitScore = ダメージ。<br>
       敵を倒すたびに<strong>HP×1.25・Lv+1</strong>で強くなって再登場。<br>
       💎でブーストを買って挑もう。
     </p>
-    <div style="font-size:12px;color:#94a3b8;margin-bottom:10px;">保有💎: <strong id="attackGemAvail">0</strong></div>
+    <div style="font-size:12px;color:#94a3b8;margin-bottom:10px;"><span id="atkGemLbl">保有💎:</span> <strong id="attackGemAvail">0</strong></div>
 
     <div style="background:rgba(255,255,255,0.06);border-radius:10px;padding:12px;margin-bottom:10px;">
-      <div style="font-weight:bold;color:#fbbf24;font-size:14px;">⚔️ 攻撃mult（1💎 = ×1.1）</div>
+      <div id="atkMultHead" style="font-weight:bold;color:#fbbf24;font-size:14px;">⚔️ 攻撃mult（1💎 = ×1.1）</div>
       <div id="attackMultInfo" style="font-size:12px;color:#94a3b8;margin:6px 0;">現在 ×1.00</div>
       <div style="display:flex;gap:8px;">
         <button onclick="attackBuyMult(1)" style="flex:1;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;border:none;padding:9px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:13px;">1💎</button>
@@ -58581,7 +58644,7 @@ window.addEventListener('load', function(){
     </div>
 
     <div style="background:rgba(255,255,255,0.06);border-radius:10px;padding:12px;">
-      <div style="font-weight:bold;color:#a78bfa;font-size:14px;">🔺 攻撃指数（2💎 = +0.01）</div>
+      <div id="atkExpHead" style="font-weight:bold;color:#a78bfa;font-size:14px;">🔺 攻撃指数（2💎 = +0.01）</div>
       <div id="attackExpInfo" style="font-size:12px;color:#94a3b8;margin:6px 0;">現在 ^1.00</div>
       <div style="display:flex;gap:8px;">
         <button onclick="attackBuyExp(2)" style="flex:1;background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;border:none;padding:9px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:13px;">2💎</button>
@@ -58595,18 +58658,18 @@ window.addEventListener('load', function(){
     </div>
 
     <div style="background:rgba(255,255,255,0.06);border-radius:10px;padding:12px;margin-top:10px;">
-      <div style="font-weight:bold;color:#fbbf24;font-size:14px;">🎲 Lv300〜の報酬（7×7得点指数 +0.2）</div>
+      <div id="atkSevenHead" style="font-weight:bold;color:#fbbf24;font-size:14px;">🎲 Lv300〜の報酬（7×7得点指数 +0.2）</div>
       <div id="attackSevenBonusInfo" style="font-size:12px;color:#94a3b8;margin:6px 0 0;">-</div>
     </div>
 
     <!-- 🌍 最高Lv 世界ランキング (得点とは別軸のランキング) -->
     <div style="display:flex;gap:8px;margin-top:10px;">
-      <button onclick="sendAttackMaxLvScore()" style="flex:1;padding:10px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:13px;background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff;">🌍 最高Lvを登録</button>
-      <button onclick="openAttackMaxLvRanking()" style="flex:1;padding:10px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:13px;background:linear-gradient(135deg,#64748b,#334155);color:#fff;">🏆 ランキング</button>
+      <button id="atkSendBtn" onclick="sendAttackMaxLvScore()" style="flex:1;padding:10px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:13px;background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff;">🌍 最高Lvを登録</button>
+      <button id="atkRankBtn" onclick="openAttackMaxLvRanking()" style="flex:1;padding:10px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:13px;background:linear-gradient(135deg,#64748b,#334155);color:#fff;">🏆 ランキング</button>
     </div>
 
-    <button onclick="closeAttackBoost()" style="width:100%;margin-top:14px;padding:12px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#22c55e,#16a34a);color:white;">⚔️ 戦闘開始</button>
-    <span class="modal-close" onclick="closeAttackBoost()" style="background:rgba(255,255,255,0.1);color:white;border-color:rgba(255,255,255,0.2);">閉じる</span>
+    <button id="atkStartBtn" onclick="closeAttackBoost()" style="width:100%;margin-top:14px;padding:12px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#22c55e,#16a34a);color:white;">⚔️ 戦闘開始</button>
+    <span id="atkCloseBtn" class="modal-close" onclick="closeAttackBoost()" style="background:rgba(255,255,255,0.1);color:white;border-color:rgba(255,255,255,0.2);">閉じる</span>
   </div>
 </div>
 
