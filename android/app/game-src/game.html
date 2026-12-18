@@ -33420,10 +33420,35 @@ let _g3x3Locks = null             // [row][col] = true(ロック中/不動)
 let _g3x3LockCount = 0
 
 function is3x3Active(){ return currentMode === 'g3x3' }
+// 🌐 3×3 モードの表示テキスト (ja/en/ko/zh)
+const _G3_T = {
+  ja:{ destroyed:'破壊数', normal:'🎨通常', special:'💥特殊', stuck:'🚫 詰み！アイテムで打開するか、モードを変えてね (自動リセットはしません)',
+       noMove:'消せる場所がありません', hintTitle:'💡 ヒント', hint:'おすすめ: {r}行{c}列 (色 {n}) のかたまりを消そう',
+       locked:'🔒 ブロックが1つロックされました！(破壊数 {s})', unlockTitle:'🔳 アンロック', unlock:'🔳 3×3 モード アンロック！\n\nモード選択から遊べます。' },
+  en:{ destroyed:'Destroyed', normal:'🎨Normal', special:'💥Special', stuck:'🚫 Stuck! Use an item to break through, or switch modes (no auto reset)',
+       noMove:'There is nothing you can clear', hintTitle:'💡 Hint', hint:'Try clearing the group at row {r}, column {c} (color {n})',
+       locked:'🔒 A block has been locked! (Destroyed {s})', unlockTitle:'🔳 Unlocked', unlock:'🔳 3×3 mode unlocked!\n\nYou can play it from mode select.' },
+  ko:{ destroyed:'파괴 수', normal:'🎨일반', special:'💥특수', stuck:'🚫 막혔어요! 아이템으로 돌파하거나 모드를 바꾸세요 (자동 리셋 없음)',
+       noMove:'지울 수 있는 곳이 없습니다', hintTitle:'💡 힌트', hint:'추천: {r}행 {c}열 (색 {n}) 덩어리를 지워 보세요',
+       locked:'🔒 블록 1개가 잠겼습니다! (파괴 수 {s})', unlockTitle:'🔳 해금', unlock:'🔳 3×3 모드 해금!\n\n모드 선택에서 플레이할 수 있습니다.' },
+  zh:{ destroyed:'破坏数', normal:'🎨普通', special:'💥特殊', stuck:'🚫 无路可走！使用道具突破，或切换模式（不会自动重置）',
+       noMove:'没有可以消除的地方', hintTitle:'💡 提示', hint:'推荐：消除第{r}行第{c}列（颜色 {n}）的方块群',
+       locked:'🔒 有1个方块被锁定了！（破坏数 {s}）', unlockTitle:'🔳 解锁', unlock:'🔳 3×3 模式已解锁！\n\n可以在模式选择中游玩。' },
+}
+function _g3t(k, params){
+  const L = (typeof currentLang !== 'undefined' && _G3_T[currentLang]) ? _G3_T[currentLang] : _G3_T.ja
+  let s = (L[k] != null) ? L[k] : _G3_T.ja[k]
+  if(params) Object.keys(params).forEach(function(p){ s = s.split('{'+p+'}').join(String(params[p])) })
+  return s
+}
 function g3x3RandColor(){ return 1 + Math.floor(Math.random()*3) }   // 常に3色(1〜3)固定 = 耐久 (レベルで色は増えない)
 function g3x3Init(){
-  _g3x3Grid = []; _g3x3Locks = []
-  for(let r=0;r<_g3x3N;r++){ const row=[], lk=[]; for(let c=0;c<_g3x3N;c++){ row.push(g3x3RandColor()); lk.push(false) } _g3x3Grid.push(row); _g3x3Locks.push(lk) }
+  // 🎲 開始直後の詰みを防ぐ: 消せる手が1つ以上ある盤面になるまで作り直す
+  for(let tries=0; tries<200; tries++){
+    _g3x3Grid = []; _g3x3Locks = []
+    for(let r=0;r<_g3x3N;r++){ const row=[], lk=[]; for(let c=0;c<_g3x3N;c++){ row.push(g3x3RandColor()); lk.push(false) } _g3x3Grid.push(row); _g3x3Locks.push(lk) }
+    if(g3x3AnyMove()) break
+  }
   _g3x3LockCount = 0
 }
 // 🔎 同色の連結グループ (上下左右、🔒マスは含めない)
@@ -33481,7 +33506,7 @@ function g3x3ApplyLocks(){
     const [r,c] = cands[Math.floor(Math.random()*cands.length)]
     _g3x3Locks[r][c] = true
     _g3x3LockCount++
-    try { if(typeof appAlert === 'function') appAlert('🔒 ブロックが1つロックされました！(破壊数 ' + sc + ')', { icon:'🔒' }) } catch(e){}
+    try { if(typeof appAlert === 'function') appAlert(_g3t('locked', { s: sc }), { icon:'🔒' }) } catch(e){}
   }
 }
 // 🖱️ タップで連結2つ以上の同色を消す (昔のバージョン方式) → 破壊数加算 → 重力補充
@@ -33545,9 +33570,9 @@ function _g3x3BestCell(){
 }
 function g3x3Hint(){
   const cell = _g3x3BestCell()
-  if(!cell){ if(typeof appAlert==='function') appAlert('消せる場所がありません', { icon:'💡' }); return }
+  if(!cell){ if(typeof appAlert==='function') appAlert(_g3t('noMove'), { icon:'💡' }); return }
   const [r,c] = cell
-  if(typeof appAlert==='function') appAlert('おすすめ: ' + (r+1) + '行' + (c+1) + '列 (色 ' + _g3x3Grid[r][c] + ') のかたまりを消そう', { icon:'💡', title:'💡 ヒント' })
+  if(typeof appAlert==='function') appAlert(_g3t('hint', { r: r+1, c: c+1, n: _g3x3Grid[r][c] }), { icon:'💡', title:_g3t('hintTitle') })
 }
 function g3x3AutoStep(){
   if(!is3x3Active()) return
@@ -33625,12 +33650,12 @@ function g3x3Render(){
     const dsFinal = (typeof getFinalDigitScore==='function') ? getFinalDigitScore() : digitScore
     const dsStr = (typeof fmtDigitScore==='function') ? fmtDigitScore(dsFinal) : String(dsFinal)
     const _s = [
-      '破壊数: ' + score, 'digitScore: ' + dsStr,
-      '🔒: ' + _g3x3LockCount + '/' + (_g3x3N*_g3x3N), '🎨通常: ' + (itemUses===9999?'∞':itemUses), '💥特殊: ' + (specialUses===9999?'∞':specialUses)
+      _g3t('destroyed') + ': ' + score, 'digitScore: ' + dsStr,
+      '🔒: ' + _g3x3LockCount + '/' + (_g3x3N*_g3x3N), _g3t('normal') + ': ' + (itemUses===9999?'∞':itemUses), _g3t('special') + ': ' + (specialUses===9999?'∞':specialUses)
     ]
     const stuck = !g3x3AnyMove()
     // 通常時の説明文は非表示。詰み時のみ案内を出す。
-    const extra = stuck ? '🚫 詰み！アイテムで打開するか、モードを変えてね (自動リセットはしません)' : ''
+    const extra = stuck ? _g3t('stuck') : ''
     scoreDiv.innerHTML = '<div id="score-main">' + _withTurn(_s).map(s=>'<span class="sc-item">'+s+'</span>').join('') + '</div>'
       + (extra ? ('<div id="score-extra">' + extra + '</div>') : '')
   } catch(e){}
@@ -33723,7 +33748,7 @@ function check3x3Unlock(){
   saveG3x3Unlock()
   if(typeof updateMinigame3x3OptVisibility === 'function') updateMinigame3x3OptVisibility()
   if(typeof _showExtraScoreUnlockNotif === 'function') _showExtraScoreUnlockNotif('g3x3Unlocked', 'linear-gradient(135deg,#f43f5e,#be123c)')
-  try { if(typeof appAlert === 'function') appAlert('🔳 3×3 モード アンロック！\n\nモード選択から遊べます。', { icon:'🔳', title:'🔳 アンロック' }) } catch(e){}
+  try { if(typeof appAlert === 'function') appAlert(_g3t('unlock'), { icon:'🔳', title:_g3t('unlockTitle') }) } catch(e){}
 }
 // 🔳 3×3 は独立モード。modeSelect のオプション表示を解禁状態で切替。
 function updateMinigame3x3OptVisibility(){
