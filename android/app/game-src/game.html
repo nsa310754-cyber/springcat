@@ -249,6 +249,7 @@ window._PM = {
 "smStuckT": "手詰まり",
 "smStuckYes": "シャッフルする",
 "smStuckNo": "終了する",
+"hdStuck": "🚫 消せる場所がありません",
 "poison": "☠️ 毒源は消せません。",
 "saveTamper": "⚠️ セーブデータの改ざん (または破損) を検出したため、読み込みませんでした。",
 "saveOld": "⚠️ 署名のない古い形式のセーブデータは、改ざん防止のため読み込めません。\n最新版で書き出したデータ (またはクラウドセーブ) を使ってください。",
@@ -354,6 +355,7 @@ window._PM = {
 "smStuckT": "No moves",
 "smStuckYes": "Shuffle",
 "smStuckNo": "End game",
+"hdStuck": "🚫 Nothing can be cleared",
 "poison": "☠️ The poison source cannot be cleared.",
 "saveTamper": "⚠️ The save data was not loaded because tampering (or damage) was detected.",
 "saveOld": "⚠️ Old unsigned save data cannot be loaded, to prevent tampering.\nPlease use data exported from the latest version (or cloud save).",
@@ -459,6 +461,7 @@ window._PM = {
 "smStuckT": "막힘",
 "smStuckYes": "섞기",
 "smStuckNo": "종료",
+"hdStuck": "🚫 지울 수 있는 곳이 없습니다",
 "poison": "☠️ 독의 근원은 지울 수 없습니다.",
 "saveTamper": "⚠️ 세이브 데이터의 변조(또는 손상)가 감지되어 불러오지 않았습니다.",
 "saveOld": "⚠️ 서명이 없는 오래된 형식의 세이브 데이터는 변조 방지를 위해 불러올 수 없습니다.\n최신 버전에서 내보낸 데이터(또는 클라우드 세이브)를 사용하세요.",
@@ -564,6 +567,7 @@ window._PM = {
 "smStuckT": "无路可走",
 "smStuckYes": "洗牌",
 "smStuckNo": "结束",
+"hdStuck": "🚫 没有可以消除的地方",
 "poison": "☠️ 毒源无法消除。",
 "saveTamper": "⚠️ 检测到存档数据被篡改(或损坏)，未读取。",
 "saveOld": "⚠️ 为防止篡改，无法读取没有签名的旧格式存档。\n请使用最新版导出的数据(或云存档)。",
@@ -22530,6 +22534,8 @@ function _saveBoardState(){
       ds:((typeof digitScore!=='undefined'&&isFinite(digitScore))?digitScore:0),
       ac:(Array.isArray(availableColors)?availableColors.slice():[]),
       g:grid, t:Date.now(), cl:_collectGameClaims() }
+    // 💀 高難易度は盤面が別構造 (_hardGrid)。これも保存しないと再開時に新しい盤面になってしまう
+    if(currentMode==='hard'){ if(!Array.isArray(_hardGrid)) return; st.hg=_hardGrid }
     localStorage.setItem(BOARD_STATE_KEY, JSON.stringify(st))
   }catch(e){}
 }
@@ -22540,6 +22546,13 @@ function _restoreBoardState(){
     const raw=localStorage.getItem(BOARD_STATE_KEY); if(!raw) return false
     const st=JSON.parse(raw); if(!st||!Array.isArray(st.g)||!st.g.length) return false
     if(!_boardPersistSupported(st.m)) return false
+    // 💀 高難易度: 本当の盤面(hg)が無い旧セーブは復元しない (破壊数だけ残して盤面を引き直す抜け道の防止)
+    if(st.m==='hard'){
+      const hg=st.hg
+      if(!Array.isArray(hg) || hg.length!==HARD_N || !hg.every(function(row){ return Array.isArray(row) && row.length===HARD_N })) return false
+      _hardGrid=hg.map(function(row){ return row.map(function(v){ return Math.max(0, Math.floor(Number(v)||0)) }) })
+      _hardBomb=[]; for(let r=0;r<HARD_N;r++){ const b=[]; for(let c=0;c<HARD_N;c++) b.push(false); _hardBomb.push(b) }
+    }
     currentMode=st.m
     const sel=document.getElementById('modeSelect'); if(sel) sel.value=st.m
     numRows=st.r||st.g.length; numCols=st.c||((st.g[0]&&st.g[0].length)||0)
@@ -35105,6 +35118,7 @@ function hardClick(r,c){
   if(typeof updateAchBtn==='function') try{ updateAchBtn() }catch(e){}
   _hardDrop()
   hardRender()
+  try{ if(typeof _saveBoardState==='function') _saveBoardState() }catch(e){}
 }
 window.hardClick = hardClick
 // 🤖 自動: 最大の連結グループ(なければ爆弾)を1手消す
@@ -35150,10 +35164,10 @@ function hardRender(){
   }
   try { if(typeof itemButtonsDiv!=='undefined' && itemButtonsDiv) itemButtonsDiv.innerHTML='' } catch(e){}
   try {
-    const _s=['破壊数: '+score,'Lv: '+_hardLevel(),'色数: '+_hardColors()+'/'+HARD_MAX_COLORS]
+    const _s=[_pm('smDestroyed')+': '+score,'Lv: '+_hardLevel(),_pm('smColors')+': '+_hardColors()+'/'+HARD_MAX_COLORS]
     const stuck=!_hardAnyMove()
     scoreDiv.innerHTML='<div id="score-main">'+_withTurn(_s).map(s=>'<span class="sc-item">'+s+'</span>').join('')+'</div>'
-      + (stuck ? '<div id="score-extra">🚫 消せる場所がありません</div>' : '')
+      + (stuck ? '<div id="score-extra">'+_pm('hdStuck')+'</div>' : '')
   } catch(e){}
   try { if(typeof renderRanking==='function') renderRanking() } catch(e){}
 }
