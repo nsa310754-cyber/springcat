@@ -237,6 +237,18 @@ window._PM = {
 "spStuck": "🧩 どこを入れ替えても消せなくなりました。\n破壊数: {s}\n\n新しい盤面で再開します。",
 "spEndT": "特別モード 終了",
 "noMoveShuffle": "有効な手がありません。シャッフルをどうぞ。",
+"smDestroyed": "破壊数",
+"smColors": "色",
+"smNormal": "通常(🔀)",
+"smSpecial": "特殊(色削除)",
+"smHowTo": "🧩 隣同士を入れ替えて同じ色を縦か横に3個そろえる → 消えて連鎖",
+"smItemsT": "🎁 特別モード アイテム",
+"smShuffleBtn": "🔀 盤面シャッフル",
+"smDelColor": "💥 指定色を全削除",
+"smStuckAsk": "🧩 どこを入れ替えても消せません。\n盤面シャッフルを使いますか? (残り {n})",
+"smStuckT": "手詰まり",
+"smStuckYes": "シャッフルする",
+"smStuckNo": "終了する",
 "poison": "☠️ 毒源は消せません。",
 "saveTamper": "⚠️ セーブデータの改ざん (または破損) を検出したため、読み込みませんでした。",
 "saveOld": "⚠️ 署名のない古い形式のセーブデータは、改ざん防止のため読み込めません。\n最新版で書き出したデータ (またはクラウドセーブ) を使ってください。",
@@ -330,6 +342,18 @@ window._PM = {
 "spStuck": "🧩 No swap can clear anything now.\nDestroyed: {s}\n\nRestarting with a new board.",
 "spEndT": "Special mode over",
 "noMoveShuffle": "No valid moves. Try a shuffle.",
+"smDestroyed": "Destroyed",
+"smColors": "Colors",
+"smNormal": "Normal (🔀)",
+"smSpecial": "Special (color clear)",
+"smHowTo": "🧩 Swap neighbours to line up 3+ of the same color vertically or horizontally → they clear and chain",
+"smItemsT": "🎁 Special mode items",
+"smShuffleBtn": "🔀 Shuffle board",
+"smDelColor": "💥 Clear one color",
+"smStuckAsk": "🧩 No swap can clear anything.\nUse a board shuffle? ({n} left)",
+"smStuckT": "No moves",
+"smStuckYes": "Shuffle",
+"smStuckNo": "End game",
 "poison": "☠️ The poison source cannot be cleared.",
 "saveTamper": "⚠️ The save data was not loaded because tampering (or damage) was detected.",
 "saveOld": "⚠️ Old unsigned save data cannot be loaded, to prevent tampering.\nPlease use data exported from the latest version (or cloud save).",
@@ -423,6 +447,18 @@ window._PM = {
 "spStuck": "🧩 어디를 바꿔도 지울 수 없게 되었습니다.\n파괴 수: {s}\n\n새 판으로 다시 시작합니다.",
 "spEndT": "특별 모드 종료",
 "noMoveShuffle": "유효한 수가 없습니다. 셔플을 사용하세요.",
+"smDestroyed": "파괴 수",
+"smColors": "색",
+"smNormal": "일반(🔀)",
+"smSpecial": "특수(색 삭제)",
+"smHowTo": "🧩 이웃끼리 바꿔서 같은 색을 세로나 가로로 3개 맞추기 → 사라지고 연쇄",
+"smItemsT": "🎁 특별 모드 아이템",
+"smShuffleBtn": "🔀 판 섞기",
+"smDelColor": "💥 지정 색 모두 삭제",
+"smStuckAsk": "🧩 어디를 바꿔도 지울 수 없습니다.\n판 섞기를 사용할까요? (남은 {n})",
+"smStuckT": "막힘",
+"smStuckYes": "섞기",
+"smStuckNo": "종료",
 "poison": "☠️ 독의 근원은 지울 수 없습니다.",
 "saveTamper": "⚠️ 세이브 데이터의 변조(또는 손상)가 감지되어 불러오지 않았습니다.",
 "saveOld": "⚠️ 서명이 없는 오래된 형식의 세이브 데이터는 변조 방지를 위해 불러올 수 없습니다.\n최신 버전에서 내보낸 데이터(또는 클라우드 세이브)를 사용하세요.",
@@ -516,6 +552,18 @@ window._PM = {
 "spStuck": "🧩 无论交换哪里都无法消除了。\n破坏数: {s}\n\n将以新盘面重新开始。",
 "spEndT": "特别模式结束",
 "noMoveShuffle": "没有有效的步。请使用洗牌。",
+"smDestroyed": "破坏数",
+"smColors": "颜色",
+"smNormal": "普通(🔀)",
+"smSpecial": "特殊(删除颜色)",
+"smHowTo": "🧩 交换相邻方块，让同色在纵或横方向连成3个 → 消除并连锁",
+"smItemsT": "🎁 特别模式道具",
+"smShuffleBtn": "🔀 洗牌盘面",
+"smDelColor": "💥 删除指定颜色",
+"smStuckAsk": "🧩 无论交换哪里都无法消除。\n要使用洗牌吗? (剩余 {n})",
+"smStuckT": "无路可走",
+"smStuckYes": "洗牌",
+"smStuckNo": "结束",
 "poison": "☠️ 毒源无法消除。",
 "saveTamper": "⚠️ 检测到存档数据被篡改(或损坏)，未读取。",
 "saveOld": "⚠️ 为防止篡改，无法读取没有签名的旧格式存档。\n请使用最新版导出的数据(或云存档)。",
@@ -41411,19 +41459,37 @@ function _smAfterSettle(){
   try { if(typeof checkAchievements === 'function') checkAchievements() } catch(e){}
   try { if(typeof saveAchievements === 'function') saveAchievements() } catch(e){}
   if(_smGrid && !_smHasMove(_smGrid)){
-    _smBusy=true
-    if(typeof appAlert==='function') appAlert(_pm('spStuck',{s:(Number(score)||0)}), { icon:'🏁', title:_pm('spEndT') })
-    setTimeout(function(){ _smBusy=false; _smStart(true) }, 100)
+    // 💣/🔀 特殊ブロックが盤面にあればタップで続行できるので詰みではない
+    for(let r=0;r<SM_N;r++) for(let c=0;c<SM_N;c++){ const v=_smGrid[r][c]; if(v==='bomb'||v==='shuffle') return }
+    const _end = function(){
+      _smBusy=true
+      if(typeof appAlert==='function') appAlert(_pm('spStuck',{s:(Number(score)||0)}), { icon:'🏁', title:_pm('spEndT') })
+      setTimeout(function(){ _smBusy=false; _smStart(true) }, 100)
+    }
+    // シャッフルが残っていれば使うか確認 (自作モーダル)
+    if(itemUses>0 && typeof appConfirm==='function'){
+      _smBusy=true
+      appConfirm(_pm('smStuckAsk',{n:(itemUses===9999?'∞':itemUses)}), function(){ _smBusy=false; _smItemShuffle() },
+        { icon:'🧩', title:_pm('smStuckT'), yesText:_pm('smStuckYes'), noText:_pm('smStuckNo'), onNo:function(){ _smBusy=false; _end() } })
+      return
+    }
+    _end()
   }
 }
 // セーブ / ロード
 function _smSave(){
-  try { localStorage.setItem(SM_SAVE_KEY, JSON.stringify({ grid:_smGrid, score:Number(score)||0 })) } catch(e){}
+  try { localStorage.setItem(SM_SAVE_KEY, JSON.stringify({ grid:_smGrid, score:Number(score)||0, iu:Number(itemUses)||0, su:Number(specialUses)||0 })) } catch(e){}
 }
 function _smLoad(){
   try {
     const raw=JSON.parse(localStorage.getItem(SM_SAVE_KEY)||'null')
-    if(raw && Array.isArray(raw.grid) && raw.grid.length===SM_N){ _smGrid=raw.grid; score=Number(raw.score)||0; return true }
+    if(raw && Array.isArray(raw.grid) && raw.grid.length===SM_N){
+      _smGrid=raw.grid; score=Number(raw.score)||0
+      // 🎁 アイテム残数も復元 (再読込での補充を防ぐ)。旧セーブ(記録なし)は初期値。上限は初期値まで
+      itemUses    = (raw.iu===undefined) ? 3 : Math.max(0, Math.min(3, Number(raw.iu)||0))
+      specialUses = (raw.su===undefined) ? 1 : Math.max(0, Math.min(1, Number(raw.su)||0))
+      return true
+    }
   } catch(e){}
   return false
 }
@@ -41443,8 +41509,8 @@ function _smStart(fresh){
   }
   // 初期に万一マッチがあれば消しておく (盤面復元時の保険)
   if(_smAnyMatch(_smGrid)) _smResolve()
-  if(typeof itemUses!=='undefined') itemUses = (itemUses>0?itemUses:3)
-  if(typeof specialUses!=='undefined') specialUses = (specialUses>0?specialUses:1)
+  // 🎁 新しい盤面は必ず 通常3・特殊1 から (前モードの∞や使い残しを引き継がない)
+  if(newBoard){ itemUses = 3; specialUses = 1 }
   _smSave()
   _smRender()
   if(typeof renderRanking === 'function') try{ renderRanking() }catch(e){}
@@ -41472,10 +41538,10 @@ function _smRender(){
   }
   try { if(typeof itemButtonsDiv!=='undefined' && itemButtonsDiv) itemButtonsDiv.innerHTML='' } catch(e){}
   try {
-    const parts=['破壊数: '+(Number(score)||0), 'Lv: '+_smLevel(), '色: '+_smColorCount()+'/50',
-      '通常(🔀): '+(itemUses===9999?'∞':itemUses), '特殊(色削除): '+(specialUses===9999?'∞':specialUses)]
+    const parts=[_pm('smDestroyed')+': '+(Number(score)||0), 'Lv: '+_smLevel(), _pm('smColors')+': '+_smColorCount()+'/50',
+      _pm('smNormal')+': '+(itemUses===9999?'∞':itemUses), _pm('smSpecial')+': '+(specialUses===9999?'∞':specialUses)]
     scoreDiv.innerHTML='<div id="score-main">'+_withTurn(parts).map(s=>'<span class="sc-item">'+s+'</span>').join('')+'</div>'
-      +'<div id="score-extra">🧩 隣同士を入れ替えて同じ色を縦か横に3個そろえる → 消えて連鎖</div>'
+      +'<div id="score-extra">'+_pm('smHowTo')+'</div>'
   } catch(e){}
 }
 let _smHintCells=null
@@ -44482,11 +44548,11 @@ function renderItemUseModal(){
   // 🎁 特別モード: 通常=盤面シャッフル / 特殊=指定色を全削除
   if(typeof isSpecialModeActive === 'function' && isSpecialModeActive()){
     const disN=(itemUses<=0)?'disabled':''
-    html += '<div class="ium-section"><div class="ium-section-title">🎁 特別モード アイテム</div>'
+    html += '<div class="ium-section"><div class="ium-section-title">'+_pm('smItemsT')+'</div>'
     html += '<button class="ium-btn" style="width:100%;margin-bottom:8px;background:linear-gradient(135deg,#f472b6,#a855f7);color:#fff;font-weight:bold;" '+disN+
-            ' onclick="_iumUse(\'smShuffle\')">🔀 盤面シャッフル <span class="ium-count">'+(itemUses===9999?'∞':itemUses)+'</span></button>'
+            ' onclick="_iumUse(\'smShuffle\')">'+_pm('smShuffleBtn')+' <span class="ium-count">'+(itemUses===9999?'∞':itemUses)+'</span></button>'
     const disS=(specialUses<=0)?'disabled':''
-    html += '<div style="font-size:12px;color:#cbd5e1;margin:6px 0 4px;">💥 指定色を全削除 <span class="ium-count">'+(specialUses===9999?'∞':specialUses)+'</span></div>'
+    html += '<div style="font-size:12px;color:#cbd5e1;margin:6px 0 4px;">'+_pm('smDelColor')+' <span class="ium-count">'+(specialUses===9999?'∞':specialUses)+'</span></div>'
     html += '<div class="ium-grid">'
     ;(typeof _smBoardColors==='function'?_smBoardColors():[]).forEach(function(col){
       html += '<button class="ium-btn ium-color" style="background:'+dropColorFor(col)+';" '+disS+' onclick="_iumUse(\'smDeleteColor\','+col+')">'+col+'</button>'
