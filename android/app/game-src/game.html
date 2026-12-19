@@ -35121,6 +35121,43 @@ function hardClick(r,c){
   try{ if(typeof _saveBoardState==='function') _saveBoardState() }catch(e){}
 }
 window.hardClick = hardClick
+// 🎒 高難易度のアイテムは _hardGrid を直接操作する (通常用 grid は空なので使わない)
+function _hardApplyClear(n){
+  if(n<=0) return
+  score+=n; digitScore+=n; level=1+Math.floor((Number(score)||0)/50)
+  if(typeof onScoreUpdate==='function') try{ onScoreUpdate() }catch(e){}
+  if(typeof checkAchievements==='function') try{ checkAchievements() }catch(e){}
+  if(typeof updateAchBtn==='function') try{ updateAchBtn() }catch(e){}
+  _hardDrop(); hardRender()
+  try{ if(typeof _saveBoardState==='function') _saveBoardState() }catch(e){}
+}
+// 通常アイテム: 指定した数字(色)を盤面から全部消す。盤面に無い色なら消費しない
+function hardItemClearColor(col){
+  if(!isHardActive() || !_hardGrid || itemUses<=0) return
+  col=parseInt(col,10); if(!(col>0)) return
+  let n=0
+  for(let r=0;r<HARD_N;r++) for(let c=0;c<HARD_N;c++){ if(_hardGrid[r][c]===col){ _hardGrid[r][c]=0; _hardBomb[r][c]=false; n++ } }
+  if(!n) return
+  if(itemUses!==9999) itemUses--
+  if(typeof onItemUsed==='function') try{ onItemUsed() }catch(e){}
+  _hardApplyClear(n)
+}
+// 特殊アイテム: 高難易度の盤面を全消し (実際に消したマス数だけ加算)
+function hardItemClearAll(){
+  if(!isHardActive() || !_hardGrid || specialUses<=0) return
+  let n=0
+  for(let r=0;r<HARD_N;r++) for(let c=0;c<HARD_N;c++){ if(_hardGrid[r][c]){ _hardGrid[r][c]=0; _hardBomb[r][c]=false; n++ } }
+  if(!n) return
+  if(specialUses!==9999) specialUses--
+  if(typeof onItemUsed==='function') try{ onItemUsed() }catch(e){}
+  _hardApplyClear(n)
+}
+// 盤面にある色(数字)と個数
+function _hardColorCounts(){
+  const o={}; if(!_hardGrid) return o
+  for(let r=0;r<HARD_N;r++) for(let c=0;c<HARD_N;c++){ const v=_hardGrid[r][c]; if(v) o[v]=(o[v]||0)+1 }
+  return o
+}
 // 🤖 自動: 最大の連結グループ(なければ爆弾)を1手消す
 function hardAutoStep(){
   if(!isHardActive() || !_hardGrid) return
@@ -39842,7 +39879,12 @@ function initGame(resetScore=true){
     return
   }
   if(typeof isHardActive === 'function' && isHardActive()){
-    if(resetScore){ score = 0; level = 1; digitScore = 0 }
+    if(resetScore){
+      score = 0; level = 1; digitScore = 0
+      // 🎒 アイテムは前のモードから引き継がない (∞の持ち込み防止)。通常モードと同じ初期数
+      itemUses = 3; specialUses = 1; bombOnlyUses = 1; tBlockUses = 1
+      if(typeof getGoldOre6ItemBonus === 'function') itemUses += getGoldOre6ItemBonus()
+    }
     numRows = numCols = HARD_N
     grid = []
     for(let r=0;r<HARD_N;r++){ const row=[]; for(let c=0;c<HARD_N;c++) row.push(null); grid.push(row) }
@@ -44771,6 +44813,15 @@ function renderItemUseModal(){
   html += '<div class="ium-section-title">🎨 ' + ((typeof t==='function'?t('itemUseColorSec'):'')||'色別 全消し') +
           ' <span class="ium-count">' + (itemUses===9999?'∞':itemUses) + '</span></div>'
   html += '<div class="ium-grid">'
+  if(typeof isHardActive === 'function' && isHardActive()){
+    // 💀 高難易度: 盤面にある数字(色)を表示 (数字と個数)
+    const _hc = _hardColorCounts()
+    Object.keys(_hc).map(Number).sort(function(a,b){ return a-b }).forEach(function(n){
+      const dis = (itemUses<=0) ? 'disabled' : ''
+      html += '<button class="ium-btn ium-color" style="background:'+dropColorFor(n)+';" '+dis+
+              ' onclick="_iumUse(\'color\', '+n+')">'+n+' ('+_hc[n]+')</button>'
+    })
+  } else
   availableColors.forEach(function(c){
     const num = availableColors.indexOf(c) + 1
     const dis = (itemUses<=0 || currentMode==='streaming' || (currentMode==='point' && !_shopPurchased.normalPlus)) ? 'disabled' : ''
@@ -44920,6 +44971,8 @@ window._iumUse = function(kind, arg){
 }
 
 function useItem(color){
+  // 💀 高難易度: 指定した数字(色)を専用盤面から全消し
+  if(typeof isHardActive === 'function' && isHardActive()){ hardItemClearColor(color); return }
   if(typeof _dfItemBegin==='function') _dfItemBegin()   // 🛡️ 防御: アイテムで消した分はHPなし/1ターン経過
   if(typeof _cdScheduleCheck==='function') _cdScheduleCheck()   // 🃏 カード: アイテム後にレベル判定
   if(typeof isMinesweeperActive === 'function' && isMinesweeperActive()){ return }
@@ -45012,6 +45065,8 @@ function useItem(color){
 }
 
 function useSpecialItem(){
+  // 💀 高難易度: 専用盤面を全消し (通常用 grid は空なので +225 だけ加算される不具合の防止)
+  if(typeof isHardActive === 'function' && isHardActive()){ hardItemClearAll(); return }
   if(typeof _dfItemBegin==='function') _dfItemBegin()   // 🛡️ 防御: アイテムで消した分はHPなし/1ターン経過
   if(typeof _cdScheduleCheck==='function') _cdScheduleCheck()   // 🃏 カード: アイテム後にレベル判定
   if(typeof isMinesweeperActive === 'function' && isMinesweeperActive()){ return }
