@@ -36292,6 +36292,7 @@ function unlockStreaming(){
 // モード・設定
 // ============================================================
 modeSelect.onchange=()=>{
+  try{ _triangleBreakMode = false }catch(e){}
   // ⚔️ VSモード中は他モードへ切り替え不可 (対戦から逃げられないように)
   //   ⚠️ ロビーを閉じる/結果を閉じる 等の正規の退出は
   //      window._vsAllowModeChange を立ててから変更するので通す。
@@ -39505,6 +39506,8 @@ function updateLevelAndColors(){
 // ゲーム初期化
 // ============================================================
 function initGame(resetScore=true){
+  // 🛒 △ブロック破壊の待機状態は新しいゲーム/モード切替で必ず解除 (他モードへの持ち越し防止)
+  try{ _triangleBreakMode = false }catch(e){}
   // 💣 マインスイーパー以外ではコントロールを隠し、タイマーを止める
   if(typeof isMinesweeperActive === 'function' && !isMinesweeperActive()){
     if(!(typeof isHonkeActive === 'function' && isHonkeActive())){ const _mc = document.getElementById('mswControls'); if(_mc) _mc.style.display = 'none' }
@@ -41545,7 +41548,7 @@ function render(){
   if(isMinigameChallengeActive() && _activeChallengeId === 12) gridDiv.classList.add('ch-dark')
   else gridDiv.classList.remove('ch-dark')
   // △破壊待機中はグリッドにクラス付与
-  if(_triangleBreakMode) gridDiv.classList.add('triangle-break-mode')
+  if(_triangleBreakMode && currentMode === 'pointshop') gridDiv.classList.add('triangle-break-mode')
   else gridDiv.classList.remove('triangle-break-mode')
   // 🌟 最後の希望: 選択モード中はグリッドにクラス付与
   if(_lastHopeSelecting) gridDiv.classList.add('last-hope-mode')
@@ -42477,6 +42480,7 @@ function clickBlock(r,c){
   _lastClick = now
 
   // △ブロック破壊モード: クリックしたブロック1つを破壊
+  if(_triangleBreakMode && currentMode !== 'pointshop') _triangleBreakMode = false
   if(_triangleBreakMode){
     if(isObstacleAt(r, c)){
       alert(t('obstacleAlert'))
@@ -43557,7 +43561,7 @@ function shopBuyTriangleBomb(){
 
 function shopBuyNormal(){
   if(totalPointCoins < SHOP_COST_NORMAL){
-    alert(`ポイントが足りません！ (必要: ${SHOP_COST_NORMAL}©, 所持: ${totalPointCoins}©)`)
+    alert(t('shopNotEnoughCoins', {need: SHOP_COST_NORMAL, have: totalPointCoins}))
     return
   }
   totalPointCoins -= SHOP_COST_NORMAL
@@ -43573,7 +43577,7 @@ function shopBuyNormal(){
 
 function shopBuySpecial(){
   if(totalPointCoins < SHOP_COST_SPECIAL){
-    alert(`ポイントが足りません！ (必要: ${SHOP_COST_SPECIAL}©, 所持: ${totalPointCoins}©)`)
+    alert(t('shopNotEnoughCoins', {need: SHOP_COST_SPECIAL, have: totalPointCoins}))
     return
   }
   totalPointCoins -= SHOP_COST_SPECIAL
@@ -48366,6 +48370,7 @@ const I18N = {
     shopExclusiveTitle:           '🔒 限定アイテム（1回のみ購入可）',
     shopAlreadyPurchased:         '✅ 既に購入済みです！',
     shopNotEnoughCoins:           'ポイントが足りません！ (必要: {need}©, 所持: {have}©)',
+    shopRnBal: '洗練ノード', shopRnTitle: '洗練ノード (上位階層)', shopRnBtn: '洗練ノード解除', shopRnDone: '解除済み (+1@ 獲得済)', shopRnDesc: '解除すると 1@ を獲得し、洗練ノードボタンが解放されます',
     shopNotEnoughTriangle:        '△ポイントが足りません！ (必要: {need}△, 所持: {have}△)',
     shopPurchased:                '✅ 購入済み',
     shopOtNormalPlus:             '通常アイテム+1',
@@ -50943,6 +50948,7 @@ const I18N = {
     shopExclusiveTitle:           '🔒 Exclusive Items (one-time purchase)',
     shopAlreadyPurchased:         '✅ Already purchased!',
     shopNotEnoughCoins:           'Not enough points! (Need: {need}©, Have: {have}©)',
+    shopRnBal: 'Refined Nodes', shopRnTitle: 'Refined Nodes (upper tier)', shopRnBtn: 'Unlock Refined Nodes', shopRnDone: 'Unlocked (+1@ received)', shopRnDesc: 'Unlock to get 1@ and open the Refined Node button',
     shopNotEnoughTriangle:        'Not enough △ Points! (Need: {need}△, Have: {have}△)',
     shopPurchased:                '✅ Purchased',
     shopOtNormalPlus:             'Normal Item +1',
@@ -53440,6 +53446,7 @@ const I18N = {
     shopExclusiveTitle:           '🔒 한정 아이템 (1회만 구매 가능)',
     shopAlreadyPurchased:         '✅ 이미 구매했습니다!',
     shopNotEnoughCoins:           '포인트가 부족합니다! (필요: {need}©, 보유: {have}©)',
+    shopRnBal: '세련 노드', shopRnTitle: '세련 노드 (상위 계층)', shopRnBtn: '세련 노드 해제', shopRnDone: '해제됨 (+1@ 획득)', shopRnDesc: '해제하면 1@를 얻고 세련 노드 버튼이 열립니다',
     shopNotEnoughTriangle:        '△포인트가 부족합니다! (필요: {need}△, 보유: {have}△)',
     shopPurchased:                '✅ 구매 완료',
     shopOtNormalPlus:             '일반 아이템 +1',
@@ -55921,6 +55928,7 @@ const I18N = {
     shopExclusiveTitle:           '🔒 限定道具（仅可购买一次）',
     shopAlreadyPurchased:         '✅ 已购买！',
     shopNotEnoughCoins:           '积分不足！（需要: {need}©，持有: {have}©）',
+    shopRnBal: '精炼节点', shopRnTitle: '精炼节点 (上位阶层)', shopRnBtn: '解锁精炼节点', shopRnDone: '已解锁 (已获得 +1@)', shopRnDesc: '解锁后获得 1@ 并开放精炼节点按钮',
     shopNotEnoughTriangle:        '△积分不足！（需要: {need}△，持有: {have}△）',
     shopPurchased:                '✅ 已购买',
     shopOtNormalPlus:             '普通道具+1',
@@ -65359,7 +65367,7 @@ function renderShopBox(){
     <div style="font-weight:bold;font-size:14px;color:#a07000;margin-bottom:8px;">🛒 ${t('shopTitle')}</div>
     <div style="font-size:13px;font-weight:bold;color:#cc6600;margin-bottom:4px;">💰 ${t('shopBalance')}: ${totalPointCoins}©</div>
     <div style="font-size:12px;font-weight:bold;color:#7c3aed;margin-bottom:4px;">△ ${t('scoreTrianglePoints')}: ${totalTrianglePoints}△</div>
-    <div style="font-size:12px;font-weight:bold;color:#0ea5e9;margin-bottom:10px;">@ 洗練ノード: ${fmtNode(refinedNodes)}@</div>
+    <div style="font-size:12px;font-weight:bold;color:#0ea5e9;margin-bottom:10px;">@ ${t('shopRnBal')}: ${(Number(refinedNodes)||0)===0?'0':fmtNode(refinedNodes)}@</div>
     <div style="display:flex;flex-direction:column;gap:6px;">
       <div style="display:flex;align-items:center;gap:6px;">
         <button class="shop-btn" onclick="shopBuyNormal();renderShopBox()" ${canNormal?'':'disabled'} style="padding:5px 10px;border-radius:6px;border:1.5px solid #cc8800;background:linear-gradient(135deg,#FFD700,#FFA500);color:#5C3A00;font-weight:bold;font-size:12px;cursor:pointer;">
@@ -65420,12 +65428,12 @@ function renderShopBox(){
       </div>
     </div>
     <div style="margin-top:12px;border-top:2px solid #0ea5e9;padding-top:10px;">
-      <div style="font-weight:bold;font-size:12px;color:#0369a1;margin-bottom:8px;">🔮 洗練ノード (上位階層)</div>
+      <div style="font-weight:bold;font-size:12px;color:#0369a1;margin-bottom:8px;">🔮 ${t('shopRnTitle')}</div>
       <div style="display:flex;align-items:center;gap:6px;">
         <button onclick="shopBuyRefinedNode();renderShopBox()" ${refinedNodeUnlocked ? 'disabled' : ((totalPointCoins >= REFINED_NODE_COST_COIN && totalTrianglePoints >= REFINED_NODE_COST_TRIANGLE) ? '' : 'disabled')} style="padding:5px 10px;border-radius:6px;border:1.5px solid #0369a1;background:linear-gradient(135deg,#38bdf8,#0284c7);color:white;font-weight:bold;font-size:12px;cursor:pointer;flex-shrink:0;">
-          ${refinedNodeUnlocked ? '✅' : '🔮'} 洗練ノード解除 (${REFINED_NODE_COST_COIN}© + ${REFINED_NODE_COST_TRIANGLE}△)
+          ${refinedNodeUnlocked ? '✅' : '🔮'} ${t('shopRnBtn')} (${REFINED_NODE_COST_COIN}© + ${REFINED_NODE_COST_TRIANGLE}△)
         </button>
-        <span style="font-size:11px;color:#0369a1;">${refinedNodeUnlocked ? '解除済み (+1@ 獲得済)' : '解除すると 1@ を獲得し、洗練ノードボタンが解放されます'}</span>
+        <span style="font-size:11px;color:#0369a1;">${refinedNodeUnlocked ? t('shopRnDone') : t('shopRnDesc')}</span>
       </div>
     </div>
   `;
