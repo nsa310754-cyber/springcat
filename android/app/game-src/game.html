@@ -57,7 +57,7 @@
   ║     ループ(旧 guard<1000)は廃止。1回の計算で正しいLvに飛ぶ。             ║
   ║   ★ bnPow は指数 p が BigNum の場合に対応済み (旧実装は Number(p)=NaN で  ║
   ║     底をそのまま返す=べき乗が無視されるバグがあった)。                    ║
-  ║   表示は _attackFmtLv() 経由 (1e15未満は桁区切り、以上/BigNumは指数表記)。║
+  ║   表示は _attackFmtLv() 経由 (1e6未満は桁区切り、以上/BigNumは指数表記)。 ║
   ║                                                                            ║
   ║ 【💯 100ブロック / 解禁フラグの扱い】                                      ║
   ║   _hundredBlockUnlocked は「一度trueなら永久」の一方向フラグ。            ║
@@ -24780,7 +24780,7 @@ function _attackHpPct(){
 //      bnAdd は指数差15超で小さい方を捨てるため、Lv を BigNum 化すると
 //      +1 が無視されて Lv が永久に止まる (=最高Lv報酬も止まる)。
 //      そのため BigNum 化するのは「表示」だけに留める。
-//   - 通常の Lv (1e15未満) は 12,345 のような桁区切りでそのまま読める形に
+//   - 通常の Lv (100万未満) は 12,345 のような桁区切りでそのまま読める形に
 //   - それ以上 / BigNum が渡された場合のみ指数表記にフォールバック
 function _attackFmtLv(v){
   if(typeof isBigNum === 'function' && isBigNum(v)){
@@ -24788,7 +24788,7 @@ function _attackFmtLv(v){
   }
   const n = Number(v)
   if(!isFinite(n)) return '???'
-  if(Math.abs(n) >= 1e15) return n.toExponential(2)
+  if(Math.abs(n) >= 1e6) return n.toExponential(2)   // 100万以上は HP と同じく e+ 表記
   return Math.floor(n).toLocaleString()
 }
 
@@ -24820,7 +24820,7 @@ function _updateAttackHud(){
     pic.src = _ATTACK_ENEMY_IMG
   }
   // 被弾 → 揺れる / 撃破(Lvが上がった) → 光って次の敵が登場
-  const cur = { lv: _attackFmtLv(_attackEnemyLv), hp: _attackFmt(_attackEnemyHp) }
+  const cur = { lv: JSON.stringify(_attackEnemyLv), hp: JSON.stringify(_attackEnemyHp) }   // 表示が e+ でも、値が変わったら揺れる/光る
   if(_atkHudPrev){
     if(cur.lv !== _atkHudPrev.lv) _atkPicAnim(pic, 'atk-defeat')
     else if(cur.hp !== _atkHudPrev.hp) _atkPicAnim(pic, 'atk-hit')
