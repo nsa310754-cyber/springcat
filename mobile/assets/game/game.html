@@ -11487,6 +11487,8 @@ function updateShopListBtnVisibility(){
   if(btn) btn.style.display = (currentMode === 'hardcore') ? 'inline-block' : 'none'
   // 🌿 自然系ボタンも 20×20 モード時のみ (モード切替のたびに更新)
   if(typeof window.updateNatureBtnVisibility === 'function') window.updateNatureBtnVisibility()
+  // 🎲 マイルストーンボタンは 7×7 モード時のみ (モード切替のたびに更新)
+  if(typeof updateMilestoneBtnVisibility === 'function') updateMilestoneBtnVisibility()
   // 📊 倍率内訳ボタンも同じく20×20モード時のみ表示
   const mbBtn = document.getElementById('multBreakdownBtn')
   if(mbBtn) mbBtn.style.display = (currentMode === 'hardcore') ? 'inline-block' : 'none'
@@ -12960,12 +12962,14 @@ function renderMilestoneShop(){
   const inSeven = (currentMode === 'seven')
   const claimed = (typeof isSevenClaimedThisGame === 'function') ? isSevenClaimedThisGame() : false
   const dv = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : 0
-  const dvNum = Number(dv) || 0
+  // 📏 1e+308 を超えると digitScore は BigNum になる。Number() にすると NaN→0 扱いになり、ボタンが押せなくなっていた
+  const dvIsBig = (typeof isBigNum === 'function' && isBigNum(dv))
+  const dvNum = dvIsBig ? Infinity : (Number(dv) || 0)
   let claimLabel
   if(!inSeven) claimLabel = tt('milestoneSevenOnly', '🎲 7×7 モードでのみ使用できます')
   else if(claimed) claimLabel = tt('milestoneClaimUsed', '🎲 ✅ 取得済み (ゲーム終了でリセット)')
   else if(dvNum <= 0) claimLabel = tt('milestoneNotEnough', '🎲 digitScore = 0')
-  else claimLabel = tt('milestoneClaimBtn', '🎲 +' + _fmt(Math.floor(dvNum)) + ' ⑦ を獲得 (1ゲーム1回)')
+  else claimLabel = tt('milestoneClaimBtn', '🎲 +' + _fmt(dvIsBig ? dv : Math.floor(dvNum)) + ' ⑦ を獲得 (1ゲーム1回)')
   const claimDisabled = !inSeven || claimed || dvNum <= 0
   html += '<div style="background:linear-gradient(135deg,rgba(244,114,182,0.18),rgba(250,204,21,0.18));border:2px solid rgba(244,114,182,0.6);border-radius:10px;padding:12px;margin-bottom:12px;text-align:center;' + (claimDisabled ? 'opacity:0.65;' : 'box-shadow:0 0 12px rgba(244,114,182,0.3);') + '">'
   html += '<div style="font-weight:bold;font-size:13px;color:#f9a8d4;margin-bottom:6px;">💎 ' + tt('milestoneClaimTitle', 'digitScore → ⑦ 獲得') + '</div>'
@@ -13036,7 +13040,7 @@ function buyMilestone(id){
 // 🎲 マイルストーンボタンの表示制御 (7×7モード時のみ表示)
 function updateMilestoneBtnVisibility(){
   const btn = document.getElementById('milestoneShopBtn')
-  if(btn) btn.style.display = sevenModeUnlocked ? '' : 'none'
+  if(btn) btn.style.display = (sevenModeUnlocked && typeof currentMode !== 'undefined' && currentMode === 'seven') ? '' : 'none'
 }
 // クレームボタンの状態更新 (renderMilestoneShop と分離)
 function updateMilestoneClaimBtn(){
