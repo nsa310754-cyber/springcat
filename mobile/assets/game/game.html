@@ -15049,11 +15049,17 @@ function _c15Exp(e){
   return (v > 0.01) ? v : 0.01
 }
 
-// 🧪 デバッグ版だけ: 確かめる条件をそろえる (💎20×20指数ブーストは50💎分・WP投資は15WP・攻撃の報酬Lvは50まで)
+// 🧪 デバッグ版だけ: 確かめる条件をそろえる (💎20×20指数ブーストは50💎分・WP投資は15WP・ティア投資は0・攻撃の報酬Lvは50まで)
 function _bdDebugFixState(){
   if(!isBdDebug() || typeof window === 'undefined') return
   window.getGemInvestExpBonus = function(){ return 50 * 0.01 }
   window.getWpInvest3x3MultFactor = function(){ return 1 + 0.01 * 15 }
+  // 💠 ティアジェム投資 (💎+ / 💎++ / 💎# / 💎♪) はすべて 0 扱い (効果 ×1)
+  window.getTierInvestCount = function(){ return 0 }
+  window.getTierT5Factor = function(){ return 1 }
+  window.getTierInvestAttackMultFactor = function(){ return 1 }
+  window.getTierInvest7x7ExpFactor = function(){ return 1 }
+  window.getTierInvestAttackExpFactor = function(){ return 1 }
   const _ab = window.getAttackBonusLv
   if(typeof _ab === 'function') window.getAttackBonusLv = function(){ return Math.min(50, _ab.apply(this, arguments)) }
   const _abn = window._attackBestLvNum
@@ -15090,7 +15096,7 @@ function _bdDebugBadge(){
   if(!isBdDebug() || typeof document === 'undefined' || !document.body || document.getElementById('bdDebugBadge')) return
   const d = document.createElement('div')
   d.id = 'bdDebugBadge'
-  d.textContent = '🧪 DEBUG (💎50 / WP15 / ATK Lv50)'
+  d.textContent = '🧪 DEBUG (💎50 / WP15 / Tier0 / ATK Lv50)'
   d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:9001;background:rgba(220,38,38,0.85);color:#fff;font-size:11px;font-weight:bold;padding:3px 8px;border-radius:6px;pointer-events:none;'
   document.body.appendChild(d)
 }
