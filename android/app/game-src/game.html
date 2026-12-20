@@ -14961,8 +14961,8 @@ function getChallenge2020Mode(id){ return CHALLENGE2020_MODE[id] || 'hardcore' }
 // ⚠️ 仮の目標 (log10)。確かめたあとここを書き換える。
 const CHALLENGE11_TARGET_LOG10 = { 1: 1350, 2: 100, 3: 100, 4: 100, 5: 100 }   // Lv1 確定 (12/21 測定)
 const CHALLENGE12_TARGET_LOG10 = { 1: 725, 2: 200, 3: 300, 4: 400, 5: 500 }   // Lv1 確定 (12/21 測定)
-const CHALLENGE13_TARGET_LOG10 = { 1: 100, 2: 100, 3: 100, 4: 100, 5: 100 }
-const CHALLENGE14_TARGET_LOG10 = { 1: 1000, 2: 2000, 3: 3000, 4: 4000, 5: 5000 }
+const CHALLENGE13_TARGET_LOG10 = { 1: Math.log10(25000), 2: 100, 3: 100, 4: 100, 5: 100 }   // Lv1 確定 = 25000 (12/21 測定)
+const CHALLENGE14_TARGET_LOG10 = { 1: 120000, 2: 2000, 3: 3000, 4: 4000, 5: 5000 }   // Lv1 確定 (12/21 測定)
 const CHALLENGE15_TARGET_LOG10 = { 1: 100 }
 
 // 🏆 チャレンジ11 (7×7): 7×7の得点倍率と得点指数を ^f にする (lv1:0.99, lv2:0.95, lv3:0.90, lv4:0.85, lv5:0.80)
@@ -15167,7 +15167,7 @@ function _c2xSectionsHtml(){
       const done = cur >= lv
       const bg = done ? '#22c55e' : (unlocked ? '#0284c7' : '#475569')
       const tgt = (CHALLENGE2020_DEFS[id] && CHALLENGE2020_DEFS[id].target) ? CHALLENGE2020_DEFS[id].target(lv) : 0
-      html += '<button onclick="' + (unlocked ? ('enter2020Challenge(' + id + ',' + lv + ')') : '') + '" ' + (unlocked ? '' : 'disabled') + ' style="flex:1;min-width:60px;padding:9px 4px;background:' + bg + ';color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:' + (unlocked ? 'pointer' : 'not-allowed') + ';">Lv' + lv + (done ? ' ✔' : '') + '<br><span style="font-size:10px;font-weight:normal;">1e+' + tgt + '</span></button>'
+      html += '<button onclick="' + (unlocked ? ('enter2020Challenge(' + id + ',' + lv + ')') : '') + '" ' + (unlocked ? '' : 'disabled') + ' style="flex:1;min-width:60px;padding:9px 4px;background:' + bg + ';color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:' + (unlocked ? 'pointer' : 'not-allowed') + ';">Lv' + lv + (done ? ' ✔' : '') + '<br><span style="font-size:10px;font-weight:normal;">' + ((typeof _fmtTgtLog === 'function') ? _fmtTgtLog(tgt) : ('1e+' + tgt)) + '</span></button>'
     }
     html += '</div></div>'
   })
