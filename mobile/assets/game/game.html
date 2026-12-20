@@ -8389,6 +8389,8 @@ function bdTurn(){
   const done = function(){ _turnInOp = false }
   if(typeof queueMicrotask === 'function') queueMicrotask(done); else Promise.resolve().then(done)
   _turnSync(); _turnCount++
+  // 🏆 チャレンジ11 (7×7): 1ターンごとに digitScore を ^f
+  if(typeof _c11TurnDecay === 'function') try { _c11TurnDecay() } catch(e){}
   if(typeof currentMode !== 'undefined' && currentMode === 'hardcore' && typeof window.wcAdd === 'function') window.wcAdd('hcTurn', 1)   // 📅 週間チャレンジ
   if(typeof window.wcSync === 'function') try { window.wcSync() } catch(e){}
 }
@@ -13639,6 +13641,8 @@ window.openCredits = function(){
     + '<div id="creditsRoll" style="position:absolute;left:0;right:0;top:0;text-align:center;padding:20px 10px;">' + roll + '</div></div>'
     + '<button onclick="closeCredits()" style="margin-top:12px;padding:10px 28px;border:none;border-radius:10px;background:rgba(255,255,255,0.15);color:#fff;font-weight:bold;font-size:15px;cursor:pointer;">' + C.close + '</button>'
   m.style.display = 'flex'
+  // 🎬 最後まで流れたら報酬 (途中で閉じたら無し。もう一度見れば受け取れる)
+  try { const _rl = document.getElementById('creditsRoll'); if(_rl && typeof _rl.addEventListener === 'function') _rl.addEventListener('animationend', function(){ if(typeof _onCreditsFinished === 'function') _onCreditsFinished() }) } catch(e){}
   if(!_creditsSeen){
     _creditsSeen = true
     try { localStorage.setItem(CREDITS_SEEN_KEY, '1') } catch(e){}
@@ -14831,7 +14835,7 @@ window._helixSelectNode = function(id){
 // =====================================================================
 const CHALLENGE2020_KEY = 'blockdestory_challenge2020Progress'
 // 各チャレンジの達成済み最高レベル (c1: 0-5, c2: 0-5)
-let _challenge2020Progress = { c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, c7: 0, c8: 0, c9: 0, c10: 0 }
+let _challenge2020Progress = { c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, c7: 0, c8: 0, c9: 0, c10: 0, c11: 0, c12: 0, c13: 0, c14: 0, c15: 0 }
 // 現在挑戦中の状態
 let _challenge2020Active = null   // { id, level, target } or null
 
@@ -14926,13 +14930,279 @@ function getChallenge10RewardExpMult(){
   var _c10 = (typeof _challenge2020Progress !== 'undefined' && _challenge2020Progress.c10) ? _challenge2020Progress.c10 : 0
   return (_c10 >= 1) ? 1.75 : 1
 }
+
+// ============================================================
+// 🎬 エンドロールを最後まで見た報酬 + 🏆 20×20チャレンジ11〜15
+//   エンドロール完走で: +100💎 (1回) / 20×20指数 ×1.05 / チャレンジ11〜15 解禁
+//   ⚠️ 目標 (CHALLENGE11〜15_TARGET_LOG10) はまだ仮の値。デバッグ版で確かめてから差し替える。
+// ============================================================
+const CREDITS_FINISHED_KEY = 'blockdestory_creditsFinished'
+let _creditsFinished = false
+try { _creditsFinished = (localStorage.getItem(CREDITS_FINISHED_KEY) === '1') } catch(e){ _creditsFinished = false }
+function isBdDebug(){ return !!(typeof window !== 'undefined' && window.BD_DEBUG) }
+// 🎬 エンドロール完走報酬: 20×20指数 ×1.05
+function getCreditsFinishedExpMult(){ return _creditsFinished ? 1.05 : 1 }
+// 🏆 チャレンジ11〜15 が選べるか (デバッグ版は常に)
+function isChallenge11PlusUnlocked(){ return _creditsFinished || isBdDebug() }
+function isChallenge15Unlocked(){
+  if(isBdDebug()) return true
+  return isChallenge11PlusUnlocked() && [11,12,13,14].every(function(i){ return _c2020Lv(i) >= 1 })
+}
+function _c2020Lv(id){ return (typeof _challenge2020Progress !== 'undefined' && _challenge2020Progress && Number(_challenge2020Progress['c' + id])) || 0 }
+function _c2020ActiveId(){ return (typeof _challenge2020Active !== 'undefined' && _challenge2020Active) ? _challenge2020Active.id : 0 }
+function _c2020ActiveLv(){ return (typeof _challenge2020Active !== 'undefined' && _challenge2020Active) ? _challenge2020Active.level : 0 }
+function isChallenge11Active(){ return _c2020ActiveId() === 11 }
+function isChallenge12Active(){ return _c2020ActiveId() === 12 }
+function isChallenge13Active(){ return _c2020ActiveId() === 13 }
+function isChallenge14Active(){ return _c2020ActiveId() === 14 }
+function isChallenge15Active(){ return _c2020ActiveId() === 15 }
+// チャレンジごとに遊ぶモード
+const CHALLENGE2020_MODE = { 11:'seven', 13:'g3x3' }
+function getChallenge2020Mode(id){ return CHALLENGE2020_MODE[id] || 'hardcore' }
+
+// ⚠️ 仮の目標 (log10)。確かめたあとここを書き換える。
+const CHALLENGE11_TARGET_LOG10 = { 1: 100, 2: 100, 3: 100, 4: 100, 5: 100 }
+const CHALLENGE12_TARGET_LOG10 = { 1: 100, 2: 200, 3: 300, 4: 400, 5: 500 }
+const CHALLENGE13_TARGET_LOG10 = { 1: 100, 2: 100, 3: 100, 4: 100, 5: 100 }
+const CHALLENGE14_TARGET_LOG10 = { 1: 1000, 2: 2000, 3: 3000, 4: 4000, 5: 5000 }
+const CHALLENGE15_TARGET_LOG10 = { 1: 100 }
+
+// 🏆 チャレンジ11 (7×7): 1ターンごとに digitScore を ^f (lv1:0.99, lv2:0.95, lv3:0.90, lv4:0.85, lv5:0.80)
+function getChallenge11Factor(lv){ return ({ 1:0.99, 2:0.95, 3:0.90, 4:0.85, 5:0.80 })[lv] || 1 }
+function _c11TurnDecay(){
+  if(!isChallenge11Active() || currentMode !== 'seven') return
+  const ds = Number(digitScore) || 0
+  if(!(ds > 1)) return
+  const nv = Math.pow(ds, getChallenge11Factor(_c2020ActiveLv()))
+  digitScore = isFinite(nv) ? Math.floor(nv * 100) / 100 : ds
+}
+// 報酬: 3×3 の digitScore 倍率 ×(1+0.1×lv)
+function getChallenge11Reward3x3Mult(){ return 1 + 0.1 * _c2020Lv(11) }
+
+// 🏆 チャレンジ12 (20×20): 指数^0.01・倍率^0.03 + おじゃまの周り2マスが工事現場 (おじゃまが動くと一緒に動く)
+function _c12UpdateZone(){
+  if(!isChallenge12Active() || currentMode !== 'hardcore') return
+  if(typeof clearBlockedZones !== 'function' || typeof setBlockedZone !== 'function') return
+  clearBlockedZones()
+  if(typeof obstacleBlock === 'undefined' || !obstacleBlock) return
+  for(let dr = -2; dr <= 2; dr++){
+    for(let dc = -2; dc <= 2; dc++){
+      const r = obstacleBlock.r + dr, c = obstacleBlock.c + dc
+      if(r >= 0 && r < numRows && c >= 0 && c < numCols) setBlockedZone(r, c, true)
+    }
+  }
+}
+// 報酬: t の上限 (1e+1000)^((lv+3)/3)
+function getTreeMaxLog(){
+  const lv = _c2020Lv(12)
+  return (lv >= 1) ? 1000 * (lv + 3) / 3 : 1000
+}
+
+// 🏆 チャレンジ13 (3×3): 指数 ^(1-0.1×lv)・倍率 ^(1.1-0.2×lv)
+function getChallenge13ExpPow(lv){ return 1 - 0.1 * lv }
+function getChallenge13MultPow(lv){ return Math.max(0.1, 1.1 - 0.2 * lv) }
+// 報酬: 3×3 の得点倍率 ×log10(t^0.95) (= 0.95×log10(t)。1未満なら×1)
+function getChallenge13Reward3x3Mult(){
+  if(_c2020Lv(13) < 1) return 1
+  let tl = 0
+  try { tl = (typeof _treeLog10 === 'function') ? _treeLog10() : 0 } catch(e){ tl = 0 }
+  const v = 0.95 * tl
+  return (isFinite(v) && v > 1) ? v : 1
+}
+
+// 🏆 チャレンジ14 (20×20): 土・水・風・キャッシュカードの効果を全て ^0 (効果なし)、宝石の効果を ^0.1
+//   報酬: 宝石のそれぞれの効果を ^(1+0.2×lv)
+const C14_NEUTRAL_ONE = ['getCashShop10ExpMultiplier','getCashShop11TGainMultiplier','getCashShop1ExpMultiplier','getCashShop3ExpMultiplier','getCashShop4ExpMultiplier','getCashShop5MultMultiplier','getCashShop8TN31Multiplier','getCashShop9ExpMultiplier',
+  'getEarthFactor1Multiplier','getEarthFactor2Multiplier','getEarthFactor3Multiplier','getEarthNode1ExpMultiplier','getEarthNode2TN27Multiplier','getEarthNode3GainMultiplier','getEarthNode6MultMultiplier',
+  'getWaterFactor1Multiplier','getWaterFactor2Multiplier','getWaterFactor3Multiplier','getWaterNode14ExpMultiplier','getWaterNode1ExpMultiplier','getWaterNode21ExpMultiplier','getWaterNode2TMultiplier','getWaterNode3MultMultiplier','getWaterNode4WGainMultiplier','getWaterNode8ExpMultiplier',
+  'getWindFactor1','getWindFactor2','getWindNode11GainPow','getWindNode12ExpMultiplier','getWindNode2ExpMultiplier','getWindNode4ScoreMultiplier','getWindNode7StarMultPow','getWindNode9ExpMultiplier']
+const C14_NEUTRAL_ZERO = ['getCashShop7U6Bonus','getEarthNode14TN26Bonus','getEarthNode7U6Bonus','getEarthNode9Bronze10Bonus','getWaterNode10TN8Bonus','getWaterNode16U6Bonus','getWaterNode18BronzeBonus','getWindFactor3U6Bonus','getWindNode3TN46Bonus']
+const C14_GEMS = ['getGemDiamondMultiplier','getGemEmeraldMultiplier','getGemRubyMultiplier','getGemSapphireMultiplier']
+function getChallenge14GemPow(){
+  if(isChallenge14Active()) return 0.1
+  const lv = _c2020Lv(14)
+  return (lv >= 1) ? 1 + 0.2 * lv : 1
+}
+let _c14Wrapped = false
+function _c14WrapGetters(){
+  if(_c14Wrapped || typeof window === 'undefined') return
+  _c14Wrapped = true
+  C14_NEUTRAL_ONE.forEach(function(n){
+    const f = window[n]; if(typeof f !== 'function') return
+    window[n] = function(){ return isChallenge14Active() ? 1 : f.apply(this, arguments) }
+  })
+  C14_NEUTRAL_ZERO.forEach(function(n){
+    const f = window[n]; if(typeof f !== 'function') return
+    window[n] = function(){ return isChallenge14Active() ? 0 : f.apply(this, arguments) }
+  })
+  C14_GEMS.forEach(function(n){
+    const f = window[n]; if(typeof f !== 'function') return
+    window[n] = function(){
+      const v = f.apply(this, arguments)
+      const p = getChallenge14GemPow()
+      if(p === 1 || typeof v !== 'number' || !(v > 0)) return v
+      const r = Math.pow(v, p)
+      return isFinite(r) ? r : v
+    }
+  })
+}
+
+// 🏆 チャレンジ15 (20×20, Lv1のみ): 得点指数を log10、得点倍率を log5 にする。報酬は？？？ (未実装)
+//   倍率 M → log5(M)。log10空間では log10(M) を L として、新しい log10 = log10(L / log10(5))
+function _c15MultLog10(L){
+  const v = L / Math.log10(5)
+  return (v > 1) ? Math.log10(v) : 0
+}
+function _c15Exp(e){
+  const v = (e > 0) ? Math.log10(e) : 0
+  return (v > 0.01) ? v : 0.01
+}
+
+// 🧪 デバッグ版だけ: 確かめる条件をそろえる (💎20×20指数ブーストは50💎分・WP投資は15WP・攻撃の報酬Lvは50まで)
+function _bdDebugFixState(){
+  if(!isBdDebug() || typeof window === 'undefined') return
+  window.getGemInvestExpBonus = function(){ return 50 * 0.01 }
+  window.getWpInvest3x3MultFactor = function(){ return 1 + 0.01 * 15 }
+  const _ab = window.getAttackBonusLv
+  if(typeof _ab === 'function') window.getAttackBonusLv = function(){ return Math.min(50, _ab.apply(this, arguments)) }
+  const _abn = window._attackBestLvNum
+  if(typeof _abn === 'function') window._attackBestLvNum = function(){ return Math.min(50, _abn.apply(this, arguments)) }
+}
+
+// 🏆 チャレンジ中に画面の右下に出すボタン (どのモードでも判定と退出ができるように)
+function _c2020FmtLog(){
+  try {
+    const ds = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : 0
+    const lg = (typeof bnLog10 === 'function') ? bnLog10(ds) : ((Number(ds)||0) > 0 ? Math.log10(Number(ds)) : 0)
+    return (typeof lg === 'number' && isFinite(lg)) ? lg.toFixed(2) : '∞'
+  } catch(e){ return '?' }
+}
+function _c2020UpdateFloatBtn(){
+  if(typeof document === 'undefined' || !document.body) return
+  let b = document.getElementById('c2020FloatBtn')
+  const on = !!(typeof _challenge2020Active !== 'undefined' && _challenge2020Active)
+  if(!b){
+    if(!on && !isBdDebug()) return
+    b = document.createElement('button')
+    b.id = 'c2020FloatBtn'
+    b.onclick = function(){ if(typeof open2020Challenge === 'function') open2020Challenge() }
+    b.style.cssText = 'position:fixed;right:10px;bottom:70px;z-index:9000;padding:8px 12px;border:2px solid #fbbf24;border-radius:10px;background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff;font-weight:bold;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,0.4);cursor:pointer;'
+    document.body.appendChild(b)
+  }
+  if(!on){ b.style.display = 'none'; return }
+  b.style.display = ''
+  const T = _c2xTxt()
+  b.textContent = '🏆 ' + T.floatBtn + ' (c' + _c2020ActiveId() + ' Lv' + _c2020ActiveLv() + ')' + (isBdDebug() ? '  log10=' + _c2020FmtLog() : '')
+}
+// 🧪 デバッグ版の目印
+function _bdDebugBadge(){
+  if(!isBdDebug() || typeof document === 'undefined' || !document.body || document.getElementById('bdDebugBadge')) return
+  const d = document.createElement('div')
+  d.id = 'bdDebugBadge'
+  d.textContent = '🧪 DEBUG (💎50 / WP15 / ATK Lv50)'
+  d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:9001;background:rgba(220,38,38,0.85);color:#fff;font-size:11px;font-weight:bold;padding:3px 8px;border-radius:6px;pointer-events:none;'
+  document.body.appendChild(d)
+}
+
+// 4言語の文章
+function _c2xTxt(){
+  const L = {
+    ja:{ floatBtn:'チャレンジ', lvOnly1:'Lv1のみ', reward:'報酬', cleared:'達成済み最高Lv', provisional:'目標は仮の値です (確認中)', need15:'🔒 チャレンジ11〜14をすべてクリアすると解禁されます',
+         wrongMode:'🏆 このチャレンジは {m} モードで判定します', rewardHidden:'？？？ (準備中)', current:'現在', target:'目標',
+         creditsDone:'🎬 エンドロールを最後まで見ました！\n\n💎 +100\n📈 20×20指数 ×1.05\n🏆 20×20チャレンジ11〜15が解禁されました',
+         n11:'チャレンジ11: 7×7の減衰', d11:'7×7モード。1ターンごとに digitScore が ^f になる (Lv1 ^0.99 → Lv5 ^0.80)。', r11:'3×3のdigitScore倍率 ×(1+0.1×Lv)',
+         n12:'チャレンジ12: 動く工事現場', d12:'20×20モード。得点指数 ^0.01・得点倍率 ^0.03。おじゃまブロックの周り2マスが工事現場 (おじゃまと一緒に動く)。Lvが上がるほど目標が上がる。', r12:'tの上限 (1e+1000)^((Lv+3)/3)',
+         n13:'チャレンジ13: 3×3の抑制', d13:'3×3モード。得点指数 ^(1-0.1×Lv)、得点倍率 ^(1.1-0.2×Lv)。', r13:'3×3の得点倍率 ×log₁₀(t^0.95)',
+         n14:'チャレンジ14: 自然なし', d14:'20×20モード。土・水・風・キャッシュカードの効果がすべて ^0 (なし)、宝石の効果が ^0.1。', r14:'宝石のそれぞれの効果 ^(1+0.2×Lv)',
+         n15:'チャレンジ15: 対数の世界', d15:'20×20モード。得点指数を log₁₀、得点倍率を log₅ にする。' },
+    en:{ floatBtn:'Challenge', lvOnly1:'Lv1 only', reward:'Reward', cleared:'Best level cleared', provisional:'The target is provisional (being checked)', need15:'🔒 Clear all of Challenges 11-14 to unlock',
+         wrongMode:'🏆 This challenge is checked in {m} mode', rewardHidden:'??? (coming soon)', current:'Now', target:'Target',
+         creditsDone:'🎬 You watched the credits to the end!\n\n💎 +100\n📈 20×20 exponent ×1.05\n🏆 20×20 Challenges 11-15 unlocked',
+         n11:'Challenge 11: 7×7 Decay', d11:'7×7 mode. Every turn digitScore becomes ^f (Lv1 ^0.99 → Lv5 ^0.80).', r11:'3×3 digitScore multiplier ×(1+0.1×Lv)',
+         n12:'Challenge 12: Moving Construction', d12:'20×20 mode. Score exponent ^0.01, score multiplier ^0.03. Cells within 2 of the obstacle are under construction and move with it. The target rises with the level.', r12:'t cap (1e+1000)^((Lv+3)/3)',
+         n13:'Challenge 13: 3×3 Suppression', d13:'3×3 mode. Score exponent ^(1-0.1×Lv), score multiplier ^(1.1-0.2×Lv).', r13:'3×3 score multiplier ×log₁₀(t^0.95)',
+         n14:'Challenge 14: No Nature', d14:'20×20 mode. Earth, water, wind and cash card effects are all ^0 (none), gem effects are ^0.1.', r14:'Each gem effect ^(1+0.2×Lv)',
+         n15:'Challenge 15: World of Logs', d15:'20×20 mode. The score exponent becomes log₁₀ of itself and the multiplier becomes log₅ of itself.' },
+    ko:{ floatBtn:'챌린지', lvOnly1:'Lv1만', reward:'보상', cleared:'달성 최고 Lv', provisional:'목표는 임시 값입니다 (확인 중)', need15:'🔒 챌린지 11~14를 모두 클리어하면 해금됩니다',
+         wrongMode:'🏆 이 챌린지는 {m} 모드에서 판정합니다', rewardHidden:'??? (준비 중)', current:'현재', target:'목표',
+         creditsDone:'🎬 엔딩 크레딧을 끝까지 봤습니다!\n\n💎 +100\n📈 20×20 지수 ×1.05\n🏆 20×20 챌린지 11~15가 해금되었습니다',
+         n11:'챌린지 11: 7×7 감쇠', d11:'7×7 모드. 1턴마다 digitScore가 ^f가 된다 (Lv1 ^0.99 → Lv5 ^0.80).', r11:'3×3 digitScore 배율 ×(1+0.1×Lv)',
+         n12:'챌린지 12: 움직이는 공사 현장', d12:'20×20 모드. 점수 지수 ^0.01・점수 배율 ^0.03. 방해 블록 주위 2칸이 공사 현장 (방해 블록과 함께 움직인다). Lv가 오를수록 목표가 오른다.', r12:'t 상한 (1e+1000)^((Lv+3)/3)',
+         n13:'챌린지 13: 3×3 억제', d13:'3×3 모드. 점수 지수 ^(1-0.1×Lv), 점수 배율 ^(1.1-0.2×Lv).', r13:'3×3 점수 배율 ×log₁₀(t^0.95)',
+         n14:'챌린지 14: 자연 없음', d14:'20×20 모드. 땅・물・바람・캐시카드의 효과가 모두 ^0 (없음), 보석의 효과가 ^0.1.', r14:'보석의 각 효과 ^(1+0.2×Lv)',
+         n15:'챌린지 15: 로그의 세계', d15:'20×20 모드. 점수 지수를 log₁₀, 점수 배율을 log₅로 한다.' },
+    zh:{ floatBtn:'挑战', lvOnly1:'仅Lv1', reward:'奖励', cleared:'已达成最高Lv', provisional:'目标是暂定值（确认中）', need15:'🔒 通关挑战11〜14全部后解锁',
+         wrongMode:'🏆 此挑战在 {m} 模式中判定', rewardHidden:'？？？（准备中）', current:'当前', target:'目标',
+         creditsDone:'🎬 你看完了片尾字幕！\n\n💎 +100\n📈 20×20指数 ×1.05\n🏆 20×20挑战11〜15已解锁',
+         n11:'挑战11：7×7衰减', d11:'7×7模式。每回合 digitScore 变为 ^f（Lv1 ^0.99 → Lv5 ^0.80）。', r11:'3×3的digitScore倍率 ×(1+0.1×Lv)',
+         n12:'挑战12：移动的施工区', d12:'20×20模式。得分指数 ^0.01・得分倍率 ^0.03。干扰方块周围2格为施工区（随干扰方块移动）。Lv越高目标越高。', r12:'t的上限 (1e+1000)^((Lv+3)/3)',
+         n13:'挑战13：3×3抑制', d13:'3×3模式。得分指数 ^(1-0.1×Lv)，得分倍率 ^(1.1-0.2×Lv)。', r13:'3×3的得分倍率 ×log₁₀(t^0.95)',
+         n14:'挑战14：没有自然', d14:'20×20模式。土・水・风・现金卡的效果全部 ^0（无），宝石的效果 ^0.1。', r14:'宝石的各个效果 ^(1+0.2×Lv)',
+         n15:'挑战15：对数的世界', d15:'20×20模式。得分指数变为 log₁₀，得分倍率变为 log₅。' },
+  }
+  const lg = (typeof currentLang !== 'undefined' && L[currentLang]) ? currentLang : 'ja'
+  return L[lg]
+}
+function _c2xModeName(m){
+  const T = { seven:'7×7', g3x3:'3×3', hardcore:'20×20' }
+  return T[m] || m
+}
+// 🏆 チャレンジ11〜15 の選択欄 (render2020ChallengeModal から呼ぶ)
+function _c2xSectionsHtml(){
+  if(!isChallenge11PlusUnlocked()) return ''
+  const T = _c2xTxt()
+  let html = ''
+  const ids = [11, 12, 13, 14]
+  if(isChallenge15Unlocked()) ids.push(15)
+  ids.forEach(function(id){
+    const maxLv = (id === 15) ? 1 : 5
+    const cur = _c2020Lv(id)
+    const reward = (id === 15) ? T.rewardHidden : T['r' + id]
+    html += '<div style="background:rgba(14,165,233,0.12);border:1px solid #0284c7;border-radius:10px;padding:14px;margin-bottom:12px;">'
+      + '<div style="font-weight:bold;color:#7dd3fc;margin-bottom:4px;">' + T['n' + id] + ' <span style="font-size:11px;color:#94a3b8;">[' + _c2xModeName(getChallenge2020Mode(id)) + ']</span></div>'
+      + '<div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">' + T['d' + id] + '</div>'
+      + '<div style="font-size:11px;color:#fbbf24;margin-bottom:6px;">⚠️ ' + T.provisional + '</div>'
+      + '<div style="font-size:12px;color:#a3e635;margin-bottom:8px;">' + T.cleared + ': ' + cur + ' / ' + maxLv + '　' + T.reward + ': ' + reward + '</div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">'
+    for(let lv = 1; lv <= maxLv; lv++){
+      const unlocked = (lv === 1) || (cur >= lv - 1)
+      const done = cur >= lv
+      const bg = done ? '#22c55e' : (unlocked ? '#0284c7' : '#475569')
+      const tgt = (CHALLENGE2020_DEFS[id] && CHALLENGE2020_DEFS[id].target) ? CHALLENGE2020_DEFS[id].target(lv) : 0
+      html += '<button onclick="' + (unlocked ? ('enter2020Challenge(' + id + ',' + lv + ')') : '') + '" ' + (unlocked ? '' : 'disabled') + ' style="flex:1;min-width:60px;padding:9px 4px;background:' + bg + ';color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:' + (unlocked ? 'pointer' : 'not-allowed') + ';">Lv' + lv + (done ? ' ✔' : '') + '<br><span style="font-size:10px;font-weight:normal;">1e+' + tgt + '</span></button>'
+    }
+    html += '</div></div>'
+  })
+  if(!isChallenge15Unlocked()){
+    html += '<div style="font-size:12px;color:#94a3b8;margin-bottom:12px;">' + T.need15 + '</div>'
+  }
+  return html
+}
+// 🎬 エンドロールを最後まで見たとき (1回だけ報酬)
+function _onCreditsFinished(){
+  if(_creditsFinished) return
+  _creditsFinished = true
+  try { localStorage.setItem(CREDITS_FINISHED_KEY, '1') } catch(e){}
+  try { if(typeof window._grantGemsLocal === 'function') window._grantGemsLocal(100, false) } catch(e){}
+  if(typeof checkAchievements === 'function'){ try { checkAchievements() } catch(e){} }
+  if(typeof appAlert === 'function') appAlert(_c2xTxt().creditsDone, { icon:'🎬' })
+}
+// 読み込み後の準備 (宝石などの getter を包む・デバッグ版の固定・右下ボタン)
+if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+  window.addEventListener('load', function(){
+    try { _c14WrapGetters() } catch(e){}
+    try { _bdDebugFixState() } catch(e){}
+    try { _bdDebugBadge() } catch(e){}
+    try { setInterval(_c2020UpdateFloatBtn, 1000) } catch(e){}
+  })
+}
 // 🏆 チャレンジ2: digitScore指数の倍率 (lv1:0.09, lv2:0.07 ... lv5:0.01)
 function getChallenge2ExpFactor(lv){ return 0.09 - 0.02 * (lv - 1) }
 
 function loadChallenge2020(){
   try {
     const r = localStorage.getItem(CHALLENGE2020_KEY)
-    if(r){ const o = JSON.parse(r); if(o && typeof o === 'object') _challenge2020Progress = Object.assign({ c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, c7: 0, c8: 0, c9: 0, c10: 0 }, o) }
+    if(r){ const o = JSON.parse(r); if(o && typeof o === 'object') _challenge2020Progress = Object.assign({ c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, c7: 0, c8: 0, c9: 0, c10: 0, c11: 0, c12: 0, c13: 0, c14: 0, c15: 0 }, o) }
   } catch(e){}
 }
 function saveChallenge2020(){
@@ -14992,7 +15262,12 @@ const CHALLENGE2020_DEFS = {
     name: ()=> (typeof t==='function' && t('challenge10Name')) ? t('challenge10Name') : 'チャレンジ10: 工事現場',
     target: (lv)=> CHALLENGE10_TARGET_LOG10[lv] || 0,
     desc: (lv)=> 'おじゃま5個+中央5×5工事現場 / exp^0.003 / mult^0.002',
-  }
+  },
+  11: { name: ()=> _c2xTxt().n11, target: (lv)=> CHALLENGE11_TARGET_LOG10[lv] || 0, desc: (lv)=> '7×7 digitScore ^' + getChallenge11Factor(lv) + ' / turn' },
+  12: { name: ()=> _c2xTxt().n12, target: (lv)=> CHALLENGE12_TARGET_LOG10[lv] || 0, desc: (lv)=> 'exp^0.01 / mult^0.03' },
+  13: { name: ()=> _c2xTxt().n13, target: (lv)=> CHALLENGE13_TARGET_LOG10[lv] || 0, desc: (lv)=> '3×3 exp^' + getChallenge13ExpPow(lv).toFixed(1) + ' / mult^' + getChallenge13MultPow(lv).toFixed(1) },
+  14: { name: ()=> _c2xTxt().n14, target: (lv)=> CHALLENGE14_TARGET_LOG10[lv] || 0, desc: (lv)=> 'earth/water/wind/cash ^0 / gem ^0.1' },
+  15: { name: ()=> _c2xTxt().n15, target: (lv)=> CHALLENGE15_TARGET_LOG10[lv] || 0, desc: (lv)=> 'exp→log10 / mult→log5' },
 }
 
 // 🏆 チャレンジ挑戦中か (ゲーム終了ボタン無効化判定に使う)
@@ -15063,8 +15338,8 @@ window.render2020ChallengeModal = function(){
     const tgt = _challenge2020Active.target
     html += `<div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);border-radius:10px;padding:14px;margin-bottom:12px;">
       <div style="font-weight:bold;color:#fbbf24;margin-bottom:6px;">▶ ${tt('challenge2020InProgress','挑戦中')}: ${d.name()} Lv${_challenge2020Active.level}</div>
-      <div style="font-size:13px;color:#e2e8f0;margin-bottom:4px;">${tt('challenge2020Target','目標')}: ${tt('challenge1Unit','破壊数')} ${tgt}</div>
-      <div style="font-size:13px;color:#a3e635;margin-bottom:10px;">${tt('challenge2020Current','現在')}: ${cur} / ${tgt}</div>
+      <div style="font-size:13px;color:#e2e8f0;margin-bottom:4px;">${tt('challenge2020Target','目標')}: ${_challenge2020Active.id === 1 ? (tt('challenge1Unit','破壊数') + ' ' + tgt) : ('digitScore ' + _fmtTgtLog(tgt))}</div>
+      <div style="font-size:13px;color:#a3e635;margin-bottom:10px;">${tt('challenge2020Current','現在')}: ${_challenge2020Active.id === 1 ? (cur + ' / ' + tgt) : ('digitScore 1e+' + (typeof _c2020FmtLog === 'function' ? _c2020FmtLog() : '?'))}</div>
       <button onclick="check2020Challenge()" style="width:100%;padding:10px;background:linear-gradient(135deg,#22c55e,#15803d);color:#fff;border:none;border-radius:8px;font-weight:bold;cursor:pointer;margin-bottom:8px;">✔ ${tt('challenge2020Check','達成確認')}</button>
       <button onclick="exit2020Challenge()" style="width:100%;padding:9px;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;border:none;border-radius:8px;font-weight:bold;cursor:pointer;">🚪 ${tt('challenge2020Exit','チャレンジ退出')}</button>
     </div>`
@@ -15250,6 +15525,8 @@ window.render2020ChallengeModal = function(){
     </div>`
     }
     }
+    // 🏆 チャレンジ11〜15 (エンドロールを最後まで見ると解禁)
+    if(typeof _c2xSectionsHtml === 'function') html += _c2xSectionsHtml()
   }
   body.innerHTML = html
   m.classList.add('open')
@@ -15274,7 +15551,7 @@ window.enter2020Challenge = function(id, lv){
   try { window._challengeForceEnd = true; if(typeof endGame === 'function') endGame(); window._challengeForceEnd = false } catch(e){}
   try {
     const ms = document.getElementById('modeSelect')
-    if(ms){ ms.value = 'hardcore'; if(typeof ms.onchange === 'function') ms.onchange() }
+    if(ms){ ms.value = (typeof getChallenge2020Mode === 'function') ? getChallenge2020Mode(id) : 'hardcore'; if(typeof ms.onchange === 'function') ms.onchange() }
   } catch(e){}
 }
 
@@ -15361,6 +15638,16 @@ window.check2020Challenge = function(){
     tgtDisp = _fmtTgtLog(tgtLog)
   } else if(_challenge2020Active.id === 10){
     // チャレンジ10: 工事現場+抑制下でのdigitScoreのlog10 >= 目標log10
+    const ds = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : 0
+    const lg = (typeof bnLog10 === 'function') ? bnLog10(ds) : ((Number(ds)||0) > 0 ? Math.log10(Number(ds)) : 0)
+    const tgtLog = _challenge2020Active.target
+    ok = (typeof isBigNum === 'function' && isBigNum(lg)) ? true : (typeof lg === 'number' && lg >= tgtLog)
+    curDisp = 'digitScore 1e+' + (typeof lg === 'number' ? Math.floor(lg) : '∞')
+    tgtDisp = _fmtTgtLog(tgtLog)
+  } else if(_challenge2020Active.id >= 11){
+    // 🏆 チャレンジ11〜15: 決められたモードでの digitScore の log10 >= 目標log10
+    const _need = getChallenge2020Mode(_challenge2020Active.id)
+    if(currentMode !== _need){ if(typeof appAlert === 'function') appAlert(_c2xTxt().wrongMode.replace('{m}', _c2xModeName(_need)), { icon:'🏆' }); return }
     const ds = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : 0
     const lg = (typeof bnLog10 === 'function') ? bnLog10(ds) : ((Number(ds)||0) > 0 ? Math.log10(Number(ds)) : 0)
     const tgtLog = _challenge2020Active.target
@@ -17178,13 +17465,16 @@ function _treeLog10(){
   const n = Number(_treePoints) || 0
   return n > 0 ? Math.log10(n) : 0
 }
-function _treeIsMaxed(){ return _treeLog10() >= TREE_MAX_LOG - 1e-9 }
+function _treeIsMaxed(){ return _treeLog10() >= _treeMaxLogNow() - 1e-9 }
+// 🏆 チャレンジ12報酬で t の上限が上がる
+function _treeMaxLogNow(){ return (typeof getTreeMaxLog === 'function') ? getTreeMaxLog() : TREE_MAX_LOG }
 function _treeClampMax(){
-  if(_treeLog10() >= TREE_MAX_LOG){ _treePoints = { m: 1, e: TREE_MAX_LOG, _isBigNum: true } }
+  const _tm = _treeMaxLogNow()
+  if(_treeLog10() >= _tm){ _treePoints = { m: Math.pow(10, _tm - Math.floor(_tm)), e: Math.floor(_tm), _isBigNum: true } }
 }
 // t を消費する (🌳 上限到達後は減らさない = 据え置き)
 function _treeSpend(cur, cost){
-  if(_treeIsMaxed()) return { m: 1, e: TREE_MAX_LOG, _isBigNum: true }   // 固定
+  if(_treeIsMaxed()){ const _tm = _treeMaxLogNow(); return { m: Math.pow(10, _tm - Math.floor(_tm)), e: Math.floor(_tm), _isBigNum: true } }   // 固定
   if(typeof bnSub === 'function') return bnSub(cur, cost)
   return Math.max(0, (Number(cur) || 0) - (Number(cost) || 0))
 }
@@ -19361,6 +19651,8 @@ function renderMultBreakdown(){
     if(typeof isChallenge9Active === 'function' && isChallenge9Active()){ starMultLog10 *= 0.001; }   // 🏆 チャレンジ9: 倍率^0.001
     if(typeof isChallenge10Active === 'function' && isChallenge10Active()){ starMultLog10 *= 0.002; }   // 🏆 チャレンジ10: 倍率^0.002
     if(typeof isChallenge6Active === 'function' && isChallenge6Active()){ starMultLog10 = (starMultLog10 - 5) * 0.2; }   // 🏆 チャレンジ6: 倍率(×1e-5)^0.2
+    if(typeof isChallenge12Active === 'function' && isChallenge12Active()){ starMultLog10 *= 0.03; }   // 🏆 チャレンジ12: 倍率^0.03
+    if(typeof isChallenge15Active === 'function' && isChallenge15Active()){ starMultLog10 = _c15MultLog10(starMultLog10); }   // 🏆 チャレンジ15: 倍率→log5(倍率)
   }
   // ============ 指数系 (積) ============
   const exps = []
@@ -34830,6 +35122,15 @@ function _g3x3ComputeFinal(){
   if(typeof getWpShop3x3ExpMult === 'function') useExp *= getWpShop3x3ExpMult()
   // 💠 WP投資: 3×3得点倍率 ×(1.00 + 0.01×投資WP)
   if(typeof getWpInvest3x3MultFactor === 'function') useMult *= getWpInvest3x3MultFactor()
+  // 🏆 チャレンジ11報酬: 3×3倍率 ×(1+0.1×lv) / チャレンジ13報酬: 3×3倍率 ×log10(t^0.95)
+  if(typeof getChallenge11Reward3x3Mult === 'function') useMult *= getChallenge11Reward3x3Mult()
+  if(typeof getChallenge13Reward3x3Mult === 'function') useMult *= getChallenge13Reward3x3Mult()
+  // 🏆 チャレンジ13 挑戦中: 3×3の指数 ^(1-0.1×lv)・倍率 ^(1.1-0.2×lv)
+  if(typeof isChallenge13Active === 'function' && isChallenge13Active()){
+    const _l13 = _c2020ActiveLv()
+    if(useExp > 0) useExp = Math.pow(useExp, getChallenge13ExpPow(_l13))
+    if(useMult > 0) useMult = Math.pow(useMult, getChallenge13MultPow(_l13))
+  }
   // 🎛️ 自己制御 (WPショップで 3×3 でも使える)
   if(typeof _isSelfControlActive7x3 === 'function' && _isSelfControlActive7x3()){
     useMult = Math.pow(Math.max(1e-12, useMult / Math.max(1, _selfControl.multD)), _selfControl.multE)
@@ -37557,6 +37858,8 @@ function moveObstacleBlock(){
     let randomMove = validMoves[Math.floor(Math.random() * validMoves.length)]
     obstacleBlock = randomMove
   }
+  // 🏆 チャレンジ12: おじゃまの周り2マスの工事現場を一緒に動かす
+  if(typeof _c12UpdateZone === 'function') _c12UpdateZone()
 }
 
 function isObstacleAt(r, c){
@@ -40813,6 +41116,11 @@ function initGame(resetScore=true){
     for(let _oi=0; _oi<5; _oi++){ if(typeof spawnObstacleBlock === 'function') spawnObstacleBlock() }
     if(typeof setupConstructionZones === 'function') setupConstructionZones()
   }
+  // 🏆 チャレンジ12: おじゃまブロック + その周り2マスを工事現場に
+  if(typeof isChallenge12Active === 'function' && isChallenge12Active() && currentMode === 'hardcore'){
+    if(typeof spawnObstacleBlock === 'function') spawnObstacleBlock()
+    _c12UpdateZone()
+  }
   // 全ブロックモードでもおじゃまブロック配置（チェックがある場合のみ）
   if(currentMode==='allblock' && getAllblockToggles().obstacle){
     spawnObstacleBlock()
@@ -41336,6 +41644,8 @@ function _coreFinalDigitScore(){
   if(typeof isChallenge9Active === 'function' && isChallenge9Active()){ starMultLog10 *= 0.001; }   // 🏆 チャレンジ9: 倍率^0.001
   if(typeof isChallenge10Active === 'function' && isChallenge10Active()){ starMultLog10 *= 0.002; }   // 🏆 チャレンジ10: 倍率^0.002
   if(typeof isChallenge6Active === 'function' && isChallenge6Active()){ starMultLog10 = (starMultLog10 - 5) * 0.2; }   // 🏆 チャレンジ6: 倍率(×1e-5)^0.2
+  if(typeof isChallenge12Active === 'function' && isChallenge12Active()){ starMultLog10 *= 0.03; }   // 🏆 チャレンジ12: 倍率^0.03
+  if(typeof isChallenge15Active === 'function' && isChallenge15Active()){ starMultLog10 = _c15MultLog10(starMultLog10); }   // 🏆 チャレンジ15: 倍率→log5(倍率)
   // 🎛️ 自己制御: 倍率合成 → (倍率合成 / multD)^multE   (log10空間: multE×(log − log10(multD)))
   if(_isHcSelfControlActive()){ starMultLog10 = _selfControl.multE * (starMultLog10 - Math.log10(Math.max(1, _selfControl.multD))); }
   let starExp = 1
@@ -41444,12 +41754,17 @@ function _coreFinalDigitScore(){
   if(typeof getChallenge8RewardExpBonus === 'function' && _isHcLike) starExp += getChallenge8RewardExpBonus()   // 🏆 チャレンジ8報酬: 指数+3×lv
   if(typeof getChallenge9RewardExpMult === 'function' && _isHcLike) starExp *= getChallenge9RewardExpMult()   // 🏆 チャレンジ9報酬: 指数×(1+0.1×lv)
   if(typeof getChallenge10RewardExpMult === 'function' && _isHcLike) starExp *= getChallenge10RewardExpMult()   // 🏆 チャレンジ10報酬: 指数×1.75
+  if(typeof getCreditsFinishedExpMult === 'function' && _isHcLike) starExp *= getCreditsFinishedExpMult()   // 🎬 エンドロール完走: 指数×1.05
   // 🏆 チャレンジ7 挑戦中: 得点指数(starExp)を無効化 (=1)
   if(typeof isChallenge7Active === 'function' && isChallenge7Active()) starExp = 1
   // 🏆 チャレンジ9 挑戦中: 得点指数(starExp)を ^0.001
   if(typeof isChallenge9Active === 'function' && isChallenge9Active() && starExp > 0) starExp = Math.pow(starExp, 0.001)
   // 🏆 チャレンジ10 挑戦中: 得点指数(starExp)を ^0.003
   if(typeof isChallenge10Active === 'function' && isChallenge10Active() && starExp > 0) starExp = Math.pow(starExp, 0.003)
+  // 🏆 チャレンジ12 挑戦中: 得点指数(starExp)を ^0.01
+  if(typeof isChallenge12Active === 'function' && isChallenge12Active() && starExp > 0) starExp = Math.pow(starExp, 0.01)
+  // 🏆 チャレンジ15 挑戦中: 得点指数(starExp)を log10(starExp)
+  if(typeof isChallenge15Active === 'function' && isChallenge15Active()) starExp = _c15Exp(starExp)
   // 🎛️ 自己制御: 指数合成 → (指数合成 / expD)^expE
   if(_isHcSelfControlActive() && starExp > 0) starExp = Math.pow(Math.max(1e-12, starExp / Math.max(1, _selfControl.expD)), _selfControl.expE)
   // 💎 ダイヤモンド: 20×20指数(starExp) ×(1+log10(log10(ds))/100) (最大×1.5)
@@ -47213,8 +47528,8 @@ function exportSaveData(){
     'blockdestory_contributionPoints',
     // 🌱 木の芽ノード (TE残高・ノード購入状態)
     'blockdestory_tsproutTE', 'blockdestory_tsproutPurchased', 'blockdestory_tsproutStats',
-    // 🎬 クレジットを見たか (実績用)
-    'blockdestory_creditsSeen',
+    // 🎬 クレジットを見たか (実績用) / 最後まで見たか (報酬)
+    'blockdestory_creditsSeen', 'blockdestory_creditsFinished',
     // 🔞 年齢確認: 初回起動日時 / 強制オフの期限 (引き継いでも解除されないように)
     'blockdestory_firstSeenAt', 'blockdestory_ageLockUntil',
     // 🔄 逆ランダムマッチ 解禁フラグ (エクスポート/クラウド同期漏れ修正)

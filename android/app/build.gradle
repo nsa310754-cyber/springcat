@@ -1,7 +1,5 @@
 plugins {
     id 'com.android.application'
-    // google-services.json を処理して Firebase 設定リソースを生成する。
-    id 'com.google.gms.google-services'
 }
 
 // ============================================================================
@@ -13,6 +11,16 @@ plugins {
 // 🧪 デモ版 (APKPure 用): ./gradlew assembleRelease -PbdDemo
 //   game-src/game.demo.html を同梱し、Firebase(通知購読・アナリティクス)と課金を無効化、アプリ名を「デモ版」に。
 def bdDemo = project.hasProperty('bdDemo')
+// 🧪 デバッグ版 (チャレンジの目標を確かめる用): ./gradlew :app:assembleDebug -PbdDebug
+//   本番とは別アプリ (applicationId に .debug) なのでデータは混ざらない。Firebase(通知・アナリティクス)と課金は無効。
+//   同梱する game.html の先頭に window.BD_DEBUG = true を差し込む
+//   (💎20×20指数ブーストは50💎分・WP投資は15WP・攻撃の報酬Lvは50まで に固定、20×20チャレンジ11〜15を常に表示)。
+def bdDebug = project.hasProperty('bdDebug')
+if (bdDemo && bdDebug) throw new GradleException('-PbdDemo と -PbdDebug は同時に使えません')
+
+// google-services.json を処理して Firebase 設定リソースを生成する。
+//   デバッグ版は applicationId が違い google-services.json に無いので使わない (Firebase も無効)。
+if (!bdDebug) apply plugin: 'com.google.gms.google-services'
 
 def gameAssetOutDir = layout.buildDirectory.dir('generated/gameAssets').get().asFile
 
@@ -21,12 +29,22 @@ task copyGameHtml {
     def outFile = new File(gameAssetOutDir, 'game.html')
     inputs.file srcFile
     inputs.property 'bdDemo', bdDemo
+    inputs.property 'bdDebug', bdDebug
     outputs.file outFile
     doLast {
         gameAssetOutDir.mkdirs()
         new File(gameAssetOutDir, 'game.enc').delete()
         new File(gameAssetOutDir, 'game.full.bdx').delete()
-        outFile.bytes = srcFile.bytes
+        if (bdDebug) {
+            // 🧪 デバッグ版の印を <head> の直後に差し込む
+            def html = srcFile.getText('UTF-8')
+            def at = html.indexOf('<head>')
+            if (at < 0) throw new GradleException('game.html に <head> がありません')
+            at += '<head>'.length()
+            outFile.setText(html.substring(0, at) + '<script>window.BD_DEBUG = true</script>' + html.substring(at), 'UTF-8')
+        } else {
+            outFile.bytes = srcFile.bytes
+        }
         println "[copyGameHtml] wrote ${outFile} (${outFile.length()} bytes)"
     }
 }
@@ -49,11 +67,17 @@ android {
             // -PbdDemoVn=<名前> でデモ版のバージョン名を指定 (同梱する HTML のバージョンに合わせる)
             if (project.hasProperty('bdDemoVn')) { versionName project.property('bdDemoVn').toString(); versionNameSuffix '' }
         }
-        buildConfigField "boolean", "DEMO", (bdDemo ? "true" : "false")
+        // 🧪 デバッグ版: 別アプリとして入る (本番のデータに触れない)
+        if (bdDebug) {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        // デモ版・デバッグ版は Firebase(通知購読)と課金を使わない
+        buildConfigField "boolean", "DEMO", ((bdDemo || bdDebug) ? "true" : "false")
         manifestPlaceholders = [
-            appLabel    : (bdDemo ? 'Block Destroy デモ版' : '@string/app_name'),
-            fcmAutoInit : (bdDemo ? 'false' : 'true'),
-            analyticsOff: (bdDemo ? 'true' : 'false')
+            appLabel    : (bdDemo ? 'Block Destroy デモ版' : (bdDebug ? 'Block Destroy デバッグ版' : '@string/app_name')),
+            fcmAutoInit : ((bdDemo || bdDebug) ? 'false' : 'true'),
+            analyticsOff: ((bdDemo || bdDebug) ? 'true' : 'false')
         ]
     }
 
