@@ -57872,8 +57872,48 @@ window.showMostColor = function(){
 window.endGame = function(){
   // sfxフック版の中でsetTimeoutして元endGameを呼んでいるが
   // alertを多言語化するためendGame本体をラップする
+  // ※ 元の function endGame() は動かない (ここで置き換えている)。元にあった処理のうち
+  //   必要なもの (連打防止 / 20×20の未変換確認 / TN47 / チャレンジ終了の除外) をここに持ってきている。
+  // 🚫 連打防止: 終了処理の待ち (0.9秒) の間に押されても2回目は無視する。initGame で false に戻る。
+  if(typeof gameEnded !== 'undefined' && gameEnded) return;
+  // 🌳💳 20×20: t / CS を未変換のまま終わろうとしたときの確認 (設定 cfg.confirmUnclaimed がONのときのみ)
+  if(!window._allowForceEnd && currentMode === 'hardcore' && typeof cfg !== 'undefined' && cfg.confirmUnclaimed === true && (typeof treeNodeUnlocked !== 'undefined' && treeNodeUnlocked)){
+    const _pending = [];
+    const _tUnclaimed = (typeof _treePointClaimedThisGame !== 'undefined') && !_treePointClaimedThisGame;
+    if(_tUnclaimed && typeof getFinalDigitScore === 'function' && typeof bnGreaterEqual === 'function'){
+      if(bnGreaterEqual(getFinalDigitScore(), 1e100)) _pending.push('🌳 t (treepoint)');
+    }
+    if(typeof cashCardUnlocked !== 'undefined' && cashCardUnlocked &&
+       typeof isCashCardClaimedThisGame === 'function' && !isCashCardClaimedThisGame() &&
+       typeof computeCashCardGain === 'function' && computeCashCardGain() > 0){
+      _pending.push('💳 CS');
+    }
+    if(_pending.length > 0){
+      const _msgConfirm = {
+        ja: '⚠️ まだ ' + _pending.join(' / ') + ' に変換していません。\nこのままゲームを終了しますか?',
+        en: '⚠️ You have not converted ' + _pending.join(' / ') + ' yet.\nEnd the game anyway?',
+        ko: '⚠️ 아직 ' + _pending.join(' / ') + ' 로 변환하지 않았습니다.\n이대로 게임을 종료하시겠습니까?',
+        zh: '⚠️ 你还没有转换 ' + _pending.join(' / ') + '。\n确定要结束游戏吗?',
+      };
+      const _lang = (typeof currentLang !== 'undefined') ? currentLang : 'ja';
+      if(!_confirmGate('endGameUnclaimed', _msgConfirm[_lang] || _msgConfirm.ja, function(){ window.endGame() }, { icon:'⚠️' })) return;
+    }
+  }
+  if(typeof gameEnded !== 'undefined') gameEnded = true;
+  try { const _egb = document.getElementById('endGameBtn'); if(_egb) _egb.disabled = true } catch(e){}
+  // 🏆 20×20チャレンジの自動終了 (開始/退出/達成) かどうかを、押した瞬間に覚えておく。
+  //   呼び出し側は endGame() の直後に _challengeForceEnd を false に戻すが、終了処理は0.9秒後に動くため、
+  //   そのままだとチャレンジの破壊数が世界ランキング/イベントに送られてしまう。
+  const _forcedByChallenge = !!window._challengeForceEnd;
   const origEndGameCore = function(){
     stopAuto();
+    // 🌳 TN47: 20×20モードのゲーム終了時に treepoint を自動変換 (未獲得のときだけ変換される)
+    try {
+      if(currentMode === 'hardcore' && typeof isTreeNode47Purchased === 'function' && isTreeNode47Purchased()
+         && typeof claimTreePointFromDigitScore === 'function'){
+        claimTreePointFromDigitScore();
+      }
+    } catch(e){}
     saveScore(currentMode, score);
     // 📺 配信モード: ポップアップを出さずに静かにリセット (配信を止めない)。ランキング送信もしない
     if(currentMode==='streaming'){
@@ -57901,7 +57941,17 @@ window.endGame = function(){
     initGame();
   };
   sfx.gameEnd();
-  setTimeout(()=>origEndGameCore(), 900);
+  setTimeout(function(){
+    const _prevForce = window._challengeForceEnd;
+    if(_forcedByChallenge) window._challengeForceEnd = true;
+    try { origEndGameCore() }
+    catch(e){
+      console.warn('[endGame]', e);
+      // 途中で失敗したら、ボタンが押せないまま残らないように戻す
+      try { if(typeof gameEnded !== 'undefined') gameEnded = false; const _egb = document.getElementById('endGameBtn'); if(_egb) _egb.disabled = false } catch(e2){}
+    }
+    finally { window._challengeForceEnd = _prevForce }
+  }, 900);
 };
 
 // openRules多言語化 - 新タブ式デザイン
