@@ -9790,6 +9790,7 @@ const ACHIEVEMENTS = [
   { id:'tsprout_te_100',       tier:'hard',    icon:'🌱', check: ()=> (typeof _tsproutTE!=='undefined') && _tsproutTE >= 100 },
   { id:'tsprout_te_max',       tier:'extreme', icon:'🌿', check: ()=> (typeof _tsproutTE!=='undefined' && typeof TSPROUT_TE_CAP!=='undefined') && _tsproutTE >= TSPROUT_TE_CAP },
   { id:'tsprout_node4',        tier:'hard',    icon:'💠', check: ()=> (typeof isTsproutOwned==='function') && isTsproutOwned(4) },
+  { id:'credits_seen',         tier:'ultra',   icon:'🎬', check: ()=> (typeof _creditsSeen!=='undefined') && !!_creditsSeen },
   { id:'tsprout_all',          tier:'extreme', icon:'🌳', check: ()=> (typeof isTsproutOwned==='function') && isTsproutOwned(1)&&isTsproutOwned(2)&&isTsproutOwned(3)&&isTsproutOwned(4) },
 
   // ===== 🎮 ミニゲームモード =====
@@ -13539,6 +13540,145 @@ const TREE_NODE_60_COST_BN  = { m: 1, e: 1000, _isBigNum: true }
 const MINI_TREE_UNLOCK_KEY  = 'blockdestory_miniTreeUnlocked'
 let miniTreeUnlocked = false
 function isTreeNode60Purchased(){ return !!(_treeNodePurchased && _treeNodePurchased.tn60) }
+
+// 🏁 TN61: 終着点 (木の芽4を買うと解禁。木ノード14の下に線でつながる)
+//   t 1e+1000・MT 1e+6・BT 100・TE 1000 を持っていると取得でき、🎬クレジットを解禁する。
+//   4つとも上限ちょうどの「所持条件」なので、取得しても減らさない。
+const TREE_NODE_61_NEED = { tLog: 1000, mt: 1e6, bt: 100, te: 1000 }
+const CREDITS_SEEN_KEY = 'blockdestory_creditsSeen'
+let _creditsSeen = false
+try { _creditsSeen = (localStorage.getItem(CREDITS_SEEN_KEY) === '1') } catch(e){ _creditsSeen = false }
+function isTreeNode61Purchased(){ return !!(_treeNodePurchased && _treeNodePurchased.tn61) }
+function isTreeNode61Unlocked(){ return (typeof isTsproutOwned === 'function') && isTsproutOwned(4) }
+function isCreditsUnlocked(){ return isTreeNode61Purchased() }
+// 4つの所持条件 (それぞれ達成しているか)
+function _tn61Have(){
+  let tLog = 0
+  try { tLog = (typeof bnLog10 === 'function') ? bnLog10(_treePoints) : Math.log10(Math.max(1e-300, +_treePoints || 0)) } catch(e){ tLog = 0 }
+  const tOk = (typeof isBigNum === 'function' && isBigNum(tLog)) || (typeof tLog === 'number' && tLog >= TREE_NODE_61_NEED.tLog - 1e-9)
+  let mt = 0, bt = 0, te = 0
+  try { mt = Number(_miniTreePoints) || 0 } catch(e){}
+  try { bt = Number(_btPoints) || 0 } catch(e){}
+  try { te = Number(_tsproutTE) || 0 } catch(e){}
+  return { t: !!tOk, mt: mt >= TREE_NODE_61_NEED.mt, bt: bt >= TREE_NODE_61_NEED.bt, te: te >= TREE_NODE_61_NEED.te }
+}
+function _tn61Txt(){
+  const L = {
+    ja:{ title:'🏁 TN61: 終着点', desc:'🎬 クレジットを解禁する。ここが木ノードの終着点です。', need:'必要 (所持するだけ。減りません)', lock:'🔒 木の芽4を買うと解禁されます。',
+         buy:'🏁 終着点に到達する', short:'🏁 まだ足りないものがあります', got:'🏁 終着点に到達しました！\n🎬 クレジットが解禁されました。', view:'🎬 クレジットを見る', viewNow:'今すぐクレジットを見ますか？', later:'あとで' },
+    en:{ title:'🏁 TN61: The End', desc:'🎬 Unlocks the credits. This is the end of the tree nodes.', need:'Required (only to hold; nothing is spent)', lock:'🔒 Unlocked by buying Tree Sprout 4.',
+         buy:'🏁 Reach the end', short:'🏁 Something is still missing', got:'🏁 You reached the end!\n🎬 The credits are unlocked.', view:'🎬 View the credits', viewNow:'View the credits now?', later:'Later' },
+    ko:{ title:'🏁 TN61: 종착점', desc:'🎬 크레딧을 해금한다. 여기가 나무 노드의 종착점입니다.', need:'필요 (보유만 하면 됩니다. 줄지 않습니다)', lock:'🔒 나무의 싹 4를 사면 해금됩니다.',
+         buy:'🏁 종착점에 도달하기', short:'🏁 아직 부족한 것이 있습니다', got:'🏁 종착점에 도달했습니다!\n🎬 크레딧이 해금되었습니다.', view:'🎬 크레딧 보기', viewNow:'지금 크레딧을 볼까요?', later:'나중에' },
+    zh:{ title:'🏁 TN61：终点', desc:'🎬 解锁制作人员名单。这里是树节点的终点。', need:'需要（只需持有，不会减少）', lock:'🔒 购买树芽4后解锁。',
+         buy:'🏁 到达终点', short:'🏁 还有不足的条件', got:'🏁 已到达终点！\n🎬 制作人员名单已解锁。', view:'🎬 观看制作人员名单', viewNow:'现在观看制作人员名单吗？', later:'稍后' },
+  }
+  const lg = (typeof currentLang !== 'undefined' && L[currentLang]) ? currentLang : 'ja'
+  return L[lg]
+}
+window.buyTreeNode61 = function(){
+  if(isTreeNode61Purchased()) return
+  const T = _tn61Txt()
+  if(!isTreeNode61Unlocked()){ if(typeof appAlert === 'function') appAlert(T.lock, { icon:'🔒' }); return }
+  const h = _tn61Have()
+  if(!(h.t && h.mt && h.bt && h.te)){ if(typeof appAlert === 'function') appAlert(T.short, { icon:'🏁' }); return }
+  _treeNodePurchased.tn61 = true
+  if(typeof saveTreeNode === 'function') saveTreeNode()
+  if(typeof checkAchievements === 'function'){ try { checkAchievements() } catch(e){} }
+  if(typeof window.updateCreditsBtn === 'function') window.updateCreditsBtn()
+  if(typeof window._refreshTreeMap === 'function') window._refreshTreeMap()
+  if(typeof appConfirm === 'function'){
+    appConfirm(T.got + '\n\n' + T.viewNow, function(){ window.openCredits() }, { icon:'🏁', title:T.title, yesText:T.view, noText:T.later })
+  }
+}
+// 🎬 クレジット (TN61で解禁)。開くと「クレジットを見る」実績の条件を満たす。
+function _creditsTxt(){
+  const L = {
+    ja:{ title:'🎬 クレジット', close:'閉じる', congrats:'終着点への到達、おめでとうございます！', dev:'企画・開発・デザイン', record:'あなたの記録',
+         ach:'実績', plays:'プレイ回数', thanks:'スペシャルサンクス', thanksTo:'ここまで遊んでくれたあなた', end:'Thank you for playing!', locked:'🔒 木ノード61 (終着点) を取得すると見られます。' },
+    en:{ title:'🎬 Credits', close:'Close', congrats:'Congratulations on reaching the end!', dev:'Planning, development and design', record:'Your record',
+         ach:'Achievements', plays:'Games played', thanks:'Special thanks', thanksTo:'You, for playing all the way here', end:'Thank you for playing!', locked:'🔒 Get Tree Node 61 (The End) to view this.' },
+    ko:{ title:'🎬 크레딧', close:'닫기', congrats:'종착점 도달을 축하합니다!', dev:'기획·개발·디자인', record:'당신의 기록',
+         ach:'업적', plays:'플레이 횟수', thanks:'스페셜 땡스', thanksTo:'여기까지 플레이해 준 당신', end:'Thank you for playing!', locked:'🔒 나무 노드 61(종착점)을 얻으면 볼 수 있습니다.' },
+    zh:{ title:'🎬 制作人员名单', close:'关闭', congrats:'恭喜你到达终点！', dev:'策划・开发・设计', record:'你的记录',
+         ach:'成就', plays:'游玩次数', thanks:'特别感谢', thanksTo:'一路玩到这里的你', end:'Thank you for playing!', locked:'🔒 获得树节点61（终点）后即可观看。' },
+  }
+  const lg = (typeof currentLang !== 'undefined' && L[currentLang]) ? currentLang : 'ja'
+  return L[lg]
+}
+window.openCredits = function(){
+  const C = _creditsTxt()
+  if(!isCreditsUnlocked()){ if(typeof appAlert === 'function') appAlert(C.locked, { icon:'🔒' }); return }
+  let m = document.getElementById('creditsModal')
+  if(!m){
+    m = document.createElement('div')
+    m.id = 'creditsModal'
+    m.style.cssText = 'position:fixed;inset:0;z-index:10060;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.92);padding:16px;box-sizing:border-box;'
+    document.body.appendChild(m)
+  }
+  if(!document.getElementById('creditsStyle')){
+    const st = document.createElement('style')
+    st.id = 'creditsStyle'
+    st.textContent = '@keyframes creditsRoll{from{transform:translateY(100%)}to{transform:translateY(-100%)}}'
+      + '#creditsRoll{animation:creditsRoll 38s linear forwards}'
+    document.head.appendChild(st)
+  }
+  let achN = 0, achTotal = 0, plays = 0
+  try { achN = Object.keys(_unlockedAch || {}).length } catch(e){}
+  try { achTotal = ACHIEVEMENTS.length } catch(e){}
+  try { plays = Number(_totalPlaySessions) || 0 } catch(e){}
+  const sec = (h, v) => '<div style="margin:0 0 34px;"><div style="font-size:13px;color:#a5b4fc;letter-spacing:1px;margin-bottom:6px;">' + h + '</div><div style="font-size:19px;font-weight:bold;color:#fff;">' + v + '</div></div>'
+  let roll = ''
+  roll += '<div style="font-size:30px;font-weight:bold;color:#fde68a;margin-bottom:10px;">🧱 Block Destroy</div>'
+  roll += '<div style="font-size:14px;color:#cbd5e1;margin-bottom:44px;">' + C.congrats + '</div>'
+  roll += sec(C.dev, 'springcat')
+  roll += sec(C.record, '🏆 ' + C.ach + ' ' + achN.toLocaleString() + ' / ' + achTotal.toLocaleString() + '<br>🎮 ' + C.plays + ' ' + plays.toLocaleString())
+  roll += sec(C.thanks, C.thanksTo)
+  roll += '<div style="font-size:24px;font-weight:bold;color:#86efac;margin-top:20px;">' + C.end + '</div>'
+  m.innerHTML = '<div style="width:100%;max-width:420px;flex:1;overflow:hidden;position:relative;">'
+    + '<div id="creditsRoll" style="position:absolute;left:0;right:0;top:0;text-align:center;padding:20px 10px;">' + roll + '</div></div>'
+    + '<button onclick="closeCredits()" style="margin-top:12px;padding:10px 28px;border:none;border-radius:10px;background:rgba(255,255,255,0.15);color:#fff;font-weight:bold;font-size:15px;cursor:pointer;">' + C.close + '</button>'
+  m.style.display = 'flex'
+  if(!_creditsSeen){
+    _creditsSeen = true
+    try { localStorage.setItem(CREDITS_SEEN_KEY, '1') } catch(e){}
+  }
+  if(typeof checkAchievements === 'function'){ try { checkAchievements() } catch(e){} }
+}
+window.closeCredits = function(){
+  const m = document.getElementById('creditsModal')
+  if(m){ m.style.display = 'none'; m.innerHTML = '' }
+}
+// ☰ その他 の「🎬 クレジット」ボタン (解禁後だけ表示)
+window.updateCreditsBtn = function(){
+  const b = document.getElementById('othersCreditsBtn')
+  if(b) b.style.display = isCreditsUnlocked() ? '' : 'none'
+  const lb = document.getElementById('othersCreditsLabel')
+  if(lb) lb.textContent = _creditsTxt().title.replace(/^🎬\s*/, '')
+}
+// 🌳 木ノードマップで TN61 をタップしたときの詳細
+function _tn61DetailHtml(){
+  const T = _tn61Txt()
+  const closeBtn = '<button onclick="document.getElementById(\'treeMapDetail\').style.display=\'none\'" style="width:100%;padding:7px;margin-top:6px;background:rgba(255,255,255,0.12);color:white;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">' + _creditsTxt().close + '</button>'
+  if(!isTreeNode61Purchased() && !isTreeNode61Unlocked()){
+    return '<div style="font-weight:bold;color:#94a3b8;font-size:16px;margin-bottom:6px;">🔒 TN61</div><div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">' + T.lock + '</div>' + closeBtn
+  }
+  let h = '<div style="font-weight:bold;color:#fde68a;font-size:16px;margin-bottom:6px;">' + T.title + '</div>'
+  h += '<div style="font-size:12px;color:#e2e8f0;margin-bottom:8px;line-height:1.5;">' + T.desc + '</div>'
+  if(isTreeNode61Purchased()){
+    h += '<div style="font-size:13px;font-weight:bold;color:#86efac;margin-bottom:8px;">✅ ' + ((typeof t === 'function' && t('treeMapOwned') !== 'treeMapOwned') ? t('treeMapOwned').replace(/^✅\s*/, '') : '購入済み') + '</div>'
+    h += '<button onclick="openCredits()" style="width:100%;padding:9px;border:none;border-radius:6px;background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff;font-weight:bold;cursor:pointer;">' + T.view + '</button>'
+    return h + closeBtn
+  }
+  const hv = _tn61Have()
+  const row = (ok, label) => '<div style="font-size:12px;color:' + (ok ? '#86efac' : '#fca5a5') + ';">' + (ok ? '✅ ' : '❌ ') + label + '</div>'
+  h += '<div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">' + T.need + '</div>'
+  h += '<div style="background:rgba(0,0,0,0.25);border-radius:6px;padding:6px 8px;margin-bottom:8px;">'
+     + row(hv.t, '🌳 t 1e+1000') + row(hv.mt, '🌱 MT 1e+6') + row(hv.bt, '🌿 BT 100') + row(hv.te, '🌱 TE 1000') + '</div>'
+  const can = hv.t && hv.mt && hv.bt && hv.te
+  h += '<button onclick="buyTreeNode61(); try{if(typeof sfx!==\'undefined\'&&sfx.unlock)sfx.unlock()}catch(e){}; if(typeof showTreeMapDetail===\'function\') showTreeMapDetail(\'tn61\')" ' + (can ? '' : 'disabled') + ' style="width:100%;padding:9px;border:none;border-radius:6px;background:' + (can ? 'linear-gradient(135deg,#f59e0b,#b45309)' : 'rgba(75,85,99,0.5)') + ';color:#fff;font-weight:bold;cursor:' + (can ? 'pointer' : 'not-allowed') + ';">' + (can ? T.buy : T.short) + '</button>'
+  return h + closeBtn
+}
 function loadMiniTreeUnlock(){
   try { if(localStorage.getItem(MINI_TREE_UNLOCK_KEY) === 'true') miniTreeUnlocked = true } catch(e){}
   if(typeof isTreeNode60Purchased === 'function' && isTreeNode60Purchased()) miniTreeUnlocked = true
@@ -47073,6 +47213,8 @@ function exportSaveData(){
     'blockdestory_contributionPoints',
     // 🌱 木の芽ノード (TE残高・ノード購入状態)
     'blockdestory_tsproutTE', 'blockdestory_tsproutPurchased', 'blockdestory_tsproutStats',
+    // 🎬 クレジットを見たか (実績用)
+    'blockdestory_creditsSeen',
     // 🔞 年齢確認: 初回起動日時 / 強制オフの期限 (引き継いでも解除されないように)
     'blockdestory_firstSeenAt', 'blockdestory_ageLockUntil',
     // 🔄 逆ランダムマッチ 解禁フラグ (エクスポート/クラウド同期漏れ修正)
@@ -50051,6 +50193,8 @@ const I18N = {
     ach_name_tsprout_node4:   '💠 芽の宝石',
     ach_desc_tsprout_node4:   '木の芽ノード4を取得する',
     ach_name_tsprout_all:     '🌳 若木',
+    ach_name_credits_seen:    '🎬 エンドロール',
+    ach_desc_credits_seen:    '木ノード61 (終着点) で解禁したクレジットを見る',
     ach_desc_tsprout_all:     '木の芽ノード1〜4を全て取得する',
     ach_name_gem_streak_7:    '📅 1週間皆勤',
     ach_desc_gem_streak_7:    'デイリーボーナスを7日連続で受け取る',
@@ -52545,6 +52689,8 @@ const I18N = {
     ach_name_tsprout_node4:   '💠 Sprout Gem',
     ach_desc_tsprout_node4:   'Acquire Tree Sprout node 4',
     ach_name_tsprout_all:     '🌳 Sapling',
+    ach_name_credits_seen:    '🎬 End Credits',
+    ach_desc_credits_seen:    'View the credits unlocked by Tree Node 61 (The End)',
     ach_desc_tsprout_all:     'Acquire all Tree Sprout nodes 1-4',
     ach_name_gem_streak_7:    '📅 Perfect Week',
     ach_desc_gem_streak_7:    'Claim daily bonus 7 days in a row',
@@ -54567,6 +54713,8 @@ const I18N = {
     ach_name_tsprout_node4:   '💠 새싹의 보석',
     ach_desc_tsprout_node4:   '나무 새싹 노드4를 획득',
     ach_name_tsprout_all:     '🌳 어린나무',
+    ach_name_credits_seen:    '🎬 엔딩 크레딧',
+    ach_desc_credits_seen:    '나무 노드 61(종착점)로 해금한 크레딧을 본다',
     ach_desc_tsprout_all:     '나무 새싹 노드1~4를 모두 획득',
     ach_name_gem_streak_7:    '📅 개근 1주',
     ach_desc_gem_streak_7:    '데일리 보너스를 7일 연속 받기',
@@ -57054,6 +57202,8 @@ const I18N = {
     ach_name_tsprout_node4:   '💠 芽之宝石',
     ach_desc_tsprout_node4:   '获得树芽节点4',
     ach_name_tsprout_all:     '🌳 幼树',
+    ach_name_credits_seen:    '🎬 片尾字幕',
+    ach_desc_credits_seen:    '观看由树节点61（终点）解锁的制作人员名单',
     ach_desc_tsprout_all:     '获得全部树芽节点1~4',
     ach_name_gem_streak_7:    '📅 一周全勤',
     ach_desc_gem_streak_7:    '连续7天领取每日奖励',
@@ -59252,11 +59402,12 @@ const _H20_STEPS = [
   [()=> isTsproutOwned(2), '🌱'],
   [()=> isTsproutOwned(3), '🌱'],
   [()=> isTsproutOwned(4), '🌱'],
+  [()=> isTreeNode61Purchased(), '🏁'],
 ]
 const _H20_TXT = {
   ja: {
-    tab:'🧭 20×20ヒント', title:'🧭 20×20ヒント: 木の芽4までの道のり', first:'まずは', now:'いまここ', done:'達成',
-    hidden:'？？？', goal:'🎉 木の芽4まで到達しました！おめでとう！', count:'達成 {d} / {n}',
+    tab:'🧭 20×20ヒント', title:'🧭 20×20ヒント: 終着点までの道のり', first:'まずは', now:'いまここ', done:'達成',
+    hidden:'？？？', goal:'🎉 終着点に到達しました！おめでとう！', count:'達成 {d} / {n}',
     note:'段階を達成するたびに、次の？？？の中身が見えるようになります。',
     tips:'💎 はデイリーボーナスとデイリークエスト (ログインで1日最大4💎) を毎日受け取るのがいちばん早い集め方です。💎ショップは20×20に効くもの (×1.05 → ×1.1 → 指数) から買うと得点が早く伸びます。新しいモードを解禁して遊ぶと実績も増えます。',
     steps:[
@@ -59295,12 +59446,13 @@ const _H20_TXT = {
       ['木の芽1','木の芽1 (0TE) を買うと、TEの変換ボタンが使える。'],
       ['木の芽2','digitScore 1e+(1e+10) のゲームで変換すると1TE (1ゲーム1回)。木の芽2 (1TE) を買う。'],
       ['木の芽3','木の芽3 (5TE) を買う。'],
-      ['木の芽4','木の芽4 (50TE) を買う。ここがゴール！'],
+      ['木の芽4','木の芽4 (50TE) を買う。'],
+      ['終着点','木ノード61 (TN14の下) を取得する。t 1e+1000・MT 1e+6・BT 100・TE 1000 を持っていれば取れて (減らない)、🎬クレジットが解禁される。ここがゴール！'],
     ]
   },
   en: {
-    tab:'🧭 20×20 Hints', title:'🧭 20×20 Hints: the road to Tree Sprout 4', first:'Start with', now:'You are here', done:'Done',
-    hidden:'???', goal:'🎉 You reached Tree Sprout 4! Congratulations!', count:'Done {d} / {n}',
+    tab:'🧭 20×20 Hints', title:'🧭 20×20 Hints: the road to the end', first:'Start with', now:'You are here', done:'Done',
+    hidden:'???', goal:'🎉 You reached the end! Congratulations!', count:'Done {d} / {n}',
     note:'Each time you clear a stage, the next ??? is revealed.',
     tips:'💎: claiming the daily bonus and the daily quests (up to 4💎 a day while logged in) every day is the fastest way to collect them. In the 💎 shop, buy the 20×20 items first (×1.05 → ×1.1 → exponent) so your score grows faster. Unlocking and playing new modes also earns achievements.',
     steps:[
@@ -59339,12 +59491,13 @@ const _H20_TXT = {
       ['Tree Sprout 1','Buy Tree Sprout 1 (0 TE) to use the TE convert button.'],
       ['Tree Sprout 2','Converting in a game with digitScore 1e+(1e+10) gives 1 TE (once per game). Buy Tree Sprout 2 (1 TE).'],
       ['Tree Sprout 3','Buy Tree Sprout 3 (5 TE).'],
-      ['Tree Sprout 4','Buy Tree Sprout 4 (50 TE). This is the goal!'],
+      ['Tree Sprout 4','Buy Tree Sprout 4 (50 TE).'],
+      ['The End','Get Tree Node 61 (below TN14). Holding t 1e+1000, MT 1e+6, BT 100 and TE 1000 is enough (nothing is spent), and it unlocks the 🎬 credits. This is the goal!'],
     ]
   },
   ko: {
-    tab:'🧭 20×20 힌트', title:'🧭 20×20 힌트: 나무의 싹 4까지의 길', first:'먼저', now:'현재 위치', done:'달성',
-    hidden:'？？？', goal:'🎉 나무의 싹 4까지 도달했습니다! 축하합니다!', count:'달성 {d} / {n}',
+    tab:'🧭 20×20 힌트', title:'🧭 20×20 힌트: 종착점까지의 길', first:'먼저', now:'현재 위치', done:'달성',
+    hidden:'？？？', goal:'🎉 종착점에 도달했습니다! 축하합니다!', count:'달성 {d} / {n}',
     note:'단계를 달성할 때마다 다음 ？？？의 내용이 보이게 됩니다.',
     tips:'💎는 데일리 보너스와 데일리 퀘스트(로그인 시 하루 최대 4💎)를 매일 받는 것이 가장 빠르게 모으는 방법입니다. 💎 상점은 20×20에 효과가 있는 것(×1.05 → ×1.1 → 지수)부터 사면 점수가 빨리 늘어납니다. 새 모드를 해금해서 플레이하면 업적도 늘어납니다.',
     steps:[
@@ -59383,12 +59536,13 @@ const _H20_TXT = {
       ['나무의 싹 1','나무의 싹 1(0TE)을 사면 TE 변환 버튼을 쓸 수 있다.'],
       ['나무의 싹 2','digitScore 1e+(1e+10)인 게임에서 변환하면 1TE (1게임 1회). 나무의 싹 2(1TE)를 산다.'],
       ['나무의 싹 3','나무의 싹 3(5TE)을 산다.'],
-      ['나무의 싹 4','나무의 싹 4(50TE)를 산다. 여기가 골!'],
+      ['나무의 싹 4','나무의 싹 4(50TE)를 산다.'],
+      ['종착점','나무 노드 61(TN14 아래)을 얻는다. t 1e+1000·MT 1e+6·BT 100·TE 1000을 보유하면 얻을 수 있고(줄지 않음) 🎬크레딧이 해금된다. 여기가 골!'],
     ]
   },
   zh: {
-    tab:'🧭 20×20提示', title:'🧭 20×20提示：通往树芽4的路线', first:'首先', now:'当前位置', done:'已达成',
-    hidden:'？？？', goal:'🎉 已到达树芽4！恭喜！', count:'已达成 {d} / {n}',
+    tab:'🧭 20×20提示', title:'🧭 20×20提示：通往终点的路线', first:'首先', now:'当前位置', done:'已达成',
+    hidden:'？？？', goal:'🎉 已到达终点！恭喜！', count:'已达成 {d} / {n}',
     note:'每达成一个阶段，就能看到下一个？？？的内容。',
     tips:'💎 每天领取每日奖励和每日任务（登录后每天最多4💎）是最快的收集方法。💎商店先买对20×20有效的（×1.05 → ×1.1 → 指数），得分会涨得更快。解锁并游玩新模式也能获得成就。',
     steps:[
@@ -59427,7 +59581,8 @@ const _H20_TXT = {
       ['树芽1','购买树芽1（0TE）后可以使用TE转换按钮。'],
       ['树芽2','在digitScore 1e+(1e+10)的对局中转换得1TE（每局1次）。购买树芽2（1TE）。'],
       ['树芽3','购买树芽3（5TE）。'],
-      ['树芽4','购买树芽4（50TE）。这里就是终点！'],
+      ['树芽4','购买树芽4（50TE）。'],
+      ['终点','获得树节点61（TN14下方）。持有 t 1e+1000・MT 1e+6・BT 100・TE 1000 即可获得（不会减少），并解锁🎬制作人员名单。这里就是终点！'],
     ]
   }
 }
@@ -60275,6 +60430,8 @@ window.addEventListener('load', function(){
                background:linear-gradient(135deg,#43e97b,#38f9d7);color:#1a4a2e;transition:all 0.2s;">
         📱 アプリ版
       </button>
+      <!-- 🎬 クレジット (木ノード61で解禁) -->
+      <button id="othersCreditsBtn" onclick="closeOthersModal();openCredits();" style="display:none;padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;background:linear-gradient(135deg,#f59e0b,#b45309);color:white;transition:all 0.2s;">🎬 <span id="othersCreditsLabel">クレジット</span></button>
       <button data-i18n="othersHallOfFame" onclick="closeOthersModal();openHallOfFame();" style="padding:14px 18px;border-radius:10px;border:none;cursor:pointer;font-size:15px;font-weight:bold;text-align:left;
                background:linear-gradient(135deg,#FFD700,#FFA500);color:#5c3a00;transition:all 0.2s;box-shadow:0 0 12px rgba(255,215,0,0.35);">
         🏅 殿堂入り記録
@@ -62057,6 +62214,7 @@ window.openOthersModal = function(){
   if(typeof updateSupportBtnState === 'function') updateSupportBtnState();
   if(typeof window.updateLogViewerBtn === 'function') window.updateLogViewerBtn();
   if(typeof window.updateAdminLoginBtn === 'function') window.updateAdminLoginBtn();
+  if(typeof window.updateCreditsBtn === 'function') window.updateCreditsBtn();
 };
 // 🔑 管理者メールのアカウント (⚙️設定のログイン) でログイン中か
 window._isAdminAccountNow = function(){
@@ -69859,6 +70017,8 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
     // 地中 (根)
     tn14:[13.5,21.7], tn17:[8,23.2], tn18:[3.3,24.2], tn15:[11,24.3], tn16:[16.8,23.2],
     tn19:[19.3,22.7], tn20:[21.8,22.1], tn21:[24,22.1],
+    // 🏁 TN61 (終着点): TN14 の下に少し線をのばした先
+    tn61:[13.5,23.3],
   }
   // ミニ木ノード (△) 左下エリア
   const MINI_MAP_POS = {
@@ -69923,6 +70083,8 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
       }
     }
     // tn1 → 2-7 は REQ_MAP にあるので自動。重複は許容 (線が太くなるだけ)
+    // 🏁 TN61 は木の芽4で解禁するノード。線は TN14 から下へのばす
+    if(TREE_MAP_POS.tn61 && TREE_MAP_POS.tn14) edges.push(['tn14', 'tn61'])
     return edges
   }
   // ミニ木ノードの接続 (ロードマップ MINI_TREE_NODE_REQ から自動生成)
@@ -69939,6 +70101,10 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
   }
 
   function _treeNodeState(id){
+    if(id === 'tn61'){
+      if(typeof isTreeNode61Purchased === 'function' && isTreeNode61Purchased()) return 'owned'
+      return (typeof isTreeNode61Unlocked === 'function' && isTreeNode61Unlocked()) ? 'available' : 'locked'
+    }
     // 'owned' 購入済み / 'available' 解禁済み(買える) / 'locked' 未解禁
     const purchased = (function(){
       if(id === 'tn2')  return (typeof _treeNodePurchased!=='undefined' && (_treeNodePurchased.tn2Count|0) >= 1)
@@ -70364,6 +70530,8 @@ window.applyOfflineCachePolicy = function(){ /* PWA廃止により何もしな�
     const d = document.getElementById('treeMapDetail')
     if(!d) return
     const tt = (k, fb) => (typeof t === 'function' && t(k)) ? t(k) : fb
+    // 🏁 TN61 (終着点) は専用の詳細
+    if(id === 'tn61' && typeof _tn61DetailHtml === 'function'){ d.innerHTML = _tn61DetailHtml(); d.style.display = 'block'; return }
     // ミニ木ノード — 詳細パネル内で MT残高・獲得・購入まで完結
     if(id.charAt(0) === 'm'){
       const num = id.replace('m','')
