@@ -15165,7 +15165,8 @@ function _c2xSectionsHtml(){
       + '<div style="font-size:12px;color:#a3e635;margin-bottom:8px;">' + T.cleared + ': ' + cur + ' / ' + maxLv + '　' + T.reward + ': ' + reward + '</div>'
       + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">'
     for(let lv = 1; lv <= maxLv; lv++){
-      const unlocked = (lv === 1) || (cur >= lv - 1)
+      // 🧪 デバッグ版は目標を測れるように、前のLvをクリアしていなくても全部のLvを選べる
+      const unlocked = isBdDebug() || (lv === 1) || (cur >= lv - 1)
       const done = cur >= lv
       const bg = done ? '#22c55e' : (unlocked ? '#0284c7' : '#475569')
       const tgt = (CHALLENGE2020_DEFS[id] && CHALLENGE2020_DEFS[id].target) ? CHALLENGE2020_DEFS[id].target(lv) : 0

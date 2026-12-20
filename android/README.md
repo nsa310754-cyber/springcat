@@ -112,8 +112,8 @@ echo "sdk.dir=/path/to/Android/sdk" > local.properties   # または ANDROID_HOM
 aapt dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "package:|application-label:"
 #   package: name='site.ragdollp.blockdestory.debug' ... versionName='4.0.21-debug'
 
-# 同梱の game.html の <head> 直後に印が入っていること
-unzip -p app/build/outputs/apk/debug/app-debug.apk assets/game.html | head -c 2000 | grep -o "window.BD_DEBUG = true"
+# 同梱の game.html の <head> 直後に印が入っていること (<head> はファイルの先頭から約14,200バイト目にあるので、ファイル全体を探す)
+unzip -p app/build/outputs/apk/debug/app-debug.apk assets/game.html | grep -o -m1 "<head><script>window.BD_DEBUG = true</script>"
 ```
 
 `assets/game.html` は `app/game-src/game.html` に `<script>window.BD_DEBUG = true</script>` を1行足しただけで、それ以外は同じです。
@@ -127,7 +127,7 @@ unzip -p app/build/outputs/apk/debug/app-debug.apk assets/game.html | head -c 20
 | 💎 20×20指数ブースト | 投資額に関係なく **50💎分** (指数 +0.5) に固定 |
 | 💠 WP投資 | 投資額に関係なく **15WP** (3×3倍率 ×1.15) に固定 |
 | 👹 攻撃モード | 報酬に使う最高Lvを **50まで** に制限 |
-| 🏆 20×20チャレンジ11〜15 | エンドロールを見ていなくても最初から全部選べる |
+| 🏆 20×20チャレンジ11〜15 | エンドロールを見ていなくても、全部のLvを最初から選べる (前のLvをクリアしていなくても測れる) |
 | 🏆 右下のチャレンジボタン | 挑戦中は今の `log10(digitScore)` がずっと表示される |
 | 画面左下 | `🧪 DEBUG (💎50 / WP15 / ATK Lv50)` の目印 |
 
