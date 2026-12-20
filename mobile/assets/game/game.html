@@ -14959,8 +14959,8 @@ const CHALLENGE2020_MODE = { 11:'seven', 13:'g3x3' }
 function getChallenge2020Mode(id){ return CHALLENGE2020_MODE[id] || 'hardcore' }
 
 // ⚠️ 仮の目標 (log10)。確かめたあとここを書き換える。
-const CHALLENGE11_TARGET_LOG10 = { 1: 100, 2: 100, 3: 100, 4: 100, 5: 100 }
-const CHALLENGE12_TARGET_LOG10 = { 1: 100, 2: 200, 3: 300, 4: 400, 5: 500 }
+const CHALLENGE11_TARGET_LOG10 = { 1: 1350, 2: 100, 3: 100, 4: 100, 5: 100 }   // Lv1 確定 (12/21 測定)
+const CHALLENGE12_TARGET_LOG10 = { 1: 725, 2: 200, 3: 300, 4: 400, 5: 500 }   // Lv1 確定 (12/21 測定)
 const CHALLENGE13_TARGET_LOG10 = { 1: 100, 2: 100, 3: 100, 4: 100, 5: 100 }
 const CHALLENGE14_TARGET_LOG10 = { 1: 1000, 2: 2000, 3: 3000, 4: 4000, 5: 5000 }
 const CHALLENGE15_TARGET_LOG10 = { 1: 100 }
@@ -15104,7 +15104,7 @@ function _bdDebugBadge(){
 // 4言語の文章
 function _c2xTxt(){
   const L = {
-    ja:{ floatBtn:'チャレンジ', lvOnly1:'Lv1のみ', reward:'報酬', cleared:'達成済み最高Lv', provisional:'目標は仮の値です (確認中)', need15:'🔒 チャレンジ11〜14をすべてクリアすると解禁されます',
+    ja:{ modeLocked:'🏆 チャレンジ中はモードを変えられません。右下の🏆ボタンから退出してください。', floatBtn:'チャレンジ', lvOnly1:'Lv1のみ', reward:'報酬', cleared:'達成済み最高Lv', provisional:'目標は仮の値です (確認中)', need15:'🔒 チャレンジ11〜14をすべてクリアすると解禁されます',
          wrongMode:'🏆 このチャレンジは {m} モードで判定します', rewardHidden:'？？？ (準備中)', current:'現在', target:'目標',
          creditsDone:'🎬 エンドロールを最後まで見ました！\n\n💎 +100\n📈 20×20指数 ×1.05\n🏆 20×20チャレンジ11〜15が解禁されました',
          n11:'チャレンジ11: 7×7の抑制', d11:'7×7モード。得点倍率と得点指数がどちらも ^f になる (Lv1 ^0.99 → Lv5 ^0.80)。', r11:'3×3のdigitScore倍率 ×(1+0.1×Lv)',
@@ -15112,7 +15112,7 @@ function _c2xTxt(){
          n13:'チャレンジ13: 3×3の抑制', d13:'3×3モード。得点指数 ^(1-0.1×Lv)、得点倍率 ^(1.1-0.2×Lv)。', r13:'3×3の得点倍率 ×log₁₀(t^0.95)',
          n14:'チャレンジ14: 自然なし', d14:'20×20モード。土・水・風・キャッシュカードの効果がすべて ^0 (なし)、宝石の効果が ^0.1。', r14:'宝石のそれぞれの効果 ^(1+0.2×Lv)',
          n15:'チャレンジ15: 対数の世界', d15:'20×20モード。得点指数を log₁₀、得点倍率を log₅ にする。' },
-    en:{ floatBtn:'Challenge', lvOnly1:'Lv1 only', reward:'Reward', cleared:'Best level cleared', provisional:'The target is provisional (being checked)', need15:'🔒 Clear all of Challenges 11-14 to unlock',
+    en:{ modeLocked:'🏆 You cannot change modes during a challenge. Leave it from the 🏆 button at the bottom right.', floatBtn:'Challenge', lvOnly1:'Lv1 only', reward:'Reward', cleared:'Best level cleared', provisional:'The target is provisional (being checked)', need15:'🔒 Clear all of Challenges 11-14 to unlock',
          wrongMode:'🏆 This challenge is checked in {m} mode', rewardHidden:'??? (coming soon)', current:'Now', target:'Target',
          creditsDone:'🎬 You watched the credits to the end!\n\n💎 +100\n📈 20×20 exponent ×1.05\n🏆 20×20 Challenges 11-15 unlocked',
          n11:'Challenge 11: 7×7 Suppression', d11:'7×7 mode. Both the score multiplier and the score exponent become ^f (Lv1 ^0.99 → Lv5 ^0.80).', r11:'3×3 digitScore multiplier ×(1+0.1×Lv)',
@@ -15120,7 +15120,7 @@ function _c2xTxt(){
          n13:'Challenge 13: 3×3 Suppression', d13:'3×3 mode. Score exponent ^(1-0.1×Lv), score multiplier ^(1.1-0.2×Lv).', r13:'3×3 score multiplier ×log₁₀(t^0.95)',
          n14:'Challenge 14: No Nature', d14:'20×20 mode. Earth, water, wind and cash card effects are all ^0 (none), gem effects are ^0.1.', r14:'Each gem effect ^(1+0.2×Lv)',
          n15:'Challenge 15: World of Logs', d15:'20×20 mode. The score exponent becomes log₁₀ of itself and the multiplier becomes log₅ of itself.' },
-    ko:{ floatBtn:'챌린지', lvOnly1:'Lv1만', reward:'보상', cleared:'달성 최고 Lv', provisional:'목표는 임시 값입니다 (확인 중)', need15:'🔒 챌린지 11~14를 모두 클리어하면 해금됩니다',
+    ko:{ modeLocked:'🏆 챌린지 중에는 모드를 바꿀 수 없습니다. 오른쪽 아래 🏆 버튼에서 나가세요.', floatBtn:'챌린지', lvOnly1:'Lv1만', reward:'보상', cleared:'달성 최고 Lv', provisional:'목표는 임시 값입니다 (확인 중)', need15:'🔒 챌린지 11~14를 모두 클리어하면 해금됩니다',
          wrongMode:'🏆 이 챌린지는 {m} 모드에서 판정합니다', rewardHidden:'??? (준비 중)', current:'현재', target:'목표',
          creditsDone:'🎬 엔딩 크레딧을 끝까지 봤습니다!\n\n💎 +100\n📈 20×20 지수 ×1.05\n🏆 20×20 챌린지 11~15가 해금되었습니다',
          n11:'챌린지 11: 7×7 억제', d11:'7×7 모드. 점수 배율과 점수 지수가 모두 ^f가 된다 (Lv1 ^0.99 → Lv5 ^0.80).', r11:'3×3 digitScore 배율 ×(1+0.1×Lv)',
@@ -15128,7 +15128,7 @@ function _c2xTxt(){
          n13:'챌린지 13: 3×3 억제', d13:'3×3 모드. 점수 지수 ^(1-0.1×Lv), 점수 배율 ^(1.1-0.2×Lv).', r13:'3×3 점수 배율 ×log₁₀(t^0.95)',
          n14:'챌린지 14: 자연 없음', d14:'20×20 모드. 땅・물・바람・캐시카드의 효과가 모두 ^0 (없음), 보석의 효과가 ^0.1.', r14:'보석의 각 효과 ^(1+0.2×Lv)',
          n15:'챌린지 15: 로그의 세계', d15:'20×20 모드. 점수 지수를 log₁₀, 점수 배율을 log₅로 한다.' },
-    zh:{ floatBtn:'挑战', lvOnly1:'仅Lv1', reward:'奖励', cleared:'已达成最高Lv', provisional:'目标是暂定值（确认中）', need15:'🔒 通关挑战11〜14全部后解锁',
+    zh:{ modeLocked:'🏆 挑战中无法切换模式。请从右下角的🏆按钮退出。', floatBtn:'挑战', lvOnly1:'仅Lv1', reward:'奖励', cleared:'已达成最高Lv', provisional:'目标是暂定值（确认中）', need15:'🔒 通关挑战11〜14全部后解锁',
          wrongMode:'🏆 此挑战在 {m} 模式中判定', rewardHidden:'？？？（准备中）', current:'当前', target:'目标',
          creditsDone:'🎬 你看完了片尾字幕！\n\n💎 +100\n📈 20×20指数 ×1.05\n🏆 20×20挑战11〜15已解锁',
          n11:'挑战11：7×7抑制', d11:'7×7模式。得分倍率和得分指数都变为 ^f（Lv1 ^0.99 → Lv5 ^0.80）。', r11:'3×3的digitScore倍率 ×(1+0.1×Lv)',
@@ -37361,6 +37361,15 @@ modeSelect.onchange=()=>{
     return
   }
   window._vsAllowModeChange = false
+  // 🏆 20×20チャレンジ中は、そのチャレンジのモード (7×7 / 3×3 / 20×20) から動けない (退出するまで)
+  if(typeof _challenge2020Active !== 'undefined' && _challenge2020Active && typeof getChallenge2020Mode === 'function'){
+    const _chMode = getChallenge2020Mode(_challenge2020Active.id)
+    if(modeSelect.value !== _chMode){
+      modeSelect.value = _chMode
+      if(typeof appAlert === 'function') appAlert((typeof _c2xTxt === 'function') ? _c2xTxt().modeLocked : '🏆', { icon:'🏆' })
+      return
+    }
+  }
   // 📖 チュートリアル未完了時はチュートリアル以外を選択禁止
   if(typeof isTutorialComplete === 'function' && !isTutorialComplete() && modeSelect.value !== 'tutorial'){
     appAlert((typeof t === 'function') ? t('tutorialLockMsg') : '📖 まずはチュートリアルを完了してください', { icon: '📖' })
