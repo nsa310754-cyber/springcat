@@ -59115,6 +59115,284 @@ function _bdModeDescData(_u){
     ]
   };
 }
+// ============================================================
+// 🧭 20×20ヒント (ルール説明のタブ): 木の芽4までの道のり。
+//   達成した段階と「いま」の段階だけ見せ、その先は ？？？ で隠す。
+//   各段階の達成判定はゲームの状態を読むだけ (何も書き換えない)。
+// ============================================================
+function _h20Safe(f){ try { return !!f() } catch(e){ return false } }
+function _h20C2(k){ try { return (_challenge2020Progress && Number(_challenge2020Progress[k])) || 0 } catch(e){ return 0 } }
+function _h20Seed(id){ try { return !!(window._seedlingPurchased && window._seedlingPurchased[id]) } catch(e){ return false } }
+function _h20TreeAll(){
+  try {
+    for(let i = 1; i <= 60; i++){
+      if(i === 2){ if(!isTreeNode2Maxed()) return false; continue }
+      if(i === 13){ if(!isTreeNode13Maxed()) return false; continue }
+      if(!(_treeNodePurchased && _treeNodePurchased['tn' + i])) return false
+    }
+    return true
+  } catch(e){ return false }
+}
+function _h20MiniAll(){
+  try { for(let i = 1; i <= 13; i++){ if(!isMiniTreeNodePurchased('m' + i)) return false } return true } catch(e){ return false }
+}
+function _h20MgCh(from, to){
+  try { for(let i = from; i <= to; i++){ if(!isChallengeCompleted(i)) return false } return true } catch(e){ return false }
+}
+// 段階: [判定, アイコン]。文章は _H20_TXT[言語][i] = [短い名前, 説明]
+const _H20_STEPS = [
+  [()=> refinedNodeUnlocked || (totalPointCoins >= 250 && totalTrianglePoints >= 10), '💰'],
+  [()=> refinedNodeUnlocked, '🛒'],
+  [()=> _refinedPurchased.nodeMiner, '⛏'],
+  [()=> minigameUnlocked, '🎮'],
+  [()=> _refinedPurchased.shop2Unlocked, '🔮'],
+  [()=> _refinedPurchased.minigameChallenge, '⚔️'],
+  [()=> _h20MgCh(1, 10), '⚔️'],
+  [()=> isChallengeCompleted(11), '👑'],
+  [()=> _refinedPurchased.nodeGenF7, '⚡'],
+  [()=> _scoreGenUnlocked, '💰'],
+  [()=> _scoreGenUpgrades.s12, '🌀'],
+  [()=> _scoreGenUpgrades.d7, '🟢'],
+  [()=> starShopUnlocked, '⭐'],
+  [()=> isStarST8Purchased(), '🌸'],
+  [()=> isSpringSV7Purchased(), '🌸'],
+  [()=> _scoreGenUpgrades.u7, '🟢'],
+  [()=> _h20MgCh(12, 15), '🌌'],
+  [()=> luckMinigameUnlocked, '🎲'],
+  [()=> isLuckShopB3Purchased(), '🎲'],
+  [()=> isGoldOre10Active(), '💎'],
+  [()=> treeNodeUnlocked, '🌳'],
+  [()=> sevenModeUnlocked, '🔳'],
+  [()=> _h20TreeAll(), '🌳'],
+  [()=> _h20MiniAll(), '🌱'],
+  [()=> _h20Seed('s1') && _h20Seed('s2') && _h20Seed('s3') && _h20Seed('s4') && _h20Seed('s5') && _h20Seed('s6') && _h20Seed('s7'), '🌿'],
+  [()=> _h20Seed('s8'), '🌿'],
+  [()=> _h20C2('c6') >= 1, '🏆'],
+  [()=> isHelixUnlocked(), '🧬'],
+  [()=> isHelixNodePurchased('N9'), '🧬'],
+  [()=> _h20C2('c7') >= 1 && _h20C2('c8') >= 1, '🏆'],
+  [()=> _h20C2('c9') >= 5, '🏆'],
+  [()=> _h20C2('c10') >= 1, '🏆'],
+  [()=> isTsproutOwned(1), '🌱'],
+  [()=> isTsproutOwned(2), '🌱'],
+  [()=> isTsproutOwned(3), '🌱'],
+  [()=> isTsproutOwned(4), '🌱'],
+]
+const _H20_TXT = {
+  ja: {
+    tab:'🧭 20×20ヒント', title:'🧭 20×20ヒント: 木の芽4までの道のり', first:'まずは', now:'いまここ', done:'達成',
+    hidden:'？？？', goal:'🎉 木の芽4まで到達しました！おめでとう！', count:'達成 {d} / {n}',
+    note:'段階を達成するたびに、次の？？？の中身が見えるようになります。',
+    tips:'💎 はデイリーボーナスとデイリークエスト (ログインで1日最大4💎) を毎日受け取るのがいちばん早い集め方です。💎ショップは20×20に効くもの (×1.05 → ×1.1 → 指数) から買うと得点が早く伸びます。新しいモードを解禁して遊ぶと実績も増えます。',
+    steps:[
+      ['ポイント稼ぎ','ポイント稼ぎモードで © と △ を貯める。洗練ノードの解除に 250© と 10△ が必要。△ブロックは破壊数1000を超えると 0.2% の確率で出る。'],
+      ['ポイント使用','ポイント使用モードの🛒ショップで「洗練ノード」を解除する (250©+10△、1@ もらえる)。'],
+      ['洗練ノード','洗練ノードで「ノード採掘機」(1@) を買う。20×20で破壊数3000を超えると1800破壊ごとに1@。「3000超えボーナス」(3@) もおすすめ。'],
+      ['ミニゲーム解禁','通常モードで破壊数1500を達成して、ミニゲームを解禁する。'],
+      ['ショップ2','洗練ノードで「ショップ2」を解除する (30@)。'],
+      ['チャレンジ解禁','ショップ2で「ミニゲームのチャレンジ」を買う (55@)。'],
+      ['ミニゲームのチャレンジ','ミニゲームの⚔️チャレンジ1〜10をクリアする。参加してから目標の破壊数に届いたら「達成判定」を押す。チャレンジ7は実際に約8,670破壊が必要。'],
+      ['ファイナル','チャレンジ11「👑ファイナル」(中央7×7が工事現場で破壊数500) をクリアすると、20×20で洗練ノードジェネレーターが使える。'],
+      ['洗練ノードジェネレーター','20×20の📚ショップ一覧で洗練ノードジェネレーターを開く。F1で@倍率を上げ、F2〜F4でF1を安くして、F5 (1e+10@)・F6 (1e+50@)・F7 (1e+100@) まで買う。'],
+      ['得点ジェネレーター','F7を買った状態で、20×20でdigitScore 100万に届くと得点ジェネレーター ($) が解禁される。'],
+      ['ダイレーション','得点ジェネレーターのS系を買い進め、S12でダイレーションを解禁する。'],
+      ['DPT','ダイレーションでDPを貯めてD系を買い、D7でDPTを解禁する。'],
+      ['☆ショップ','20×20でdigitScore 1e+18 (√スコア 1e+9) に届いたら☆を獲得して (1ゲーム1回) ☆ショップを解禁する。'],
+      ['Springshop','☆ショップでST1〜ST8を買う。ST8でSpringshopが解禁され、1SPもらえる。'],
+      ['Springshop SV7','SpringshopでSV1 (log2Scoreが100進むごとに+1SP) → SV4 (20×20得点^1.01) → SV5・SV6 → SV7 (DPTにU7) の順に買う。SV8〜SV10は得点が伸びてから買う。'],
+      ['DPT U7','DPTでU1〜U7を買う。U6は20×20指数×1.5で、ミニゲームのボーナスチャレンジ12〜15も開く。U7にはSV7が必要。'],
+      ['ボーナスチャレンジ','ミニゲームのボーナスチャレンジ12〜15をクリアする (報酬はそれぞれ20×20得点^1.01)。'],
+      ['運の要素','20×20でdigitScore 1e+51 に届くと、ミニゲームに🎲運の要素が出る。'],
+      ['合同ショップ','運の要素で銅・銀・金を集め、プレイ中に出る🎲運の要素ショップでB3を買って合同タブを開く。'],
+      ['プラチナ','鉱物ノード (銅 → 銀 → 金) を買い進め、金ノード#10でプラチナタブを開く。'],
+      ['木ノード','20×20でdigitScore 1e+100 に届くと🌿自然系の木ノードが解禁される。1TN (無料) を買うと、digitScoreが1e+100進むごとに+1t。'],
+      ['7×7','木ノードTN20 (1e+67 t) で7×7モードが解禁される。7×7の🎲マイルストーンも買い進める (TN21で7×7得点×5)。'],
+      ['木ノード全部','木ノードTN1〜TN60を全部買う (TN2は3回、TN13は10回)。TN60 (1e+1000 t) でミニ木ノードが解禁される。'],
+      ['ミニ木ノード','digitScore 1e+1500 以上でMTを獲得する (1ゲーム1回)。ミニ木ノードm1〜m13を全部買う。m13で木の苗が解禁される。'],
+      ['木の苗','木の苗s1 (0BT) でBT獲得が使える (digitScore 1e+2000 で1BT、1ゲーム1回、上限100)。s1〜s7を全部買う。'],
+      ['木の苗8','木ノード・ミニ木ノード・木の苗s1〜s7が全部そろったら、s8 (10BT) を買う。🏆20×20チャレンジが解禁される。'],
+      ['20×20チャレンジ','20×20チャレンジ1〜6を進める。前のチャレンジをLv1でクリアすると次が開く。'],
+      ['二重らせん','チャレンジ6をLv5までクリアすると🧬二重らせんが解禁される。'],
+      ['左右9','二重らせんのノード1でdn獲得が使える (digitScore 1e+10000 で1dn、1ゲーム1回)。2〜8を買って、★左右9 (10000dn) でチャレンジ7・8を解禁する。'],
+      ['チャレンジ7・8','チャレンジ7と8をクリアする。チャレンジ8をLv1でクリアするとチャレンジ9が開く。'],
+      ['チャレンジ9','チャレンジ9をLv5までクリアすると、チャレンジ10が開く。'],
+      ['チャレンジ10','チャレンジ10 (Lv1のみ。おじゃま5個と中央5×5の工事現場) をクリアすると🌱木の芽が解禁される (自己制御・攻撃・防御モードも)。'],
+      ['木の芽1','木の芽1 (0TE) を買うと、TEの変換ボタンが使える。'],
+      ['木の芽2','digitScore 1e+(1e+10) のゲームで変換すると1TE (1ゲーム1回)。木の芽2 (1TE) を買う。'],
+      ['木の芽3','木の芽3 (5TE) を買う。'],
+      ['木の芽4','木の芽4 (50TE) を買う。ここがゴール！'],
+    ]
+  },
+  en: {
+    tab:'🧭 20×20 Hints', title:'🧭 20×20 Hints: the road to Tree Sprout 4', first:'Start with', now:'You are here', done:'Done',
+    hidden:'???', goal:'🎉 You reached Tree Sprout 4! Congratulations!', count:'Done {d} / {n}',
+    note:'Each time you clear a stage, the next ??? is revealed.',
+    tips:'💎: claiming the daily bonus and the daily quests (up to 4💎 a day while logged in) every day is the fastest way to collect them. In the 💎 shop, buy the 20×20 items first (×1.05 → ×1.1 → exponent) so your score grows faster. Unlocking and playing new modes also earns achievements.',
+    steps:[
+      ['Point Earning','Earn © and △ in Point Earning mode. Unlocking refined nodes costs 250© and 10△. △ blocks appear at 0.2% once you pass 1000 destroyed.'],
+      ['Point Use','In Point Use mode, unlock "Refined Nodes" in the 🛒 shop (250© + 10△, you get 1@).'],
+      ['Refined Nodes','Buy the "Node Miner" (1@) in Refined Nodes. In 20×20, after 3000 destroyed you get 1@ every 1800 destroyed. The "Over-3000 Bonus" (3@) is also worth it.'],
+      ['Unlock Mini Game','Destroy 1500 blocks in Standard mode to unlock Mini Game.'],
+      ['Shop 2','Unlock "Shop 2" in Refined Nodes (30@).'],
+      ['Unlock Challenges','Buy "Mini Game Challenges" in Shop 2 (55@).'],
+      ['Mini Game Challenges','Clear Mini Game ⚔️ Challenges 1–10. Join one, reach the target, then press "Check". Challenge 7 actually needs about 8,670 destroyed.'],
+      ['Final','Clear Challenge 11 "👑 Final" (center 7×7 under construction, 500 destroyed) to use the Refined Node Generator in 20×20.'],
+      ['Refined Node Generator','Open the Refined Node Generator from 📚 Shop List in 20×20. Raise the @ multiplier with F1, make F1 cheaper with F2–F4, and buy up to F5 (1e+10@), F6 (1e+50@) and F7 (1e+100@).'],
+      ['Score Generator','With F7 bought, reaching digitScore 1,000,000 in 20×20 unlocks the Score Generator ($).'],
+      ['Dilation','Buy the S upgrades of the Score Generator; S12 unlocks Dilation.'],
+      ['DPT','Collect DP in Dilation, buy the D upgrades, and D7 unlocks DPT.'],
+      ['☆ Shop','When digitScore reaches 1e+18 (√score 1e+9) in 20×20, claim ☆ (once per game) to unlock the ☆ Shop.'],
+      ['Springshop','Buy ST1–ST8 in the ☆ Shop. ST8 unlocks the Springshop and gives 1 SP.'],
+      ['Springshop SV7','In the Springshop buy SV1 (+1 SP each time log2Score grows by 100) → SV4 (20×20 score ^1.01) → SV5 and SV6 → SV7 (adds U7 to DPT). Buy SV8–SV10 later once your score has grown.'],
+      ['DPT U7','Buy U1–U7 in DPT. U6 gives 20×20 exponent ×1.5 and opens Mini Game bonus challenges 12–15. U7 needs SV7.'],
+      ['Bonus Challenges','Clear Mini Game bonus challenges 12–15 (each rewards 20×20 score ^1.01).'],
+      ['Luck','Reaching digitScore 1e+51 in 20×20 adds 🎲 Luck to Mini Game.'],
+      ['Mixed Shop','Collect bronze, silver and gold in Luck, then buy B3 in the 🎲 Luck Shop (shown while playing) to open the Mixed tab.'],
+      ['Platinum','Buy the ore nodes (bronze → silver → gold); gold node #10 opens the Platinum tab.'],
+      ['Tree Nodes','Reaching digitScore 1e+100 in 20×20 unlocks the 🌿 Nature tree nodes. Buy 1TN (free) to get +1t every time digitScore grows by 1e+100.'],
+      ['7×7','Tree node TN20 (1e+67 t) unlocks 7×7 mode. Also buy the 7×7 🎲 Milestones (TN21 gives 7×7 score ×5).'],
+      ['All Tree Nodes','Buy all tree nodes TN1–TN60 (TN2 three times, TN13 ten times). TN60 (1e+1000 t) unlocks the mini tree nodes.'],
+      ['Mini Tree Nodes','Earn MT at digitScore 1e+1500 or more (once per game). Buy all mini tree nodes m1–m13. m13 unlocks the tree saplings.'],
+      ['Tree Saplings','Sapling s1 (0 BT) lets you earn BT (1 BT at digitScore 1e+2000, once per game, max 100). Buy all of s1–s7.'],
+      ['Sapling 8','Once all tree nodes, mini tree nodes and saplings s1–s7 are bought, buy s8 (10 BT). It unlocks the 🏆 20×20 Challenges.'],
+      ['20×20 Challenges','Work through 20×20 Challenges 1–6. Clearing a challenge at Lv1 opens the next one.'],
+      ['Double Helix','Clearing Challenge 6 up to Lv5 unlocks the 🧬 Double Helix.'],
+      ['Left-Right 9','Helix node 1 lets you earn dn (1 dn at digitScore 1e+10000, once per game). Buy nodes 2–8, then ★ Left-Right 9 (10000 dn) unlocks Challenges 7 and 8.'],
+      ['Challenges 7 & 8','Clear Challenges 7 and 8. Clearing Challenge 8 at Lv1 opens Challenge 9.'],
+      ['Challenge 9','Clear Challenge 9 up to Lv5 to open Challenge 10.'],
+      ['Challenge 10','Clearing Challenge 10 (Lv1 only: 5 obstacles and a 5×5 construction zone in the center) unlocks 🌱 Tree Sprouts (and Self Control, Attack and Defense modes).'],
+      ['Tree Sprout 1','Buy Tree Sprout 1 (0 TE) to use the TE convert button.'],
+      ['Tree Sprout 2','Converting in a game with digitScore 1e+(1e+10) gives 1 TE (once per game). Buy Tree Sprout 2 (1 TE).'],
+      ['Tree Sprout 3','Buy Tree Sprout 3 (5 TE).'],
+      ['Tree Sprout 4','Buy Tree Sprout 4 (50 TE). This is the goal!'],
+    ]
+  },
+  ko: {
+    tab:'🧭 20×20 힌트', title:'🧭 20×20 힌트: 나무의 싹 4까지의 길', first:'먼저', now:'현재 위치', done:'달성',
+    hidden:'？？？', goal:'🎉 나무의 싹 4까지 도달했습니다! 축하합니다!', count:'달성 {d} / {n}',
+    note:'단계를 달성할 때마다 다음 ？？？의 내용이 보이게 됩니다.',
+    tips:'💎는 데일리 보너스와 데일리 퀘스트(로그인 시 하루 최대 4💎)를 매일 받는 것이 가장 빠르게 모으는 방법입니다. 💎 상점은 20×20에 효과가 있는 것(×1.05 → ×1.1 → 지수)부터 사면 점수가 빨리 늘어납니다. 새 모드를 해금해서 플레이하면 업적도 늘어납니다.',
+    steps:[
+      ['포인트 벌기','포인트 벌기 모드에서 ©와 △를 모은다. 정제 노드 해제에 250©와 10△가 필요하다. △블록은 파괴 수 1000을 넘으면 0.2% 확률로 나온다.'],
+      ['포인트 사용','포인트 사용 모드의 🛒상점에서 「정제 노드」를 해제한다 (250©+10△, 1@를 받는다).'],
+      ['정제 노드','정제 노드에서 「노드 채굴기」(1@)를 산다. 20×20에서 파괴 수 3000을 넘으면 1800 파괴마다 1@. 「3000 초과 보너스」(3@)도 추천.'],
+      ['미니게임 해금','일반 모드에서 파괴 수 1500을 달성해 미니게임을 해금한다.'],
+      ['상점 2','정제 노드에서 「상점 2」를 해제한다 (30@).'],
+      ['챌린지 해금','상점 2에서 「미니게임 챌린지」를 산다 (55@).'],
+      ['미니게임 챌린지','미니게임 ⚔️챌린지 1~10을 클리어한다. 참가한 뒤 목표 파괴 수에 도달하면 「달성 판정」을 누른다. 챌린지 7은 실제로 약 8,670 파괴가 필요하다.'],
+      ['파이널','챌린지 11 「👑파이널」(중앙 7×7이 공사 현장, 파괴 수 500)을 클리어하면 20×20에서 정제 노드 제너레이터를 쓸 수 있다.'],
+      ['정제 노드 제너레이터','20×20의 📚상점 목록에서 정제 노드 제너레이터를 연다. F1로 @배율을 올리고, F2~F4로 F1을 싸게 해서 F5(1e+10@)·F6(1e+50@)·F7(1e+100@)까지 산다.'],
+      ['점수 제너레이터','F7을 산 상태로 20×20에서 digitScore 100만에 도달하면 점수 제너레이터($)가 해금된다.'],
+      ['다일레이션','점수 제너레이터의 S계열을 사 나가고, S12로 다일레이션을 해금한다.'],
+      ['DPT','다일레이션에서 DP를 모아 D계열을 사고, D7로 DPT를 해금한다.'],
+      ['☆상점','20×20에서 digitScore 1e+18(√점수 1e+9)에 도달하면 ☆를 획득해서(1게임 1회) ☆상점을 해금한다.'],
+      ['Springshop','☆상점에서 ST1~ST8을 산다. ST8로 Springshop이 해금되고 1SP를 받는다.'],
+      ['Springshop SV7','Springshop에서 SV1(log2Score가 100 늘 때마다 +1SP) → SV4(20×20 점수^1.01) → SV5·SV6 → SV7(DPT에 U7) 순서로 산다. SV8~SV10은 점수가 늘고 나서 산다.'],
+      ['DPT U7','DPT에서 U1~U7을 산다. U6은 20×20 지수×1.5이고 미니게임 보너스 챌린지 12~15도 연다. U7에는 SV7이 필요하다.'],
+      ['보너스 챌린지','미니게임 보너스 챌린지 12~15를 클리어한다 (보상은 각각 20×20 점수^1.01).'],
+      ['운의 요소','20×20에서 digitScore 1e+51에 도달하면 미니게임에 🎲운의 요소가 나온다.'],
+      ['합동 상점','운의 요소에서 동·은·금을 모으고, 플레이 중에 나오는 🎲운의 요소 상점에서 B3를 사서 합동 탭을 연다.'],
+      ['플래티넘','광물 노드(동 → 은 → 금)를 사 나가고, 금 노드 #10으로 플래티넘 탭을 연다.'],
+      ['나무 노드','20×20에서 digitScore 1e+100에 도달하면 🌿자연계 나무 노드가 해금된다. 1TN(무료)을 사면 digitScore가 1e+100 늘 때마다 +1t.'],
+      ['7×7','나무 노드 TN20(1e+67 t)으로 7×7 모드가 해금된다. 7×7의 🎲마일스톤도 사 나간다 (TN21로 7×7 점수×5).'],
+      ['나무 노드 전부','나무 노드 TN1~TN60을 전부 산다 (TN2는 3회, TN13은 10회). TN60(1e+1000 t)으로 미니 나무 노드가 해금된다.'],
+      ['미니 나무 노드','digitScore 1e+1500 이상에서 MT를 획득한다 (1게임 1회). 미니 나무 노드 m1~m13을 전부 산다. m13으로 나무 묘목이 해금된다.'],
+      ['나무 묘목','나무 묘목 s1(0BT)으로 BT 획득을 쓸 수 있다 (digitScore 1e+2000에서 1BT, 1게임 1회, 상한 100). s1~s7을 전부 산다.'],
+      ['나무 묘목 8','나무 노드·미니 나무 노드·나무 묘목 s1~s7이 전부 갖춰지면 s8(10BT)을 산다. 🏆20×20 챌린지가 해금된다.'],
+      ['20×20 챌린지','20×20 챌린지 1~6을 진행한다. 앞 챌린지를 Lv1로 클리어하면 다음이 열린다.'],
+      ['이중 나선','챌린지 6을 Lv5까지 클리어하면 🧬이중 나선이 해금된다.'],
+      ['좌우 9','이중 나선의 노드 1로 dn 획득을 쓸 수 있다 (digitScore 1e+10000에서 1dn, 1게임 1회). 2~8을 사고 ★좌우 9(10000dn)로 챌린지 7·8을 해금한다.'],
+      ['챌린지 7·8','챌린지 7과 8을 클리어한다. 챌린지 8을 Lv1로 클리어하면 챌린지 9가 열린다.'],
+      ['챌린지 9','챌린지 9를 Lv5까지 클리어하면 챌린지 10이 열린다.'],
+      ['챌린지 10','챌린지 10(Lv1만. 방해 블록 5개와 중앙 5×5 공사 현장)을 클리어하면 🌱나무의 싹이 해금된다 (자기 제어·공격·방어 모드도).'],
+      ['나무의 싹 1','나무의 싹 1(0TE)을 사면 TE 변환 버튼을 쓸 수 있다.'],
+      ['나무의 싹 2','digitScore 1e+(1e+10)인 게임에서 변환하면 1TE (1게임 1회). 나무의 싹 2(1TE)를 산다.'],
+      ['나무의 싹 3','나무의 싹 3(5TE)을 산다.'],
+      ['나무의 싹 4','나무의 싹 4(50TE)를 산다. 여기가 골!'],
+    ]
+  },
+  zh: {
+    tab:'🧭 20×20提示', title:'🧭 20×20提示：通往树芽4的路线', first:'首先', now:'当前位置', done:'已达成',
+    hidden:'？？？', goal:'🎉 已到达树芽4！恭喜！', count:'已达成 {d} / {n}',
+    note:'每达成一个阶段，就能看到下一个？？？的内容。',
+    tips:'💎 每天领取每日奖励和每日任务（登录后每天最多4💎）是最快的收集方法。💎商店先买对20×20有效的（×1.05 → ×1.1 → 指数），得分会涨得更快。解锁并游玩新模式也能获得成就。',
+    steps:[
+      ['赚取积分','在赚取积分模式中积攒 © 和 △。解锁精炼节点需要 250© 和 10△。破坏数超过1000后，△方块以0.2%的概率出现。'],
+      ['使用积分','在使用积分模式的🛒商店中解锁「精炼节点」（250©+10△，获得1@）。'],
+      ['精炼节点','在精炼节点中购买「节点采矿机」（1@）。在20×20中破坏数超过3000后，每破坏1800获得1@。也推荐「超过3000奖励」（3@）。'],
+      ['解锁迷你游戏','在普通模式中达成破坏数1500，解锁迷你游戏。'],
+      ['商店2','在精炼节点中解锁「商店2」（30@）。'],
+      ['解锁挑战','在商店2中购买「迷你游戏挑战」（55@）。'],
+      ['迷你游戏挑战','通关迷你游戏⚔️挑战1〜10。参加后达到目标破坏数时按「达成判定」。挑战7实际需要约8,670破坏。'],
+      ['终极挑战','通关挑战11「👑终极」（中央7×7为施工区，破坏数500）后，可在20×20中使用精炼节点生成器。'],
+      ['精炼节点生成器','在20×20的📚商店一览中打开精炼节点生成器。用F1提高@倍率，用F2〜F4让F1变便宜，一直买到F5（1e+10@）、F6（1e+50@）、F7（1e+100@）。'],
+      ['得分生成器','购买F7后，在20×20中digitScore达到100万即可解锁得分生成器（$）。'],
+      ['膨胀','购买得分生成器的S系列，用S12解锁膨胀。'],
+      ['DPT','在膨胀中积攒DP购买D系列，用D7解锁DPT。'],
+      ['☆商店','在20×20中digitScore达到1e+18（√得分1e+9）时获得☆（每局1次），解锁☆商店。'],
+      ['Springshop','在☆商店中购买ST1〜ST8。ST8解锁Springshop并获得1SP。'],
+      ['Springshop SV7','在Springshop中按 SV1（log2Score每增长100得+1SP）→ SV4（20×20得分^1.01）→ SV5・SV6 → SV7（DPT加入U7）的顺序购买。SV8〜SV10等得分提升后再买。'],
+      ['DPT U7','在DPT中购买U1〜U7。U6使20×20指数×1.5，并开启迷你游戏奖励挑战12〜15。U7需要SV7。'],
+      ['奖励挑战','通关迷你游戏奖励挑战12〜15（奖励均为20×20得分^1.01）。'],
+      ['运气要素','在20×20中digitScore达到1e+51后，迷你游戏中出现🎲运气要素。'],
+      ['联合商店','在运气要素中收集铜・银・金，在游玩中出现的🎲运气要素商店购买B3，开启联合标签。'],
+      ['白金','购买矿物节点（铜 → 银 → 金），用金节点#10开启白金标签。'],
+      ['树节点','在20×20中digitScore达到1e+100后，解锁🌿自然系的树节点。购买1TN（免费）后，digitScore每增长1e+100得+1t。'],
+      ['7×7','树节点TN20（1e+67 t）解锁7×7模式。也要购买7×7的🎲里程碑（TN21使7×7得分×5）。'],
+      ['全部树节点','购买全部树节点TN1〜TN60（TN2买3次，TN13买10次）。TN60（1e+1000 t）解锁迷你树节点。'],
+      ['迷你树节点','digitScore在1e+1500以上时获得MT（每局1次）。购买全部迷你树节点m1〜m13。m13解锁树苗。'],
+      ['树苗','树苗s1（0BT）可以获得BT（digitScore 1e+2000时得1BT，每局1次，上限100）。购买全部s1〜s7。'],
+      ['树苗8','树节点・迷你树节点・树苗s1〜s7全部到齐后，购买s8（10BT）。解锁🏆20×20挑战。'],
+      ['20×20挑战','推进20×20挑战1〜6。以Lv1通关前一个挑战后，下一个就会开启。'],
+      ['双螺旋','把挑战6通关到Lv5后，解锁🧬双螺旋。'],
+      ['左右9','双螺旋的节点1可以获得dn（digitScore 1e+10000时得1dn，每局1次）。购买2〜8，再用★左右9（10000dn）解锁挑战7・8。'],
+      ['挑战7・8','通关挑战7和8。以Lv1通关挑战8后开启挑战9。'],
+      ['挑战9','把挑战9通关到Lv5后开启挑战10。'],
+      ['挑战10','通关挑战10（仅Lv1。5个干扰方块和中央5×5施工区）后解锁🌱树芽（还有自我控制・攻击・防御模式）。'],
+      ['树芽1','购买树芽1（0TE）后可以使用TE转换按钮。'],
+      ['树芽2','在digitScore 1e+(1e+10)的对局中转换得1TE（每局1次）。购买树芽2（1TE）。'],
+      ['树芽3','购买树芽3（5TE）。'],
+      ['树芽4','购买树芽4（50TE）。这里就是终点！'],
+    ]
+  }
+}
+function _h20L(){ const l = (typeof currentLang !== 'undefined') ? currentLang : 'ja'; return _H20_TXT[l] ? l : 'ja' }
+function _h20T(k){ const T = _H20_TXT[_h20L()]; return (T[k] != null) ? T[k] : _H20_TXT.ja[k] }
+// 何段階目まで達成したか (前から順に。途中で未達成があればそこが「いま」)
+function _h20Progress(){
+  let d = 0
+  while(d < _H20_STEPS.length && _h20Safe(_H20_STEPS[d][0])) d++
+  return d
+}
+function _h20Esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+function _h20Html(){
+  const T = _H20_TXT[_h20L()], n = _H20_STEPS.length, d = _h20Progress()
+  const names = []
+  for(let i = 0; i < n; i++){
+    if(i < d)        names.push('<span style="color:#86efac;">✅ ' + _h20Esc(T.steps[i][0]) + '</span>')
+    else if(i === d) names.push('<span style="color:#fbbf24;font-weight:bold;">▶ ' + _h20Esc(T.steps[i][0]) + '</span>')
+    else             names.push('<span style="color:#64748b;">' + _h20Esc(T.hidden) + '</span>')
+  }
+  let h = '<h3>' + _h20Esc(T.title) + '</h3>'
+  h += '<div class="rule-tip">' + _h20Esc(T.tips) + '</div>'
+  h += '<div style="font-size:12px;color:#cbd5e1;margin:8px 0 4px;">' + _h20Esc(T.count.replace('{d}', d).replace('{n}', n)) + '</div>'
+  h += '<div id="h20Chain" style="font-size:13px;line-height:1.9;background:rgba(0,0,0,0.25);border-radius:8px;padding:8px 10px;margin-bottom:10px;">'
+     + _h20Esc(T.first) + ' ' + names.join(' → ') + '</div>'
+  if(d >= n) h += '<div class="rule-tip" style="font-size:13px;">' + _h20Esc(T.goal) + '</div>'
+  h += '<ul id="h20List">'
+  for(let i = 0; i < n; i++){
+    if(i < d){
+      h += '<li style="opacity:0.75;"><strong>✅ ' + (i+1) + '. ' + _H20_STEPS[i][1] + ' ' + _h20Esc(T.steps[i][0]) + '</strong> (' + _h20Esc(T.done) + ')<br>' + _h20Esc(T.steps[i][1]) + '</li>'
+    } else if(i === d){
+      h += '<li style="border-color:#fbbf24;background:rgba(251,191,36,0.1);"><strong>▶ ' + (i+1) + '. ' + _H20_STEPS[i][1] + ' ' + _h20Esc(T.steps[i][0]) + '</strong> <span style="color:#fbbf24;font-size:11px;">[' + _h20Esc(T.now) + ']</span><br>' + _h20Esc(T.steps[i][1]) + '</li>'
+    } else {
+      h += '<li style="color:#64748b;">' + (i+1) + '. ' + _h20Esc(T.hidden) + '</li>'
+    }
+  }
+  h += '</ul>'
+  h += '<div class="rule-tip">' + _h20Esc(T.note) + '</div>'
+  return h
+}
 window.openRules = function(){
   // アンロック状態を判定 (defined前のモードもあるのでtypeofガード)
   const _u = _bdModeUnlocks()
@@ -59473,6 +59751,7 @@ window.openRules = function(){
       <button class="rules-tab" data-tab="items">${L_.tabItems}</button>
       <button class="rules-tab" data-tab="features">${L_.tabFeatures}</button>
       <button class="rules-tab" data-tab="tips">${L_.tabTips}</button>
+      <button class="rules-tab" data-tab="hint2020">${_h20T('tab')}</button>
       <button class="rules-tab" data-tab="about">${L_.tabAbout}</button>
       <button class="rules-tab" data-tab="tutorial">${_tutT('tab')}</button>
     </div>
@@ -59518,6 +59797,11 @@ window.openRules = function(){
       <div class="rules-section" data-section="tips">
         <h3>💡 ${L_.tipsTitle}</h3>
         ${ul(L_.tips)}
+      </div>
+
+      <!-- 🧭 20×20ヒント (木の芽4までの道のり。達成ごとに次の段階が見える) -->
+      <div class="rules-section" data-section="hint2020">
+        ${_h20Html()}
       </div>
 
       <!-- 🎓 チュートリアル (各モードのチュートリアルをもう一度見る) -->
