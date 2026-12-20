@@ -8389,8 +8389,6 @@ function bdTurn(){
   const done = function(){ _turnInOp = false }
   if(typeof queueMicrotask === 'function') queueMicrotask(done); else Promise.resolve().then(done)
   _turnSync(); _turnCount++
-  // 🏆 チャレンジ11 (7×7): 1ターンごとに digitScore を ^f
-  if(typeof _c11TurnDecay === 'function') try { _c11TurnDecay() } catch(e){}
   if(typeof currentMode !== 'undefined' && currentMode === 'hardcore' && typeof window.wcAdd === 'function') window.wcAdd('hcTurn', 1)   // 📅 週間チャレンジ
   if(typeof window.wcSync === 'function') try { window.wcSync() } catch(e){}
 }
@@ -14967,15 +14965,8 @@ const CHALLENGE13_TARGET_LOG10 = { 1: 100, 2: 100, 3: 100, 4: 100, 5: 100 }
 const CHALLENGE14_TARGET_LOG10 = { 1: 1000, 2: 2000, 3: 3000, 4: 4000, 5: 5000 }
 const CHALLENGE15_TARGET_LOG10 = { 1: 100 }
 
-// 🏆 チャレンジ11 (7×7): 1ターンごとに digitScore を ^f (lv1:0.99, lv2:0.95, lv3:0.90, lv4:0.85, lv5:0.80)
+// 🏆 チャレンジ11 (7×7): 7×7の得点倍率と得点指数を ^f にする (lv1:0.99, lv2:0.95, lv3:0.90, lv4:0.85, lv5:0.80)
 function getChallenge11Factor(lv){ return ({ 1:0.99, 2:0.95, 3:0.90, 4:0.85, 5:0.80 })[lv] || 1 }
-function _c11TurnDecay(){
-  if(!isChallenge11Active() || currentMode !== 'seven') return
-  const ds = Number(digitScore) || 0
-  if(!(ds > 1)) return
-  const nv = Math.pow(ds, getChallenge11Factor(_c2020ActiveLv()))
-  digitScore = isFinite(nv) ? Math.floor(nv * 100) / 100 : ds
-}
 // 報酬: 3×3 の digitScore 倍率 ×(1+0.1×lv)
 function getChallenge11Reward3x3Mult(){ return 1 + 0.1 * _c2020Lv(11) }
 
@@ -15110,7 +15101,7 @@ function _c2xTxt(){
     ja:{ floatBtn:'チャレンジ', lvOnly1:'Lv1のみ', reward:'報酬', cleared:'達成済み最高Lv', provisional:'目標は仮の値です (確認中)', need15:'🔒 チャレンジ11〜14をすべてクリアすると解禁されます',
          wrongMode:'🏆 このチャレンジは {m} モードで判定します', rewardHidden:'？？？ (準備中)', current:'現在', target:'目標',
          creditsDone:'🎬 エンドロールを最後まで見ました！\n\n💎 +100\n📈 20×20指数 ×1.05\n🏆 20×20チャレンジ11〜15が解禁されました',
-         n11:'チャレンジ11: 7×7の減衰', d11:'7×7モード。1ターンごとに digitScore が ^f になる (Lv1 ^0.99 → Lv5 ^0.80)。', r11:'3×3のdigitScore倍率 ×(1+0.1×Lv)',
+         n11:'チャレンジ11: 7×7の抑制', d11:'7×7モード。得点倍率と得点指数がどちらも ^f になる (Lv1 ^0.99 → Lv5 ^0.80)。', r11:'3×3のdigitScore倍率 ×(1+0.1×Lv)',
          n12:'チャレンジ12: 動く工事現場', d12:'20×20モード。得点指数 ^0.01・得点倍率 ^0.03。おじゃまブロックの周り2マスが工事現場 (おじゃまと一緒に動く)。Lvが上がるほど目標が上がる。', r12:'tの上限 (1e+1000)^((Lv+3)/3)',
          n13:'チャレンジ13: 3×3の抑制', d13:'3×3モード。得点指数 ^(1-0.1×Lv)、得点倍率 ^(1.1-0.2×Lv)。', r13:'3×3の得点倍率 ×log₁₀(t^0.95)',
          n14:'チャレンジ14: 自然なし', d14:'20×20モード。土・水・風・キャッシュカードの効果がすべて ^0 (なし)、宝石の効果が ^0.1。', r14:'宝石のそれぞれの効果 ^(1+0.2×Lv)',
@@ -15118,7 +15109,7 @@ function _c2xTxt(){
     en:{ floatBtn:'Challenge', lvOnly1:'Lv1 only', reward:'Reward', cleared:'Best level cleared', provisional:'The target is provisional (being checked)', need15:'🔒 Clear all of Challenges 11-14 to unlock',
          wrongMode:'🏆 This challenge is checked in {m} mode', rewardHidden:'??? (coming soon)', current:'Now', target:'Target',
          creditsDone:'🎬 You watched the credits to the end!\n\n💎 +100\n📈 20×20 exponent ×1.05\n🏆 20×20 Challenges 11-15 unlocked',
-         n11:'Challenge 11: 7×7 Decay', d11:'7×7 mode. Every turn digitScore becomes ^f (Lv1 ^0.99 → Lv5 ^0.80).', r11:'3×3 digitScore multiplier ×(1+0.1×Lv)',
+         n11:'Challenge 11: 7×7 Suppression', d11:'7×7 mode. Both the score multiplier and the score exponent become ^f (Lv1 ^0.99 → Lv5 ^0.80).', r11:'3×3 digitScore multiplier ×(1+0.1×Lv)',
          n12:'Challenge 12: Moving Construction', d12:'20×20 mode. Score exponent ^0.01, score multiplier ^0.03. Cells within 2 of the obstacle are under construction and move with it. The target rises with the level.', r12:'t cap (1e+1000)^((Lv+3)/3)',
          n13:'Challenge 13: 3×3 Suppression', d13:'3×3 mode. Score exponent ^(1-0.1×Lv), score multiplier ^(1.1-0.2×Lv).', r13:'3×3 score multiplier ×log₁₀(t^0.95)',
          n14:'Challenge 14: No Nature', d14:'20×20 mode. Earth, water, wind and cash card effects are all ^0 (none), gem effects are ^0.1.', r14:'Each gem effect ^(1+0.2×Lv)',
@@ -15126,7 +15117,7 @@ function _c2xTxt(){
     ko:{ floatBtn:'챌린지', lvOnly1:'Lv1만', reward:'보상', cleared:'달성 최고 Lv', provisional:'목표는 임시 값입니다 (확인 중)', need15:'🔒 챌린지 11~14를 모두 클리어하면 해금됩니다',
          wrongMode:'🏆 이 챌린지는 {m} 모드에서 판정합니다', rewardHidden:'??? (준비 중)', current:'현재', target:'목표',
          creditsDone:'🎬 엔딩 크레딧을 끝까지 봤습니다!\n\n💎 +100\n📈 20×20 지수 ×1.05\n🏆 20×20 챌린지 11~15가 해금되었습니다',
-         n11:'챌린지 11: 7×7 감쇠', d11:'7×7 모드. 1턴마다 digitScore가 ^f가 된다 (Lv1 ^0.99 → Lv5 ^0.80).', r11:'3×3 digitScore 배율 ×(1+0.1×Lv)',
+         n11:'챌린지 11: 7×7 억제', d11:'7×7 모드. 점수 배율과 점수 지수가 모두 ^f가 된다 (Lv1 ^0.99 → Lv5 ^0.80).', r11:'3×3 digitScore 배율 ×(1+0.1×Lv)',
          n12:'챌린지 12: 움직이는 공사 현장', d12:'20×20 모드. 점수 지수 ^0.01・점수 배율 ^0.03. 방해 블록 주위 2칸이 공사 현장 (방해 블록과 함께 움직인다). Lv가 오를수록 목표가 오른다.', r12:'t 상한 (1e+1000)^((Lv+3)/3)',
          n13:'챌린지 13: 3×3 억제', d13:'3×3 모드. 점수 지수 ^(1-0.1×Lv), 점수 배율 ^(1.1-0.2×Lv).', r13:'3×3 점수 배율 ×log₁₀(t^0.95)',
          n14:'챌린지 14: 자연 없음', d14:'20×20 모드. 땅・물・바람・캐시카드의 효과가 모두 ^0 (없음), 보석의 효과가 ^0.1.', r14:'보석의 각 효과 ^(1+0.2×Lv)',
@@ -15134,7 +15125,7 @@ function _c2xTxt(){
     zh:{ floatBtn:'挑战', lvOnly1:'仅Lv1', reward:'奖励', cleared:'已达成最高Lv', provisional:'目标是暂定值（确认中）', need15:'🔒 通关挑战11〜14全部后解锁',
          wrongMode:'🏆 此挑战在 {m} 模式中判定', rewardHidden:'？？？（准备中）', current:'当前', target:'目标',
          creditsDone:'🎬 你看完了片尾字幕！\n\n💎 +100\n📈 20×20指数 ×1.05\n🏆 20×20挑战11〜15已解锁',
-         n11:'挑战11：7×7衰减', d11:'7×7模式。每回合 digitScore 变为 ^f（Lv1 ^0.99 → Lv5 ^0.80）。', r11:'3×3的digitScore倍率 ×(1+0.1×Lv)',
+         n11:'挑战11：7×7抑制', d11:'7×7模式。得分倍率和得分指数都变为 ^f（Lv1 ^0.99 → Lv5 ^0.80）。', r11:'3×3的digitScore倍率 ×(1+0.1×Lv)',
          n12:'挑战12：移动的施工区', d12:'20×20模式。得分指数 ^0.01・得分倍率 ^0.03。干扰方块周围2格为施工区（随干扰方块移动）。Lv越高目标越高。', r12:'t的上限 (1e+1000)^((Lv+3)/3)',
          n13:'挑战13：3×3抑制', d13:'3×3模式。得分指数 ^(1-0.1×Lv)，得分倍率 ^(1.1-0.2×Lv)。', r13:'3×3的得分倍率 ×log₁₀(t^0.95)',
          n14:'挑战14：没有自然', d14:'20×20模式。土・水・风・现金卡的效果全部 ^0（无），宝石的效果 ^0.1。', r14:'宝石的各个效果 ^(1+0.2×Lv)',
@@ -15264,7 +15255,7 @@ const CHALLENGE2020_DEFS = {
     target: (lv)=> CHALLENGE10_TARGET_LOG10[lv] || 0,
     desc: (lv)=> 'おじゃま5個+中央5×5工事現場 / exp^0.003 / mult^0.002',
   },
-  11: { name: ()=> _c2xTxt().n11, target: (lv)=> CHALLENGE11_TARGET_LOG10[lv] || 0, desc: (lv)=> '7×7 digitScore ^' + getChallenge11Factor(lv) + ' / turn' },
+  11: { name: ()=> _c2xTxt().n11, target: (lv)=> CHALLENGE11_TARGET_LOG10[lv] || 0, desc: (lv)=> '7×7 mult^' + getChallenge11Factor(lv) + ' / exp^' + getChallenge11Factor(lv) },
   12: { name: ()=> _c2xTxt().n12, target: (lv)=> CHALLENGE12_TARGET_LOG10[lv] || 0, desc: (lv)=> 'exp^0.01 / mult^0.03' },
   13: { name: ()=> _c2xTxt().n13, target: (lv)=> CHALLENGE13_TARGET_LOG10[lv] || 0, desc: (lv)=> '3×3 exp^' + getChallenge13ExpPow(lv).toFixed(1) + ' / mult^' + getChallenge13MultPow(lv).toFixed(1) },
   14: { name: ()=> _c2xTxt().n14, target: (lv)=> CHALLENGE14_TARGET_LOG10[lv] || 0, desc: (lv)=> 'earth/water/wind/cash ^0 / gem ^0.1' },
@@ -41464,6 +41455,13 @@ function _coreFinalDigitScore(){
     if(typeof getAttackBestLvSevenExpBonus === 'function') totalExp += getAttackBestLvSevenExpBonus()
     // 🎁 特別ノード19: 7×7得点指数 +0.5 (加算)
     if(typeof getSpecialNode19SevenExpBonus === 'function') totalExp += getSpecialNode19SevenExpBonus()
+    // 🏆 チャレンジ11 挑戦中: 7×7の得点倍率と得点指数を ^f (Lv1 ^0.99 → Lv5 ^0.80)
+    if(typeof isChallenge11Active === 'function' && isChallenge11Active()){
+      const _f11 = getChallenge11Factor(_c2020ActiveLv())
+      const _ds11 = Math.max(0, +digitScore || 0)
+      if(_ds11 > 0 && v > 0){ v = _ds11 * Math.pow(10, _f11 * Math.log10(v / _ds11)) }
+      if(totalExp > 0) totalExp = Math.pow(totalExp, _f11)
+    }
     // 🎛️ 自己制御 (WPショップで 7×7 でも使える): 倍率 → (倍率/D)^E、指数 → (指数/D)^E
     if(typeof _isSelfControlActive7x3 === 'function' && _isSelfControlActive7x3()){
       const _ds0 = Math.max(0, +digitScore || 0)
