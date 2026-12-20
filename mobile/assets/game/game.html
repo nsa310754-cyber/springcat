@@ -33975,7 +33975,8 @@ Object.assign(_G3_T.ja, {
   gNeedReq:'◲ 前提のノードが必要です。', gNeedPts:'◲ 3P が足りません。', gLockedDesc:'前提ノードを購入すると内容が表示されます。',
   gClose:'閉じる', gBuy:'{c} 3P で購入する', gOwned:'✅ 購入済み', gCanBuy:'🟢 購入可能', gShort:'🟠 3P不足', gCost:'コスト: {c} 3P',
   n_t1:'t1: 3×3 得点倍率 ×2', n_t2:'t2: 3×3 得点指数 ×1.1', n_t3:'t3: 3P 獲得量 ×2',
-  n_t4:'t4: 3×3 得点倍率 ×5', n_t5:'t5: 3×3 得点指数 ×1.25', n_t6:'t6: 3×3 得点倍率 ×10'
+  n_t4:'t4: 3×3 得点倍率 ×5', n_t5:'t5: 3×3 得点指数 ×1.25', n_t6:'t6: 3×3 得点倍率 ×10',
+  n_t7:'t7: 獲得3P を ^(log₁₀(digitScore)/100) (1未満なら変化なし)', n_t8:'t8: 20×20倍率・指数の弱体化をゆるめる log₁₀(log₁₀x) → log₁₀(log₉(x/2))', n_t9:'t9: 3P に応じて 20×20指数 ×log₅(log₁₀3P) (最低×1)'
 })
 Object.assign(_G3_T.en, {
   gPts:'◲ 3×3 Points (3P):', gBonus:'Current multiplier bonus ×{m} / exponent bonus ×{e}', gClaimBtn:'◲ Claim 3P',
@@ -33985,7 +33986,8 @@ Object.assign(_G3_T.en, {
   gNeedReq:'◲ You need the required node first.', gNeedPts:'◲ Not enough 3P.', gLockedDesc:'Buy the required node to see what this one does.',
   gClose:'Close', gBuy:'Buy for {c} 3P', gOwned:'✅ Owned', gCanBuy:'🟢 Can buy', gShort:'🟠 Not enough 3P', gCost:'Cost: {c} 3P',
   n_t1:'t1: 3×3 score multiplier ×2', n_t2:'t2: 3×3 score exponent ×1.1', n_t3:'t3: 3P gain ×2',
-  n_t4:'t4: 3×3 score multiplier ×5', n_t5:'t5: 3×3 score exponent ×1.25', n_t6:'t6: 3×3 score multiplier ×10'
+  n_t4:'t4: 3×3 score multiplier ×5', n_t5:'t5: 3×3 score exponent ×1.25', n_t6:'t6: 3×3 score multiplier ×10',
+  n_t7:'t7: 3P gain ^(log₁₀(digitScore)/100) (no change if below 1)', n_t8:'t8: Softer 20×20 mult/exp reduction: log₁₀(log₁₀x) → log₁₀(log₉(x/2))', n_t9:'t9: 20×20 exponent ×log₅(log₁₀ 3P) based on your 3P (at least ×1)'
 })
 Object.assign(_G3_T.ko, {
   gPts:'◲ 3×3 포인트(3P):', gBonus:'현재 배율 보너스 ×{m} / 지수 보너스 ×{e}', gClaimBtn:'◲ 3P 받기',
@@ -33995,7 +33997,8 @@ Object.assign(_G3_T.ko, {
   gNeedReq:'◲ 선행 노드가 필요합니다.', gNeedPts:'◲ 3P가 부족합니다.', gLockedDesc:'선행 노드를 구매하면 내용이 표시됩니다.',
   gClose:'닫기', gBuy:'{c} 3P로 구매', gOwned:'✅ 구매 완료', gCanBuy:'🟢 구매 가능', gShort:'🟠 3P 부족', gCost:'비용: {c} 3P',
   n_t1:'t1: 3×3 점수 배율 ×2', n_t2:'t2: 3×3 점수 지수 ×1.1', n_t3:'t3: 3P 획득량 ×2',
-  n_t4:'t4: 3×3 점수 배율 ×5', n_t5:'t5: 3×3 점수 지수 ×1.25', n_t6:'t6: 3×3 점수 배율 ×10'
+  n_t4:'t4: 3×3 점수 배율 ×5', n_t5:'t5: 3×3 점수 지수 ×1.25', n_t6:'t6: 3×3 점수 배율 ×10',
+  n_t7:'t7: 획득 3P ^(log₁₀(digitScore)/100) (1 미만이면 변화 없음)', n_t8:'t8: 20×20 배율·지수 약화 완화 log₁₀(log₁₀x) → log₁₀(log₉(x/2))', n_t9:'t9: 보유 3P에 따라 20×20 지수 ×log₅(log₁₀3P) (최소 ×1)'
 })
 Object.assign(_G3_T.zh, {
   gPts:'◲ 3×3点数(3P):', gBonus:'当前倍率加成 ×{m} / 指数加成 ×{e}', gClaimBtn:'◲ 领取 3P',
@@ -34005,7 +34008,8 @@ Object.assign(_G3_T.zh, {
   gNeedReq:'◲ 需要先购买前置节点。', gNeedPts:'◲ 3P不足。', gLockedDesc:'购买前置节点后会显示内容。',
   gClose:'关闭', gBuy:'用 {c} 3P 购买', gOwned:'✅ 已购买', gCanBuy:'🟢 可购买', gShort:'🟠 3P不足', gCost:'费用: {c} 3P',
   n_t1:'t1: 3×3得分倍率 ×2', n_t2:'t2: 3×3得分指数 ×1.1', n_t3:'t3: 3P获得量 ×2',
-  n_t4:'t4: 3×3得分倍率 ×5', n_t5:'t5: 3×3得分指数 ×1.25', n_t6:'t6: 3×3得分倍率 ×10'
+  n_t4:'t4: 3×3得分倍率 ×5', n_t5:'t5: 3×3得分指数 ×1.25', n_t6:'t6: 3×3得分倍率 ×10',
+  n_t7:'t7: 获得的3P ^(log₁₀(digitScore)/100)（小于1时不变）', n_t8:'t8: 减轻20×20倍率·指数的削弱 log₁₀(log₁₀x) → log₁₀(log₉(x/2))', n_t9:'t9: 根据3P，20×20指数 ×log₅(log₁₀3P)（至少×1）'
 })
 function _g3t(k, params){
   const L = (typeof currentLang !== 'undefined' && _G3_T[currentLang]) ? _G3_T[currentLang] : _G3_T.ja
@@ -34274,14 +34278,27 @@ function _g3x3DblLog(x){
   const l2 = Math.log10(l1)
   return isFinite(l2) ? l2 : 0
 }
+// 20×20 の倍率・指数を3×3用に弱める: log10(log10(x))。lx = log10(x)
+//   ◲ t8 購入後は log10(log9(x/2)) にゆるめる。x が小さい (約 3.7e+6 未満) と新しい式のほうが小さくなるので、大きいほうを使う
+function _g3x3WeakenLog(lx){
+  lx = Number(lx)
+  if(!isFinite(lx)) return 0
+  const oldV = (lx > 1) ? Math.log10(lx) : 0
+  if(!(typeof isG3x3NodePurchased === 'function' && isG3x3NodePurchased('t8'))) return oldV
+  const l9 = (lx - Math.log10(2)) / Math.log10(9)   // log9(x/2)
+  const newV = (l9 > 1) ? Math.log10(l9) : 0
+  return Math.max(oldV, newV)
+}
 // 3×3 モードの最終 digitScore = (base × 倍率') ^ 指数'  (倍率'=log10(log10(M)), 指数'=log10(log10(E)))
 function _g3x3ComputeFinal(){
   const base = Math.max(0, +digitScore || 0)
   if(base <= 0) return 0
   const me = _hc2020MultExp()
   // log10(log10(M))。M が大きすぎて Number であふれても、log10(M) から直接計算する
-  const multV = (isFinite(me.logMult) && me.logMult > 1) ? Math.log10(me.logMult) : _g3x3DblLog(me.mult)
-  const expV  = _g3x3DblLog(me.exp)    // log10(log10(E))
+  const _lM = (isFinite(me.logMult) && me.logMult > 0) ? me.logMult : Math.log10(Math.max(1, Number(me.mult) || 1))
+  const _lE = Math.log10(Math.max(1, Number(me.exp) || 1))
+  const multV = _g3x3WeakenLog(_lM)
+  const expV  = _g3x3WeakenLog(_lE)
   let useMult = (multV > 0) ? multV : 1   // ≤0 は中立(×1)
   let useExp  = (expV  > 0) ? expV  : 1   // ≤0 は中立(^1)
   // ◲ 3×3 成長ノードのボーナス (盤面外=スコアのみ)
@@ -34347,8 +34364,8 @@ let _g3x3Points = 0
 let _g3x3NodePurchased = {}
 let _g3x3ClaimedThisGame = false
 // ノード定義: コストと前提 (linear chain)。効果は下の getter で参照。
-const G3X3_NODE_COST = { t1:1, t2:3, t3:6, t4:15, t5:40, t6:100 }
-const G3X3_NODE_REQ  = { t1:[], t2:['t1'], t3:['t1'], t4:['t2'], t5:['t4'], t6:['t5'] }
+const G3X3_NODE_COST = { t1:1, t2:3, t3:6, t4:15, t5:40, t6:100, t7:125, t8:200, t9:500 }
+const G3X3_NODE_REQ  = { t1:[], t2:['t1'], t3:['t1'], t4:['t2'], t5:['t4'], t6:['t5'], t7:['t6'], t8:['t7'], t9:['t8'] }
 const G3X3_NODE_DESC = {
   t1:'t1: 3×3 得点倍率 ×2',
   t2:'t2: 3×3 得点指数 ×1.1',
@@ -34356,6 +34373,9 @@ const G3X3_NODE_DESC = {
   t4:'t4: 3×3 得点倍率 ×5',
   t5:'t5: 3×3 得点指数 ×1.25',
   t6:'t6: 3×3 得点倍率 ×10',
+  t7:'t7: 獲得3P を ^(log₁₀(digitScore)/100) (1未満なら変化なし)',
+  t8:'t8: 20×20倍率・指数の弱体化をゆるめる log₁₀(log₁₀x) → log₁₀(log₉(x/2))',
+  t9:'t9: 3P に応じて 20×20指数 ×log₅(log₁₀3P) (最低×1)',
 }
 function isG3x3NodePurchased(k){ return !!(_g3x3NodePurchased && _g3x3NodePurchased[k]) }
 function _g3x3NodeUnlocked(k){ return (G3X3_NODE_REQ[k]||[]).every(r=>isG3x3NodePurchased(r)) }
@@ -34373,6 +34393,32 @@ function saveG3x3Points(){
 function g3x3GrowMultBonus(){ let m=1; if(isG3x3NodePurchased('t1'))m*=2; if(isG3x3NodePurchased('t4'))m*=5; if(isG3x3NodePurchased('t6'))m*=10; return m }
 function g3x3GrowExpBonus(){ let e=1; if(isG3x3NodePurchased('t2'))e*=1.1; if(isG3x3NodePurchased('t5'))e*=1.25; return e }
 function g3x3GrowPointMult(){ return isG3x3NodePurchased('t3') ? 2 : 1 }
+// ◲ t9: 持っている3Pに応じて 20×20指数 ×log₅(log₁₀(3P))。1未満は ×1 (3P が 1e+5 未満のあいだは変化なし)
+function g3x3PointExpBoost(){
+  if(!isG3x3NodePurchased('t9')) return 1
+  const P = Number(_g3x3Points) || 0
+  if(!(P > 10)) return 1
+  const v = Math.log(Math.log10(P)) / Math.log(5)
+  return (isFinite(v) && v > 1) ? v : 1
+}
+// ◲ 3P の獲得量 (claim とボタン表示で共通)。t7: 最終3P を ^(log₁₀(digitScore)/100) (指数が1未満なら変化なし)
+function _g3x3ClaimGain(sc){
+  let gain = Math.floor(sc / 100) * g3x3GrowPointMult()
+  if(typeof window.getShopEarnMult === 'function'){ try{ gain = Math.floor(gain * window.getShopEarnMult()) }catch(e){} }
+  if(gain > 1 && isG3x3NodePurchased('t7')){
+    let lds = 0
+    try {
+      const ds = (typeof getFinalDigitScore === 'function') ? getFinalDigitScore() : digitScore
+      lds = (typeof isBigNum === 'function' && isBigNum(ds) && typeof bnLog10 === 'function') ? Number(bnLog10(ds)) : Math.log10(Math.max(1e-300, Number(ds) || 0))
+    } catch(e){ lds = 0 }
+    const ex = lds / 100
+    if(isFinite(ex) && ex > 1){
+      const lg = Math.log10(gain) * ex
+      gain = (lg >= Math.log10(G3X3_POINTS_MAX)) ? G3X3_POINTS_MAX : Math.floor(Math.pow(10, lg))
+    }
+  }
+  return gain
+}
 // 3P 獲得 (1ゲーム1回、破壊数に応じて。digitScore/破壊数は消費しない)
 window.claimG3x3Point = function(){
   if((Number(score)||0) === 0) _g3x3ClaimedThisGame = false
@@ -34380,8 +34426,7 @@ window.claimG3x3Point = function(){
   if(_g3x3ClaimedThisGame){ _a(_g3t('gAlready'), { icon:'◲' }); return }
   const sc = Number(score)||0
   if(sc < G3X3_CLAIM_MIN){ _a(_g3t('gNotEnough', { min: G3X3_CLAIM_MIN }), { icon:'◲' }); return }
-  let gain = Math.floor(sc / 100) * g3x3GrowPointMult()
-  if(typeof window.getShopEarnMult === 'function'){ try{ gain = Math.floor(gain * window.getShopEarnMult()) }catch(e){} }
+  const gain = _g3x3ClaimGain(sc)
   if(gain <= 0){ _a(_g3t('gNone'), { icon:'◲' }); return }
   _g3x3Points += gain
   if(_g3x3Points > G3X3_POINTS_MAX) _g3x3Points = G3X3_POINTS_MAX
@@ -34412,7 +34457,7 @@ window.closeG3x3Grow = function(){
   if(m){ m.classList.remove('open'); m.setAttribute('aria-hidden','true') }
 }
 // 🗺️ 3×3 成長ノードの図(マップ)配置 (px)。木ノードマップ風にSVG線でつなぐ。
-const G3X3_MAP_POS = { t1:[150,34], t2:[70,132], t3:[250,132], t4:[70,224], t5:[70,316], t6:[70,408] }
+const G3X3_MAP_POS = { t1:[150,34], t2:[70,132], t3:[250,132], t4:[70,224], t5:[70,316], t6:[70,408], t7:[70,500], t8:[70,592], t9:[70,684] }
 function _g3x3NodeState(k){
   if(isG3x3NodePurchased(k)) return 'owned'
   return _g3x3NodeUnlocked(k) ? 'available' : 'locked'
@@ -34423,7 +34468,7 @@ function renderG3x3Grow(){
   if((Number(score)||0) === 0) _g3x3ClaimedThisGame = false
   const sc = Number(score)||0
   const canClaim = !_g3x3ClaimedThisGame && sc >= G3X3_CLAIM_MIN
-  const pending = canClaim ? (Math.floor(sc/100) * g3x3GrowPointMult()) : 0
+  const pending = canClaim ? _g3x3ClaimGain(sc) : 0
   // ヘッダー: 残高・ボーナス・claim
   let html = `
     <div style="background:rgba(0,0,0,0.3);border-radius:8px;padding:10px 12px;margin-bottom:10px;">
@@ -34435,7 +34480,7 @@ function renderG3x3Grow(){
     <button onclick="claimG3x3Point()" ${canClaim?'':'disabled'} style="width:100%;padding:10px;border:none;border-radius:8px;font-weight:bold;margin-bottom:6px;cursor:${canClaim?'pointer':'not-allowed'};opacity:${canClaim?'1':'0.55'};background:linear-gradient(135deg,#f43f5e,#be123c);color:white;">${_g3t('gClaimBtn')} ${canClaim?('(+'+pending+')'):''}</button>
     <div style="font-size:11px;color:#fda4af;margin-bottom:8px;">${_g3t('gClaimHelp', { min: G3X3_CLAIM_MIN })}</div>`
   // 🗺️ ノードマップ (SVG線 + 四角ノード)
-  const W = 320, H = 456
+  const W = 320, H = 728
   let edges = ''
   Object.keys(G3X3_NODE_REQ).forEach(k => {
     (G3X3_NODE_REQ[k]||[]).forEach(req => {
@@ -34472,7 +34517,7 @@ window.showG3x3MapDetail = function(k){
     d.innerHTML = `<div style="font-weight:bold;color:#94a3b8;font-size:15px;margin-bottom:6px;">🔒 ${k.toUpperCase()}</div>
       <div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">${_g3t('gLockedDesc')}</div>
       <button onclick="document.getElementById('g3x3MapDetail').style.display='none'" style="width:100%;padding:7px;background:rgba(255,255,255,0.12);color:white;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">${_g3t('gClose')}</button>`
-    d.style.display = 'block'; return
+    d.style.display = 'block'; try{ d.scrollIntoView({ block:'nearest', behavior:'smooth' }) }catch(e){}; return
   }
   const cost = G3X3_NODE_COST[k]
   const canBuy = (st === 'available') && _g3x3Points >= cost
@@ -34490,6 +34535,8 @@ window.showG3x3MapDetail = function(k){
     ${btn}
     <button onclick="document.getElementById('g3x3MapDetail').style.display='none'" style="width:100%;padding:7px;background:rgba(255,255,255,0.12);color:white;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">${_g3t('gClose')}</button>`
   d.style.display = 'block'
+  // 🗺️ マップが縦に長いので、詳細パネルを画面内へ寄せる
+  try{ d.scrollIntoView({ block:'nearest', behavior:'smooth' }) }catch(e){}
 }
 // ◲ 成長ボタンの表示制御 (3×3モード中かつ解禁時のみ)
 function updateG3x3GrowBtnVisibility(){
@@ -40804,6 +40851,8 @@ function _coreFinalDigitScore(){
   if(typeof getSeedlingNode4ExpMult === 'function' && _isHcLike) starExp *= getSeedlingNode4ExpMult()
   // 🌿 s8 (最後の木): 20×20指数 ×1.05
   if(typeof getSeedlingNode8ExpMult === 'function' && _isHcLike) starExp *= getSeedlingNode8ExpMult()
+  // ◲ 3×3 t9: 持っている3Pに応じて 20×20指数 ×log₅(log₁₀3P) (最低×1)
+  if(typeof g3x3PointExpBoost === 'function' && _isHcLike) starExp *= g3x3PointExpBoost()
   // 🏆 チャレンジ1報酬: 20×20指数 ×(1+0.01×達成最高lv)
   if(typeof getChallenge1RewardExpMult === 'function' && _isHcLike) starExp *= getChallenge1RewardExpMult()
   // 🏆 チャレンジ4 挑戦中: 得点指数(starExp)を ×factor で抑制 (lv1:0.5 ... lv5:0.1)
