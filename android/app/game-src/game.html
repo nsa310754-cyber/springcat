@@ -12983,8 +12983,94 @@ function renderMilestoneShop(){
   html += '<button onclick="claimSevenPointFromDigitScore()" ' + (claimDisabled ? 'disabled' : '') +
           ' style="width:100%;padding:10px;background:' + (claimDisabled ? 'rgba(75,85,99,0.5)' : 'linear-gradient(135deg,#ec4899,#9d174d)') + ';color:white;border:none;border-radius:6px;cursor:' + (claimDisabled ? 'not-allowed' : 'pointer') + ';font-weight:bold;font-size:13px;">' + claimLabel + '</button>'
   html += '</div>'
-  // M1〜M10 ループ
-  const mDefs = [
+  // 🎲 M1〜M10 をノードの木で表示 (タップで下に詳細と購入ボタン)
+  const mDefs = _msDefs(tt)
+  const U = _msUi()
+  const _haveLog = (typeof bnLog10 === 'function') ? bnLog10(_sevenPoints) : Math.log10(Math.max(1e-300, +_sevenPoints || 0))
+  const _afford = (cost) => (typeof isBigNum === 'function' && isBigNum(_haveLog)) || (typeof _haveLog === 'number' && _haveLog >= Math.log10(cost))
+  const byId = {}
+  mDefs.forEach(m => { byId[m.id] = m })
+  if(!_msSelected || !byId[_msSelected]){
+    const nx = mDefs.find(m => !m.owned && _msReqMet(m.id))
+    _msSelected = nx ? nx.id : 'm1'
+  }
+  const ROW_H = 62, ROWS = 6
+  const H = ROW_H * ROWS
+  const cx = (id) => MILESTONE_NODE_POS[id][0]           // %
+  const cy = (id) => MILESTONE_NODE_POS[id][1] * ROW_H + ROW_H / 2   // px
+  html += '<div style="font-size:11px;color:#f9a8d4;text-align:center;margin-bottom:6px;">' + U.tapHint + '</div>'
+  html += '<div id="milestoneTree" style="position:relative;height:' + H + 'px;background:rgba(0,0,0,0.25);border-radius:12px;border:1px solid rgba(244,114,182,0.3);margin-bottom:10px;">'
+  html += '<svg width="100%" height="' + H + '" style="position:absolute;left:0;top:0;pointer-events:none;">'
+  MILESTONE_NODE_EDGES.forEach(e => {
+    const a = e[0], b = e[1]
+    const lit = byId[a].owned && byId[b].owned
+    html += '<line x1="' + cx(a) + '%" y1="' + cy(a) + '" x2="' + cx(b) + '%" y2="' + cy(b) + '" stroke="' + (lit ? '#86efac' : 'rgba(244,114,182,0.45)') + '" stroke-width="' + (lit ? 3 : 2) + '"/>'
+  })
+  html += '</svg>'
+  mDefs.forEach(m => {
+    const reqOk = _msReqMet(m.id)
+    let bg, bd, fg, mark = ''
+    if(m.owned){ bg = 'linear-gradient(135deg,#22c55e,#15803d)'; bd = '#86efac'; fg = '#fff'; mark = '✔' }
+    else if(!reqOk){ bg = '#334155'; bd = '#475569'; fg = '#94a3b8'; mark = '🔒' }
+    else if(_afford(m.cost)){ bg = 'linear-gradient(135deg,#ec4899,#9d174d)'; bd = '#fbcfe8'; fg = '#fff' }
+    else { bg = 'rgba(157,23,77,0.55)'; bd = 'rgba(244,114,182,0.6)'; fg = '#fbcfe8' }
+    const sel = (m.id === _msSelected)
+    html += '<button onclick="selectMilestoneNode(\'' + m.id + '\')" aria-label="' + m.id.toUpperCase() + '" style="position:absolute;left:calc(' + cx(m.id) + '% - 23px);top:' + (cy(m.id) - 23) + 'px;width:46px;height:46px;border-radius:50%;'
+         + 'background:' + bg + ';border:' + (sel ? '3px solid #fde047' : '2px solid ' + bd) + ';color:' + fg + ';font-weight:bold;font-size:12px;padding:0;cursor:pointer;'
+         + (sel ? 'box-shadow:0 0 10px rgba(253,224,71,0.8);' : '') + 'line-height:1.1;">' + m.id.toUpperCase() + (mark ? '<br><span style="font-size:10px;">' + mark + '</span>' : '') + '</button>'
+  })
+  html += '</div>'
+  // 選んだノードの詳細
+  const s = byId[_msSelected]
+  const sReq = (MILESTONE_NODE_REQ[s.id] || [])
+  const sReqOk = _msReqMet(s.id)
+  const sAfford = _afford(s.cost)
+  const sDisabled = s.owned || !sReqOk || !sAfford
+  let sLabel
+  if(s.owned) sLabel = tt('treeOwned', '✅ 購入済み')
+  else if(!sReqOk) sLabel = U.locked
+  else if(!sAfford) sLabel = tt('milestoneShort', '⑦ 不足')
+  else sLabel = tt('treeBuy', '購入')
+  html += '<div style="background:' + (s.owned ? 'rgba(74,222,128,0.18)' : 'rgba(244,114,182,0.10)') + ';border:1px solid ' + (s.owned ? 'rgba(74,222,128,0.5)' : 'rgba(244,114,182,0.4)') + ';border-radius:8px;padding:12px;">'
+  html += '<div style="font-weight:bold;font-size:14px;color:' + (s.owned ? '#86efac' : '#fbcfe8') + ';margin-bottom:6px;">' + s.title + '</div>'
+  html += '<div style="font-size:12px;color:#cbd5e1;line-height:1.6;margin-bottom:8px;">' + s.desc + '</div>'
+  html += '<div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">' + tt('treeCost', 'コスト') + ': ' + (s.cost >= 1e6 ? s.cost.toExponential(0) : s.cost) + ' ⑦</div>'
+  if(sReq.length){
+    html += '<div style="font-size:11px;color:' + (sReqOk ? '#86efac' : '#fca5a5') + ';margin-bottom:8px;">' + U.req + ': ' + sReq.map(r => r.toUpperCase() + (byId[r].owned ? ' ✔' : '')).join(' + ') + '</div>'
+  }
+  html += '<button onclick="buyMilestone(\'' + s.id + '\')" ' + (sDisabled ? 'disabled' : '') +
+          ' style="width:100%;padding:9px;background:' + (sDisabled ? (s.owned ? 'rgba(110,231,183,0.3)' : 'rgba(75,85,99,0.5)') : 'linear-gradient(135deg,#ec4899,#9d174d)') + ';color:white;border:none;border-radius:6px;cursor:' + (sDisabled ? 'not-allowed' : 'pointer') + ';font-weight:bold;font-size:13px;">' + sLabel + '</button>'
+  html += '</div>'
+  body.innerHTML = html
+}
+// 🎲 マイルストーンのノード構造 (前提・配置)。購入済みのノードは前提に関係なくそのまま有効。
+//   M1 ─┬─ M2 ─┬─ M4
+//       │      └─ M5
+//       └─ M3 ── M6 ── M7 ─┬─ M8 ─┐
+//                          └─ M9 ─┴─ M10
+const MILESTONE_NODE_REQ = { m1:[], m2:['m1'], m3:['m1'], m4:['m2'], m5:['m2'], m6:['m3'], m7:['m6'], m8:['m7'], m9:['m7'], m10:['m8','m9'] }
+const MILESTONE_NODE_EDGES = [['m1','m2'],['m1','m3'],['m2','m4'],['m2','m5'],['m3','m6'],['m6','m7'],['m7','m8'],['m7','m9'],['m8','m10'],['m9','m10']]
+// [x(%), 段(0=最上段)]
+const MILESTONE_NODE_POS = { m10:[50,0], m8:[30,1], m9:[70,1], m7:[66,2], m4:[12,3], m5:[34,3], m6:[66,3], m2:[24,4], m3:[66,4], m1:[45,5] }
+let _msSelected = null
+function _msReqMet(id){ return (MILESTONE_NODE_REQ[id] || []).every(r => !!(_milestonePurchased && _milestonePurchased[r])) }
+function _msUi(){
+  const L = {
+    ja:{ tapHint:'ノードをタップすると、効果と購入ボタンが下に出ます', req:'前提', locked:'🔒 前提のノードが必要', needReq:'🎲 先に前提のノードを買ってください: ' },
+    en:{ tapHint:'Tap a node to see its effect and buy button below', req:'Requires', locked:'🔒 Needs the previous node', needReq:'🎲 Buy the required node first: ' },
+    ko:{ tapHint:'노드를 탭하면 효과와 구매 버튼이 아래에 나옵니다', req:'전제', locked:'🔒 전제 노드가 필요', needReq:'🎲 먼저 전제 노드를 사세요: ' },
+    zh:{ tapHint:'点击节点，下方会显示效果和购买按钮', req:'前提', locked:'🔒 需要前提节点', needReq:'🎲 请先购买前提节点: ' },
+  }
+  const lg = (typeof currentLang !== 'undefined' && L[currentLang]) ? currentLang : 'ja'
+  return L[lg]
+}
+window.selectMilestoneNode = function(id){
+  if(!MILESTONE_NODE_REQ[id]) return
+  _msSelected = id
+  renderMilestoneShop()
+}
+function _msDefs(tt){
+  return [
     { id:'m1', cost:MILESTONE_1_COST, owned:isMilestone1Purchased(), title:tt('milestone1Title', '🎲 M1: 20×20指数 ×1.02'),   desc:tt('milestone1Desc', '20×20モード得点指数 (starExp) を ×1.02 (乗算)') },
     { id:'m2', cost:MILESTONE_2_COST, owned:isMilestone2Purchased(), title:tt('milestone2Title', '🎲🌳 M2: t 獲得 ×10'),      desc:tt('milestone2Desc', '木ノード t 獲得量を ×10 (TN13/W2/水ファクター2 と乗算で合成)') },
     { id:'m3', cost:MILESTONE_3_COST, owned:isMilestone3Purchased(), title:tt('milestone3Title', '🎲 M3: 20×20得点 ×3'),       desc:tt('milestone3Desc', '20×20モード得点 (starMult) を ×3 (乗算)') },
@@ -12996,23 +13082,6 @@ function renderMilestoneShop(){
     { id:'m9', cost:MILESTONE_9_COST, owned:isMilestone9Purchased(), title:tt('milestone9Title', '🎲 M9: 20×20得点 ×10'),    desc:tt('milestone9Desc', '20×20モード得点 (starMult) を ×10 (乗算)') },
     { id:'m10',cost:MILESTONE_10_COST,owned:isMilestone10Purchased(),title:tt('milestone10Title','🎲🌳 M10: t 獲得 ×10'),       desc:tt('milestone10Desc','木ノード t 獲得量を ×10 (M2 と同枠で乗算、合計 ×100)') },
   ]
-  mDefs.forEach(m => {
-    const mHave = (typeof bnLog10 === 'function') ? bnLog10(_sevenPoints) : Math.log10(Math.max(1e-300, +_sevenPoints || 0))
-    const mAfford = (typeof isBigNum === 'function' && isBigNum(mHave)) || (typeof mHave === 'number' && mHave >= Math.log10(m.cost))
-    const mDisabled = m.owned || !mAfford
-    let mLabel
-    if(m.owned) mLabel = tt('treeOwned', '✅ 購入済み')
-    else if(!mAfford) mLabel = tt('milestoneShort', '⑦ 不足')
-    else mLabel = tt('treeBuy', '購入')
-    html += '<div style="background:' + (m.owned ? 'rgba(74,222,128,0.18)' : 'rgba(244,114,182,0.10)') + ';border:1px solid ' + (m.owned ? 'rgba(74,222,128,0.5)' : 'rgba(244,114,182,0.4)') + ';border-radius:8px;padding:12px;margin-bottom:8px;">'
-    html += '<div style="font-weight:bold;font-size:14px;color:' + (m.owned ? '#86efac' : '#fbcfe8') + ';margin-bottom:6px;">' + m.title + '</div>'
-    html += '<div style="font-size:12px;color:#cbd5e1;line-height:1.6;margin-bottom:8px;">' + m.desc + '</div>'
-    html += '<div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">' + tt('treeCost', 'コスト') + ': ' + (m.cost >= 1e6 ? m.cost.toExponential(0) : m.cost) + ' ⑦</div>'
-    html += '<button onclick="buyMilestone(\'' + m.id + '\')" ' + (mDisabled ? 'disabled' : '') +
-            ' style="width:100%;padding:8px;background:' + (mDisabled ? (m.owned ? 'rgba(110,231,183,0.3)' : 'rgba(75,85,99,0.5)') : 'linear-gradient(135deg,#ec4899,#9d174d)') + ';color:white;border:none;border-radius:6px;cursor:' + (mDisabled ? 'not-allowed' : 'pointer') + ';font-weight:bold;font-size:13px;' + (mDisabled ? 'opacity:0.6;' : '') + '">' + mLabel + '</button>'
-    html += '</div>'
-  })
-  body.innerHTML = html
 }
 function buyMilestone(id){
   const map = {
@@ -13030,6 +13099,12 @@ function buyMilestone(id){
   const def = map[id]
   if(!def) return
   if(def.check()) return
+  // 🎲 前提のノード (木の1段下) を買っていないと購入不可
+  if(typeof _msReqMet === 'function' && !_msReqMet(id)){
+    const _need = (MILESTONE_NODE_REQ[id] || []).filter(r => !(_milestonePurchased && _milestonePurchased[r])).map(r => r.toUpperCase()).join('・')
+    appAlert(_msUi().needReq + _need, { icon:'🔒' })
+    return
+  }
   const cost = def.cost
   const haveLog = (typeof bnLog10 === 'function') ? bnLog10(_sevenPoints) : Math.log10(Math.max(1e-300, +_sevenPoints || 0))
   const enough = (typeof isBigNum === 'function' && isBigNum(haveLog)) || (typeof haveLog === 'number' && haveLog >= Math.log10(cost))
