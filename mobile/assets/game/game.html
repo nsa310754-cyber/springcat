@@ -30477,7 +30477,7 @@ function _mswRenderControls(){
 //   本家 (= ミニゲーム解禁) と同時にどちらも選べる
 // 🧩 ブロック動かし: 5×5 に 1〜24 のブロックと空きマス1つ。左上から順に 1,2,3…24 と並べ、右下を空きにすれば完成
 //   空きマスと同じ行・列のブロックをタップすると、その間のブロックがまとめて1マスずつ動く
-//   シャッフルは完成形からランダムに動かして作るので必ず解ける。自動・ヒントは「今までの動きを逆にたどる」
+//   シャッフルは完成形からランダムに動かして作るので必ず解ける。自動・ヒントは今の盤面から完成までの手順を計算する
 // ============================================================
 const HONKE_MODE_KEY = 'blockdestory_honkeMode'
 const SLIDE_KEY = 'blockdestory_slide'
@@ -30547,7 +30547,7 @@ function _slBegin(){
 }
 function _slStep(t, byAuto){
   _slSwap(_sl, t, true); _sl.moves++
-  _slStats.moves = (_slStats.moves || 0) + 1
+  if(!byAuto) _slStats.moves = (_slStats.moves || 0) + 1   // 🤖 自動で動かした手は「累計の手数」に数えない
 }
 // 空きマスと同じ行・列のブロックをタップ → まとめて動かす
 window.slideTap = function(i){
@@ -30568,45 +30568,111 @@ function _slAfterMove(){
     if(_sl.usedAuto){ _slStats.autoWins = (_slStats.autoWins || 0) + 1 }
     else {
       _slStats.wins = (_slStats.wins || 0) + 1
-      if(typeof _slStats.bestMoves !== 'number' || mv < _slStats.bestMoves){ _slStats.bestMoves = mv; isBest = true }
-      if(typeof _slStats.bestTime !== 'number' || sec < _slStats.bestTime){ _slStats.bestTime = Math.round(sec * 10) / 10; isBest = true }
-      if(!_sl.usedHint) _slStats.noHintWins = (_slStats.noHintWins || 0) + 1
+      // 💡 ヒントを使った回は、ベスト手数・ベストタイム (とその実績) に数えない
+      if(!_sl.usedHint){
+        if(typeof _slStats.bestMoves !== 'number' || mv < _slStats.bestMoves){ _slStats.bestMoves = mv; isBest = true }
+        if(typeof _slStats.bestTime !== 'number' || sec < _slStats.bestTime){ _slStats.bestTime = Math.round(sec * 10) / 10; isBest = true }
+        _slStats.noHintWins = (_slStats.noHintWins || 0) + 1
+      }
     }
     if(typeof autoMode !== 'undefined' && autoMode && typeof toggleAuto === 'function') toggleAuto()
     _slSave(); _slAchSave(); slideRender()
-    setTimeout(function(){ alert(_slT(_sl.usedAuto ? 'winAuto' : 'win').replace('{m}', mv).replace('{t}', sec.toFixed(1)) + (isBest ? '\n' + _slT('best') : '')) }, 150)
+    setTimeout(function(){ alert(_slT(_sl.usedAuto ? 'winAuto' : 'win').replace('{m}', mv).replace('{t}', sec.toFixed(1)) + (isBest ? '\n' + _slT('best') : '') + (!_sl.usedAuto && _sl.usedHint ? '\n' + _slT('hintNoRec') : '')) }, 150)
     return
   }
   _slSave(); slideRender()
 }
 function _slAchSave(){ try { if(typeof saveAchievements === 'function') saveAchievements() } catch(e){} try { if(typeof checkAchievements === 'function') checkAchievements() } catch(e){} }
-// 💡 ヒント: 次に動かすブロックを光らせる
+// 💡 今の盤面から完成までの手順 (空きマスに動かすブロックのマスの列)。
+//   上の3段を1つずつ (段の右2つはまとめて)、下の2段を左の列から2つずつ、最後に右下の 2×2 をそろえる。
+//   それぞれの段階は「そろえたいブロックと空きマスの位置」だけを調べる幅優先探索なので、その段階の中では最短
+function _slPlan(b0){
+  const N = SLIDE_N, NN = N * N, b = b0.slice(), lock = new Array(NN).fill(false), out = []
+  let blank = b.indexOf(0)
+  const phase = function(vals){
+    const k = vals.length
+    if(vals.every(function(v){ return b[v - 1] === v })){ vals.forEach(function(v){ lock[v - 1] = true }); return true }
+    const enc = function(ps, bl){ let x = bl; for(let j=0;j<k;j++) x = x * NN + ps[j]; return x }
+    const st = vals.map(function(v){ return b.indexOf(v) }), s0 = enc(st, blank)
+    const from = new Map(); from.set(s0, null)
+    const q = [[st, blank]]; let goal = null
+    for(let qi=0; qi<q.length; qi++){
+      const ps = q[qi][0], bl = q[qi][1], key = enc(ps, bl)
+      let done = true; for(let j=0;j<k;j++) if(ps[j] !== vals[j] - 1){ done = false; break }
+      if(done){ goal = key; break }
+      const a = _slAdj(bl)
+      for(let x=0;x<a.length;x++){
+        const nb = a[x]; if(lock[nb]) continue
+        const np = ps.map(function(p){ return p === nb ? bl : p }), nk = enc(np, nb)
+        if(from.has(nk)) continue
+        from.set(nk, [key, nb]); q.push([np, nb])
+      }
+    }
+    if(goal == null) return false
+    const path = []; let c = goal
+    while(from.get(c)){ const f = from.get(c); path.push(f[1]); c = f[0] }
+    path.reverse()
+    for(const t of path){ b[blank] = b[t]; b[t] = 0; blank = t; out.push(t) }
+    vals.forEach(function(v){ lock[v - 1] = true })
+    return true
+  }
+  for(let r=0;r<N-2;r++){
+    for(let c=0;c<N-2;c++) if(!phase([r * N + c + 1])) return null
+    if(!phase([r * N + N - 1, r * N + N])) return null
+  }
+  for(let c=0;c<N-2;c++) if(!phase([(N - 2) * N + c + 1, (N - 1) * N + c + 1])) return null
+  if(!phase([(N - 2) * N + N - 1, (N - 2) * N + N, (N - 1) * N + N - 1])) return null
+  for(let i=0;i<NN-1;i++) if(b[i] !== i + 1) return null
+  return out
+}
+// 計算した手順をとっておく (同じ盤面なら計算し直さない)
+let _slPlanCache = null
+function _slNextMove(){
+  if(!_sl || _slSolved(_sl.b)) return -1
+  const sig = _sl.b.join(',')
+  if(!_slPlanCache || _slPlanCache.sig !== sig || !_slPlanCache.list.length){
+    let list = null; try { list = _slPlan(_sl.b) } catch(e){ console.error('slide plan', e) }
+    if(!list || !list.length) return _sl.hist.length ? _sl.hist[_sl.hist.length-1] : -1
+    _slPlanCache = { sig:sig, list:list }
+  }
+  return _slPlanCache.list[0]
+}
+// 手順どおりに動かしたら、とっておいた手順を1つ進める
+function _slPlanAdvance(t){
+  if(_slPlanCache && _slPlanCache.list[0] === t){ _slPlanCache.list.shift(); _slPlanCache.sig = _sl.b.join(',') } else _slPlanCache = null
+}
+// 💡 ヒント: 次に動かすブロックを光らせる (今の盤面から計算した手順の1手目)
 window.slideHint = function(){
-  if(!_sl || _sl.won || !_sl.hist.length) return
+  if(!_sl || _sl.won) return
+  const t = _slNextMove(); if(t < 0) return
   _sl.usedHint = true; _slSave()
-  const t = _sl.hist[_sl.hist.length-1]
   const el = document.querySelector('#grid [data-sl="' + t + '"]')
   if(el){ el.classList.add('hint'); el.style.boxShadow = '0 0 0 3px #facc15, 0 0 14px #facc15'; setTimeout(function(){ el.style.boxShadow = ''; el.classList.remove('hint') }, 1500) }
 }
-// 🤖 自動: 1手ずつ逆にたどる
+// 🤖 自動: 今の盤面から計算した手順で1手ずつ
 window.slideAutoStep = function(){
-  if(!isSlideActive() || !_sl || _sl.won || !_sl.hist.length) return
+  if(!isSlideActive() || !_sl || _sl.won) return
+  const t = _slNextMove(); if(t < 0) return
   _slBegin(); _sl.usedAuto = true
-  const t = _sl.hist[_sl.hist.length-1]
-  _slStep(t, true); bdTurn(); _slAfterMove()
+  _slStep(t, true); _slPlanAdvance(t); bdTurn(); _slAfterMove()
 }
-window.slideRestart = function(){ if(typeof autoMode !== 'undefined' && autoMode && typeof toggleAuto === 'function') toggleAuto(); try { localStorage.removeItem(SLIDE_KEY) } catch(e){} if(typeof initGame === 'function') initGame() }
-function _slStartTimer(){ _slStopTimer(); _slTimer = setInterval(function(){ if(!isSlideActive() || !_sl || _sl.won){ _slStopTimer(); return } _slRenderScore() }, 1000) }
+window.slideRestart = function(force){
+  if(!force && _sl && !_sl.won && _sl.moves > 0 && typeof appConfirm === 'function'){ appConfirm(_slT('confirmShuffle'), function(){ slideRestart(true) }, { icon:'🔀' }); return }
+  if(typeof autoMode !== 'undefined' && autoMode && typeof toggleAuto === 'function') toggleAuto(); try { localStorage.removeItem(SLIDE_KEY) } catch(e){} if(typeof initGame === 'function') initGame() }
+function _slStartTimer(){ _slStopTimer(); let n = 0; _slTimer = setInterval(function(){ if(!isSlideActive() || !_sl || _sl.won){ _slStopTimer(); return } _slRenderScore(); if(++n % 5 === 0) _slSave() }, 1000) }
+// ⏱ 離れるとき (モードを変える・アプリを閉じる) に、最後に動かしてからの時間も保存する (次に開いたときはそこから数える)
+function _slKeepTime(){ if(_sl && _sl.started && !_sl.won){ _slSave() } }
+try { document.addEventListener('visibilitychange', function(){ if(document.hidden) _slKeepTime() }); window.addEventListener('pagehide', _slKeepTime) } catch(e){}
 function _slStopTimer(){ if(_slTimer){ clearInterval(_slTimer); _slTimer = null } }
 const _SL_TXT = {
   ja:{ title:'🧩 ブロック動かし', moves:'手数', time:'⏱', correct:'正しい位置', bestM:'ベスト手数', bestT:'ベストタイム', retry:'🔀 シャッフル', noTool:'🧩 ブロック動かしでは使えません',
-       help:'🧩 空きマスと同じ行・列のブロックをタップすると動く。左上から 1〜24 の順に並べ、右下を空きにすれば完成', win:'🎉 完成! {m} 手 / {t} 秒', winAuto:'🤖 自動で完成! {m} 手 / {t} 秒\n(自動を使ったので記録には残りません)', best:'🏆 自己ベスト更新!' },
+       help:'🧩 空きマスと同じ行・列のブロックをタップすると動く。左上から 1〜24 の順に並べ、右下を空きにすれば完成', win:'🎉 完成! {m} 手 / {t} 秒', winAuto:'🤖 自動で完成! {m} 手 / {t} 秒\n(自動を使ったので記録には残りません)', hintNoRec:'💡 ヒントを使ったので、ベスト手数・ベストタイムには残りません', confirmShuffle:'いまの盤面をやめて、シャッフルし直しますか？', best:'🏆 自己ベスト更新!' },
   en:{ title:'🧩 Block Sliding', moves:'Moves', time:'⏱', correct:'In place', bestM:'Best moves', bestT:'Best time', retry:'🔀 Shuffle', noTool:'🧩 Not available in Block Sliding',
-       help:'🧩 Tap a block in the same row or column as the empty space to slide it. Order 1–24 from the top-left with the empty space at the bottom-right.', win:'🎉 Solved! {m} moves / {t}s', winAuto:'🤖 Solved by auto! {m} moves / {t}s\n(Auto was used, so no record is kept)', best:'🏆 New personal best!' },
+       help:'🧩 Tap a block in the same row or column as the empty space to slide it. Order 1–24 from the top-left with the empty space at the bottom-right.', win:'🎉 Solved! {m} moves / {t}s', winAuto:'🤖 Solved by auto! {m} moves / {t}s\n(Auto was used, so no record is kept)', hintNoRec:'💡 You used a hint, so this does not count for best moves or best time', confirmShuffle:'Quit this board and shuffle again?', best:'🏆 New personal best!' },
   ko:{ title:'🧩 블록 밀기', moves:'이동 수', time:'⏱', correct:'제자리', bestM:'최소 이동', bestT:'최고 기록', retry:'🔀 섞기', noTool:'🧩 블록 밀기에서는 사용할 수 없습니다',
-       help:'🧩 빈칸과 같은 행·열의 블록을 탭하면 움직입니다. 왼쪽 위부터 1~24 순서로, 오른쪽 아래를 빈칸으로 만들면 완성', win:'🎉 완성! {m}수 / {t}초', winAuto:'🤖 자동으로 완성! {m}수 / {t}초\n(자동을 사용해서 기록에 남지 않습니다)', best:'🏆 자기 최고 기록 갱신!' },
+       help:'🧩 빈칸과 같은 행·열의 블록을 탭하면 움직입니다. 왼쪽 위부터 1~24 순서로, 오른쪽 아래를 빈칸으로 만들면 완성', win:'🎉 완성! {m}수 / {t}초', winAuto:'🤖 자동으로 완성! {m}수 / {t}초\n(자동을 사용해서 기록에 남지 않습니다)', hintNoRec:'💡 힌트를 사용해서 최소 이동·최고 기록에는 남지 않습니다', confirmShuffle:'지금 판을 그만두고 다시 섞을까요?', best:'🏆 자기 최고 기록 갱신!' },
   zh:{ title:'🧩 移动方块', moves:'步数', time:'⏱', correct:'正确位置', bestM:'最少步数', bestT:'最佳用时', retry:'🔀 打乱', noTool:'🧩 移动方块中无法使用',
-       help:'🧩 点击与空格同一行或同一列的方块即可移动。从左上开始按 1~24 排列，右下为空格即完成', win:'🎉 完成! {m} 步 / {t} 秒', winAuto:'🤖 自动完成! {m} 步 / {t} 秒\n(使用了自动，不计入记录)', best:'🏆 刷新个人最佳!' },
+       help:'🧩 点击与空格同一行或同一列的方块即可移动。从左上开始按 1~24 排列，右下为空格即完成', win:'🎉 完成! {m} 步 / {t} 秒', winAuto:'🤖 自动完成! {m} 步 / {t} 秒\n(使用了自动，不计入记录)', hintNoRec:'💡 使用了提示，不计入最少步数和最佳用时', confirmShuffle:'放弃当前盘面并重新打乱吗？', best:'🏆 刷新个人最佳!' },
 }
 function _slT(k){ const L = (typeof currentLang !== 'undefined' && _SL_TXT[currentLang]) ? _SL_TXT[currentLang] : _SL_TXT.ja; return L[k] != null ? L[k] : _SL_TXT.ja[k] }
 function _slRenderScore(){
@@ -39908,7 +39974,7 @@ function initGame(resetScore=true){
     if(!(typeof isHonkeActive === 'function' && isHonkeActive())){ const _mc = document.getElementById('mswControls'); if(_mc) _mc.style.display = 'none' }
     if(typeof _mswStopTimer === 'function') _mswStopTimer()
   }
-  if(typeof isSlideActive === 'function' && !isSlideActive() && typeof _slStopTimer === 'function') _slStopTimer()
+  if(typeof isSlideActive === 'function' && !isSlideActive() && typeof _slStopTimer === 'function'){ if(_slTimer && typeof _slKeepTime === 'function') _slKeepTime(); _slStopTimer() }
   if(typeof isSudokuActive === 'function' && !isSudokuActive() && typeof _npStopTimer === 'function') _npStopTimer()
   if(window._HKX){ const _ax = (typeof _hkx === 'function') ? _hkx() : null; for(const _k in window._HKX){ if(window._HKX[_k] !== _ax) try { window._HKX[_k].stop() } catch(e){} } }
   { const _gd = document.getElementById('grid'); if(_gd && !(typeof isSudokuActive === 'function' && isSudokuActive())) _gd.style.gap = '' }
@@ -45748,7 +45814,7 @@ function startAuto(){
     }, spd)
     return
   }
-  // 🧩 ブロック動かし: 1手ずつ完成へ (シャッフルと今までの動きを逆にたどる)
+  // 🧩 ブロック動かし: 1手ずつ完成へ (今の盤面から計算した手順)
   if(typeof isSlideActive === 'function' && isSlideActive()){
     const spd = Math.max(60, Math.floor((cfg.autoSpeed || 600) / 4))
     autoInterval = setInterval(()=>{
@@ -58296,7 +58362,7 @@ const MODE_SUBDETAILS = {
       {emoji:'🔢➕', label:'2048+', desc:'2048で破壊数300達成で解禁。同じ数字が寄って重なると数字が+1に合成される本家2048風。破壊数=合成数(1合成ごと+1)。最初は1〜3が出現し、合成数500で4も出現(上限)。グリッドは7×7/8×8/9×9から選択可(ゲーム中に変えるとリセット+自動OFF)。アイテム(💥=一番多い数字を全消し)・自動・ヒントも使用可。'},
       {emoji:'🏛️', label:'本家', desc:'ミニゲーム解禁と同時に選べる。中でモードを選べる: 💣 マインスイーパー / 🧩 ブロック動かし / 🔢 ナンプレ。'},
       {emoji:'🔢', label:'本家 › ナンプレ', desc:'9×9 のナンプレ (数独)。どの行・列・3×3 にも 1〜9 が1つずつ入れば完成。問題は、完成した盤面をランダムに作ってから数字をどんどん取って作る (取るたびに答えが1つだけか確かめるので、答えは必ず1つ)。難しさ: かんたん / ふつう / むずかしい。マスをタップして 1〜9 で入力、⌫で消す (パソコンはキーボードも可)。同じ数字がぶつかると赤くなる。💡ヒント=選んだマス(なければ一番わかりやすいマス)に正しい数字が入る / 🤖自動=1マスずつ埋める (自動で完成した分は記録・クリア実績に入らない)。途中の盤面・タイム・ミス・ベスト記録はセーブデータに保存。実績あり。'},
-      {emoji:'🧩', label:'本家 › ブロック動かし', desc:'よくあるスライドパズル。5×5 に 1〜24 のブロックと空きマスが1つ。空きマスと同じ行・列のブロックをタップするとまとめて動く。左上から 1,2,3…24 と並べ、右下を空きにすれば完成 (例: 1〜5 / 6〜10 / 11〜15 / 16〜20 / 21〜24 と空き)。シャッフルは必ず解ける。💡ヒント=次に動かすブロックが光る / 🤖自動=1手ずつ完成まで動かす (自動で完成した分は記録・クリア実績に入らない)。途中の盤面・手数・タイム・ベスト記録はセーブデータに保存。実績あり。'},
+      {emoji:'🧩', label:'本家 › ブロック動かし', desc:'よくあるスライドパズル。5×5 に 1〜24 のブロックと空きマスが1つ。空きマスと同じ行・列のブロックをタップするとまとめて動く。左上から 1,2,3…24 と並べ、右下を空きにすれば完成 (例: 1〜5 / 6〜10 / 11〜15 / 16〜20 / 21〜24 と空き)。シャッフルは必ず解ける。💡ヒント=今の盤面から計算した、次に動かすブロックが光る (ヒントを使った回はベスト手数・ベストタイムに入らない) / 🤖自動=1手ずつ完成まで動かす (自動で完成した分・自動で動かした手は記録・実績に入らない)。途中の盤面・手数・タイム・ベスト記録はセーブデータに保存。実績あり。'},
       {emoji:'💣', label:'本家 › マインスイーパー', desc:'普通のマインスイーパー。ミニゲーム解禁と同時に選べる。盤面は20×20(地雷25)/15×15(15)/10×10(9)/5×5(3)。最初のタップは必ず安全。長押しか旗モードで🚩、数字をタップで周りを一括で開ける。'},
     ]},
     othmode: { title:'🗺️ その他モード — 各モードの説明', items:[
@@ -58328,7 +58394,7 @@ const MODE_SUBDETAILS = {
       {emoji:'🔢➕', label:'2048+', desc:'Unlocked at 300 destroys in 2048. True 2048-style: equal numbers that slide together merge into number+1. Destroys = merges (+1 per merge). Blocks 1–3 spawn at first; 4 also spawns once merges reach 500 (max). Grid 7×7/8×8/9×9 selectable (changing mid-game resets & turns auto off). Items (💥 clear the most common number), auto & hint all usable.'},
       {emoji:'🏛️', label:'Classics', desc:'Available as soon as Minigame is unlocked. Choose a mode inside: 💣 Minesweeper / 🧩 Block Sliding / 🔢 Sudoku.'},
       {emoji:'🔢', label:'Classics › Sudoku', desc:'9×9 Sudoku. Fill every row, column and 3×3 box with 1–9 once each. Puzzles are made by randomly creating a finished board and then removing numbers one by one (each removal is checked so the puzzle always has exactly one answer). Difficulty: Easy / Normal / Hard. Tap a cell and enter 1–9, ⌫ to erase (keyboard works on PC). Clashing numbers turn red. 💡 Hint = puts the right number in the selected cell (or the easiest cell) / 🤖 Auto = fills one cell at a time (auto solves do not count toward records or clear achievements). The board in progress, time, mistakes and best records are kept in save data. Has achievements.'},
-      {emoji:'🧩', label:'Classics › Block Sliding', desc:'The classic sliding puzzle. A 5×5 board with blocks 1–24 and one empty space. Tap a block in the same row or column as the empty space to slide the blocks between. Order them 1, 2, 3 … 24 from the top-left with the empty space at the bottom-right (1–5 / 6–10 / 11–15 / 16–20 / 21–24 + empty). Every shuffle is solvable. 💡 Hint = the next block to move glows / 🤖 Auto = moves one step at a time until solved (auto solves do not count toward records or clear achievements). The board in progress, moves, time and best records are kept in save data. Has achievements.'},
+      {emoji:'🧩', label:'Classics › Block Sliding', desc:'The classic sliding puzzle. A 5×5 board with blocks 1–24 and one empty space. Tap a block in the same row or column as the empty space to slide the blocks between. Order them 1, 2, 3 … 24 from the top-left with the empty space at the bottom-right (1–5 / 6–10 / 11–15 / 16–20 / 21–24 + empty). Every shuffle is solvable. 💡 Hint = the next block to move, worked out from the current board, glows (games with hints do not count for best moves or best time) / 🤖 Auto = moves one step at a time until solved (auto solves and auto moves do not count toward records or achievements). The board in progress, moves, time and best records are kept in save data. Has achievements.'},
       {emoji:'💣', label:'Classics › Minesweeper', desc:'Classic Minesweeper, available as soon as Minigame is unlocked. Boards: 20×20 (25 mines) / 15×15 (15) / 10×10 (9) / 5×5 (3). The first tap is always safe. Long-press or flag mode for 🚩; tap a number to open around it.'},
     ]},
     othmode: { title:'🗺️ Other Mode — Mode details', items:[
@@ -58360,7 +58426,7 @@ const MODE_SUBDETAILS = {
       {emoji:'🔢➕', label:'2048+', desc:'2048에서 파괴수 300 달성 시 해금. 같은 숫자가 붙어 겹치면 숫자가 +1로 합성되는 정통 2048 방식. 파괴수=합성수(1합성마다 +1). 처음엔 1~3이 출현, 합성수 500에서 4도 출현(상한). 그리드는 7×7/8×8/9×9 선택 가능(게임 중 변경 시 리셋+자동OFF). 아이템(💥=가장 많은 숫자 전부 제거)·자동·힌트도 사용 가능.'},
       {emoji:'🏛️', label:'본가', desc:'미니게임 해금과 동시에 선택 가능. 안에서 모드 선택: 💣 지뢰찾기 / 🧩 블록 밀기 / 🔢 스도쿠.'},
       {emoji:'🔢', label:'본가 › 스도쿠', desc:'9×9 스도쿠. 모든 행·열·3×3에 1~9가 하나씩 들어가면 완성. 문제는 완성된 판을 무작위로 만든 뒤 숫자를 하나씩 빼서 만듭니다 (뺄 때마다 답이 하나뿐인지 확인하므로 답은 반드시 하나). 난이도: 쉬움 / 보통 / 어려움. 칸을 탭하고 1~9로 입력, ⌫로 지우기 (PC는 키보드도 가능). 같은 숫자가 겹치면 빨갛게 표시. 💡힌트=선택한 칸(없으면 가장 쉬운 칸)에 정답 입력 / 🤖자동=한 칸씩 채움 (자동 완성은 기록·클리어 업적에 포함되지 않음). 진행 중인 판·시간·실수·최고 기록은 세이브 데이터에 저장. 업적 있음.'},
-      {emoji:'🧩', label:'본가 › 블록 밀기', desc:'흔한 슬라이드 퍼즐. 5×5에 1~24 블록과 빈칸 1개. 빈칸과 같은 행·열의 블록을 탭하면 한꺼번에 움직입니다. 왼쪽 위부터 1,2,3…24 순서로 놓고 오른쪽 아래를 빈칸으로 만들면 완성. 섞인 판은 반드시 풀 수 있습니다. 💡힌트=다음에 움직일 블록이 빛남 / 🤖자동=한 수씩 완성까지 이동 (자동 완성은 기록·클리어 업적에 포함되지 않음). 진행 중인 판·이동 수·시간·최고 기록은 세이브 데이터에 저장. 업적 있음.'},
+      {emoji:'🧩', label:'본가 › 블록 밀기', desc:'흔한 슬라이드 퍼즐. 5×5에 1~24 블록과 빈칸 1개. 빈칸과 같은 행·열의 블록을 탭하면 한꺼번에 움직입니다. 왼쪽 위부터 1,2,3…24 순서로 놓고 오른쪽 아래를 빈칸으로 만들면 완성. 섞인 판은 반드시 풀 수 있습니다. 💡힌트=지금 판에서 계산한, 다음에 움직일 블록이 빛남 (힌트를 쓴 판은 최소 이동·최고 기록에 포함되지 않음) / 🤖자동=한 수씩 완성까지 이동 (자동 완성·자동으로 움직인 수는 기록·업적에 포함되지 않음). 진행 중인 판·이동 수·시간·최고 기록은 세이브 데이터에 저장. 업적 있음.'},
       {emoji:'💣', label:'본가 › 지뢰찾기', desc:'평범한 지뢰찾기. 미니게임 해금과 동시에 선택 가능. 판은 20×20(지뢰25)/15×15(15)/10×10(9)/5×5(3). 첫 탭은 반드시 안전. 길게 누르기나 깃발 모드로 🚩, 숫자를 탭하면 주변을 한꺼번에 열기.'},
     ]},
     othmode: { title:'🗺️ 기타 모드 — 각 모드 설명', items:[
@@ -58392,7 +58458,7 @@ const MODE_SUBDETAILS = {
       {emoji:'🔢➕', label:'2048+', desc:'在2048达成破坏数300解锁。相同数字滑动靠拢重叠时合成为数字+1的正统2048玩法。破坏数=合成数(每合成+1)。最初出现1~3，合成数500时也出现4(上限)。网格可选7×7/8×8/9×9(游戏中更改会重置+自动OFF)。道具(💥=消除最多的数字)·自动·提示均可使用。'},
       {emoji:'🏛️', label:'本家', desc:'小游戏解锁的同时即可选择。里面可选择模式: 💣 扫雷 / 🧩 移动方块 / 🔢 数独。'},
       {emoji:'🔢', label:'本家 › 数独', desc:'9×9 数独。每行、每列、每个 3×3 都填入 1~9 各一次即完成。题目是先随机生成完整的棋盘，再一个个拿掉数字做成的 (每次拿掉都会确认答案只有一个，所以答案一定唯一)。难度: 简单 / 普通 / 困难。点击格子后用 1~9 输入，⌫ 删除 (电脑也可用键盘)。数字冲突时显示红色。💡提示=在选中的格子(没有则最容易的格子)填入正确数字 / 🤖自动=一格一格填 (自动完成不计入记录和通关成就)。进行中的棋盘·用时·错误·最佳记录保存在存档中。有成就。'},
-      {emoji:'🧩', label:'本家 › 移动方块', desc:'常见的滑块拼图。5×5 中有 1~24 的方块和1个空格。点击与空格同一行或同一列的方块，中间的方块会一起移动。从左上开始按 1,2,3…24 排列、右下为空格即完成。打乱后一定能解开。💡提示=下一步要移动的方块会发光 / 🤖自动=一步一步移动直到完成 (自动完成不计入记录和通关成就)。进行中的棋盘·步数·用时·最佳记录保存在存档中。有成就。'},
+      {emoji:'🧩', label:'本家 › 移动方块', desc:'常见的滑块拼图。5×5 中有 1~24 的方块和1个空格。点击与空格同一行或同一列的方块，中间的方块会一起移动。从左上开始按 1,2,3…24 排列、右下为空格即完成。打乱后一定能解开。💡提示=根据当前棋盘算出的下一步要移动的方块会发光 (使用提示的一局不计入最少步数和最佳用时) / 🤖自动=一步一步移动直到完成 (自动完成和自动移动的步数不计入记录和成就)。进行中的棋盘·步数·用时·最佳记录保存在存档中。有成就。'},
       {emoji:'💣', label:'本家 › 扫雷', desc:'普通的扫雷。小游戏解锁的同时即可选择。棋盘为20×20(地雷25)/15×15(15)/10×10(9)/5×5(3)。第一次点击一定安全。长按或插旗模式插🚩，点击数字一次打开周围。'},
     ]},
     othmode: { title:'🗺️ 其他模式 — 各模式说明', items:[
