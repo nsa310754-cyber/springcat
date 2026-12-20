@@ -39,7 +39,7 @@
   ║   表示名/説明は t('dex_<id>_n'/'_d') 経由。DEX_ENTRIES に文言は書かない。  ║
   ║                                                                            ║
   ║ 【👹 攻撃モード の指数報酬 (2系統)】                                       ║
-  ║   保存: localStorage 'blockdestory_attackMode' (bestLv/multGems/expGems)   ║
+  ║   保存: localStorage 'blockdestory_attackMode' (bestLv/multGems/expGems/hpGems)║
   ║   ① getAttackBestLvExpMult()  : 最高Lv更新ごと ×1.001 (乗算)              ║
   ║   ② getAttackBestLvExpBonus() : 最高Lv 50ごと +0.002 (加算) ★今回追加     ║
   ║   ★ ②は starExp の「加算グループ」に置くこと(乗算群より前)。順序を変える  ║
@@ -24421,7 +24421,7 @@ function _fmtGem(n){
 // ⚔️ 攻撃モード (ボス撃破・15×15)
 //   敵HP100/Lv1開始 → 倒すごとに HP×1.25・Lv+1 で無限再出現。
 //   ダメージ = (増分digitScore × 攻撃mult) ^ 攻撃指数 をブロック消去の瞬間に敵HPへ。
-//   ブースト: 攻撃mult(💎1消費ごとに ×1.1)、攻撃指数(💎2消費ごとに +0.01)。
+//   ブースト: 攻撃mult(💎1消費ごとに ×1.1)、攻撃指数(💎2消費ごとに +0.01)、敵HP減少(💎5ごとに HP^(1/(1+0.001×回数)))。
 //   解禁: 20×20チャレンジ10クリア (c10>=1)。
 //   ブースト投資は永続 (localStorage)。
 // ============================================================
@@ -24439,6 +24439,14 @@ let _attackEnemyMaxHp = ATTACK_BASE_HP
 let _attackBestLv = 1          // 最高到達Lv (記録)
 let _attackMultGems = 0        // 攻撃mult に投資した💎数 (1つ=×1.1)
 let _attackExpGems = 0         // 攻撃指数に投資した💎数 (2つ=+0.01)
+let _attackHpGems = 0          // 🩸 敵HP減少に投資した💎数 (5つ=1回)
+// 🩸 敵HP減少: 5💎ごとに1回。敵HP = HP^(1/(1+0.001×回数))
+//   HP(L) = (100×1.25^(L-1))^q = 100^q × (1.25^q)^(L-1) なので、Lvごとの増え方は 1.25^q の等比のまま
+function getAttackHpCount(){ return Math.floor((Number(_attackHpGems) || 0) / 5) }
+function getAttackHpPow(){ return 1 / (1 + 0.001 * getAttackHpCount()) }
+function _atkHpB(){ return Math.pow(ATTACK_BASE_HP, getAttackHpPow()) }        // Lv1 の HP
+function _atkHpG(){ return Math.pow(ATTACK_HP_GROWTH, getAttackHpPow()) }      // 1Lv ごとの倍率
+function _atkHpK(){ return _atkHpB() / (_atkHpG() - 1) }                        // 累計HP S(n) = K×(g^n - 1)
 
 function isAttackActive(){ return currentMode === 'attack' }
 // 🛡️ シールド履歴: 付いた時点の実効ダメージ d0 と、その敵の残りHP r を記録する。
@@ -24450,25 +24458,25 @@ const _ATK_T = {
   ja:{ title:'👹 攻撃モード', intro:'ブロックを消して敵を攻撃！ 1 digitScore = ダメージ。<br>敵を倒すたびに<strong>HP×1.25・Lv+1</strong>で強くなって再登場。<br>💎でブーストを買って挑もう。',
        gemHave:'保有💎:', multHead:'⚔️ 攻撃mult（1💎 = ×1.1）', expHead:'🔺 攻撃指数（2💎 = +0.01）', sevenHead:'🎲 Lv300〜の報酬（7×7得点指数 +0.2）',
        sendBtn:'🌍 最高Lvを登録', rankBtn:'🏆 ランキング', startBtn:'⚔️ 戦闘開始', close:'閉じる',
-       multInfo:'現在 ×{v}（投資 {n}💎）', expInfo:'現在 ^{v}（投資 {n}💎 / 2💎ごと+0.01）',
+       multInfo:'現在 ×{v}（投資 {n}💎）', expInfo:'現在 ^{v}（投資 {n}💎 / 2💎ごと+0.01）', hpHead:'🩸 敵HP減少（5💎ごとに HP^(1/(1+0.001×回数))）', hpInfo:'現在 敵HP^{v}（{c}回 / 投資 {n}💎）',
        best:'🏆最高Lv.', expReward:'🔷 20×20指数 ×{v} (最高Lv報酬)', capped:'🧱 Lv{n} 到達 — 報酬はここで打ち止め',
        shieldOn:'🛡️ シールド展開中 — この敵へのダメージ95%カット', noGems:'💎が足りません', bigNum:'大きすぎる数' },
   en:{ title:'👹 Attack Mode', intro:'Clear blocks to attack the enemy! 1 digitScore = 1 damage.<br>Each defeated enemy returns stronger with <strong>HP×1.25 and Lv+1</strong>.<br>Buy boosts with 💎 and take it on.',
        gemHave:'💎 owned:', multHead:'⚔️ Attack mult (1💎 = ×1.1)', expHead:'🔺 Attack exponent (2💎 = +0.01)', sevenHead:'🎲 Reward from Lv300 (7×7 exponent +0.2)',
        sendBtn:'🌍 Submit best Lv', rankBtn:'🏆 Ranking', startBtn:'⚔️ Start battle', close:'Close',
-       multInfo:'Now ×{v} ({n}💎 invested)', expInfo:'Now ^{v} ({n}💎 invested / +0.01 per 2💎)',
+       multInfo:'Now ×{v} ({n}💎 invested)', expInfo:'Now ^{v} ({n}💎 invested / +0.01 per 2💎)', hpHead:'🩸 Enemy HP down (per 5💎: HP^(1/(1+0.001×times)))', hpInfo:'Now enemy HP^{v} ({c} times / {n}💎 invested)',
        best:'🏆Best Lv.', expReward:'🔷 20×20 exponent ×{v} (best Lv reward)', capped:'🧱 Reached Lv{n} — rewards stop here',
        shieldOn:'🛡️ Shield up — 95% of damage to this enemy is blocked', noGems:'Not enough 💎', bigNum:'Too large' },
   ko:{ title:'👹 공격 모드', intro:'블록을 지워 적을 공격! 1 digitScore = 1 대미지.<br>적을 쓰러뜨릴 때마다 <strong>HP×1.25・Lv+1</strong>로 강해져서 다시 등장.<br>💎로 부스트를 사서 도전하세요.',
        gemHave:'보유💎:', multHead:'⚔️ 공격 mult (1💎 = ×1.1)', expHead:'🔺 공격 지수 (2💎 = +0.01)', sevenHead:'🎲 Lv300부터의 보상 (7×7 지수 +0.2)',
        sendBtn:'🌍 최고 Lv 등록', rankBtn:'🏆 랭킹', startBtn:'⚔️ 전투 시작', close:'닫기',
-       multInfo:'현재 ×{v} (투자 {n}💎)', expInfo:'현재 ^{v} (투자 {n}💎 / 2💎마다 +0.01)',
+       multInfo:'현재 ×{v} (투자 {n}💎)', expInfo:'현재 ^{v} (투자 {n}💎 / 2💎마다 +0.01)', hpHead:'🩸 적 HP 감소 (5💎마다 HP^(1/(1+0.001×횟수)))', hpInfo:'현재 적 HP^{v} ({c}회 / 투자 {n}💎)',
        best:'🏆최고 Lv.', expReward:'🔷 20×20 지수 ×{v} (최고 Lv 보상)', capped:'🧱 Lv{n} 도달 — 보상은 여기까지',
        shieldOn:'🛡️ 실드 전개 중 — 이 적에 대한 대미지 95% 감소', noGems:'💎가 부족합니다', bigNum:'너무 큰 수' },
   zh:{ title:'👹 攻击模式', intro:'消除方块攻击敌人！1 digitScore = 1 伤害。<br>每击败一个敌人，它会以<strong>HP×1.25・Lv+1</strong>变强后再次出现。<br>用💎购买强化来挑战吧。',
        gemHave:'持有💎:', multHead:'⚔️ 攻击倍率（1💎 = ×1.1）', expHead:'🔺 攻击指数（2💎 = +0.01）', sevenHead:'🎲 Lv300起的奖励（7×7指数 +0.2）',
        sendBtn:'🌍 登记最高Lv', rankBtn:'🏆 排行榜', startBtn:'⚔️ 开始战斗', close:'关闭',
-       multInfo:'当前 ×{v}（投入 {n}💎）', expInfo:'当前 ^{v}（投入 {n}💎 / 每2💎 +0.01）',
+       multInfo:'当前 ×{v}（投入 {n}💎）', expInfo:'当前 ^{v}（投入 {n}💎 / 每2💎 +0.01）', hpHead:'🩸 敌人HP降低（每5💎 HP^(1/(1+0.001×次数))）', hpInfo:'当前 敌人HP^{v}（{c}次 / 投入 {n}💎）',
        best:'🏆最高Lv.', expReward:'🔷 20×20指数 ×{v} (最高Lv奖励)', capped:'🧱 已达Lv{n} — 奖励到此为止',
        shieldOn:'🛡️ 护盾展开中 — 对该敌人的伤害减少95%', noGems:'💎不足', bigNum:'数值过大' },
 }
@@ -24599,10 +24607,11 @@ function _attackLoad(){
     _attackBestLv    = (r.bestLv === 0 || r.bestLv) ? r.bestLv : 1
     _attackMultGems  = r.multGems  || 0
     _attackExpGems   = r.expGems   || 0
-  } catch(e){ _attackBestLv=1; _attackMultGems=0; _attackExpGems=0 }
+    _attackHpGems    = Math.max(0, Math.floor(Number(r.hpGems) || 0))
+  } catch(e){ _attackBestLv=1; _attackMultGems=0; _attackExpGems=0; _attackHpGems=0 }
 }
 function _attackSave(){
-  try { localStorage.setItem(ATTACK_KEY, JSON.stringify({ bestLv:_attackBestLv, multGems:_attackMultGems, expGems:_attackExpGems })) } catch(e){}
+  try { localStorage.setItem(ATTACK_KEY, JSON.stringify({ bestLv:_attackBestLv, multGems:_attackMultGems, expGems:_attackExpGems, hpGems:_attackHpGems })) } catch(e){}
 }
 
 // 敵をLv1にリセット (モード開始時)
@@ -24610,8 +24619,8 @@ function attackResetEnemy(){
   _attackEnemyShield = false   // 🛡️ リセット時もシールド解除
   _attackShields = []; _attackLastEffDmg = 0
   _attackEnemyLv = 1
-  _attackEnemyMaxHp = ATTACK_BASE_HP
-  _attackEnemyHp = ATTACK_BASE_HP
+  _attackEnemyMaxHp = _attackHpAtLv(1)
+  _attackEnemyHp = _attackEnemyMaxHp
   _updateAttackHud()
 }
 
@@ -24658,15 +24667,15 @@ function attackRecalcFromScratch(){
   let n = 0
   if(isBigNum(dmgLog)){
     // log10(dmg) 自体が BigNum = 天文学的ダメージ。n も BigNum になる
-    n = bnMul(bnSub(dmgLog, Math.log10(ATTACK_HP_SUM_K)), 1 / ATTACK_LOG125)
+    n = bnMul(bnSub(dmgLog, Math.log10(_atkHpK())), 1 / Math.log10(_atkHpG()))
   } else if(isFinite(dmgLog)){
-    const ratioLog = dmgLog - Math.log10(ATTACK_HP_SUM_K)   // log10(dmg/400)
+    const ratioLog = dmgLog - Math.log10(_atkHpK())   // log10(dmg/K) (HP減少なしなら K=400)
     if(ratioLog > 300){
       // dmg/400 が巨大 → +1 は無視できる
-      n = Math.floor(ratioLog / ATTACK_LOG125)
+      n = Math.floor(ratioLog / Math.log10(_atkHpG()))
     } else {
-      const r = Math.pow(10, ratioLog)                       // dmg/400
-      n = Math.floor(Math.log(r + 1) / Math.log(ATTACK_HP_GROWTH))
+      const r = Math.pow(10, ratioLog)                       // dmg/K
+      n = Math.floor(Math.log(r + 1) / Math.log(_atkHpG()))
     }
     if(!(n > 0)) n = 0
   }
@@ -24676,7 +24685,7 @@ function attackRecalcFromScratch(){
   _attackEnemyLv = newLv
   _attackEnemyMaxHp = _attackHpAtLv(newLv)
   // 消費した累計HP S(n) = 400 × (1.25^n - 1)
-  const consumed = bnMul(bnSub(bnPow(ATTACK_HP_GROWTH, n), 1), ATTACK_HP_SUM_K)
+  const consumed = bnMul(bnSub(bnPow(_atkHpG(), n), 1), _atkHpK())
   const rest = bnSub(dmg, consumed)
   _attackEnemyHp = bnSub(_attackEnemyMaxHp, rest)
   // 端数で 0 以下になったら満タン扱い (表示崩れ防止)
@@ -24692,7 +24701,7 @@ function attackDealDamage(){ attackRecalcFromScratch() }
 
 // 👹 指定Lvの敵の最大HP = 100 × 1.25^(Lv-1)
 function _attackHpAtLv(lv){
-  return bnMul(ATTACK_BASE_HP, bnPow(ATTACK_HP_GROWTH, bnSub(lv, 1)))
+  return bnMul(_atkHpB(), bnPow(_atkHpG(), bnSub(lv, 1)))   // 🩸 HP減少の投資があれば HP^(1/(1+0.001×回数))
 }
 
 // 💎で攻撃mult を強化 (1💎 = ×1.1)
@@ -24716,6 +24725,19 @@ window.attackBuyExp = function(n){
   _attackSave(); if(typeof saveDailyBonus==='function') saveDailyBonus()
   if(typeof updateGemBadge==='function') updateGemBadge()
   _updateAttackHud(); _updateAttackBoostUI()
+}
+
+// 💎で敵HPを減らす (5💎ごとに1回: HP^(1/(1+0.001×回数)))
+window.attackBuyHp = function(n){
+  n = Math.max(5, Math.floor((parseInt(n,10)||5) / 5) * 5)
+  if(_currentGems < n){ if(typeof appAlert==='function') appAlert(_atkT('noGems'), {icon:'⚠️'}); return }
+  _currentGems -= n
+  _attackHpGems += n
+  if(typeof _capGems==='function') _capGems()
+  _attackSave(); if(typeof saveDailyBonus==='function') saveDailyBonus()
+  if(typeof updateGemBadge==='function') updateGemBadge()
+  if(isAttackActive()) attackRecalcFromScratch(); else _updateAttackHud()
+  _updateAttackBoostUI()
 }
 
 // 数値フォーマット (📏 BigNum対応)
@@ -24825,6 +24847,8 @@ function _updateAttackBoostUI(){
   const eEl = document.getElementById('attackExpInfo')
   if(mEl) mEl.textContent = _atkT('multInfo', { v: _attackFmtMult(getAttackMult()), n: _attackMultGems })
   if(eEl) eEl.textContent = _atkT('expInfo', { v: getAttackExp().toFixed(2), n: _attackExpGems })
+  const hEl = document.getElementById('attackHpInfo')
+  if(hEl) hEl.textContent = _atkT('hpInfo', { v: getAttackHpPow().toFixed(4), c: getAttackHpCount(), n: _attackHpGems })
   const availEl = document.getElementById('attackGemAvail')
   if(availEl) availEl.textContent = _fmtGem(_currentGems)
   // 🏅 Lv50ごとの指数ボーナス: 取得回数と次のLvまでの残りを表示
@@ -24886,7 +24910,7 @@ window.openAttackBoost = function(){
   try {
     const set = function(id, k, html){ const el = document.getElementById(id); if(el){ if(html) el.innerHTML = _atkT(k); else el.textContent = _atkT(k) } }
     set('atkTitle','title'); set('atkIntro','intro',true); set('atkGemLbl','gemHave')
-    set('atkMultHead','multHead'); set('atkExpHead','expHead'); set('atkSevenHead','sevenHead')
+    set('atkMultHead','multHead'); set('atkExpHead','expHead'); set('atkHpHead','hpHead'); set('atkSevenHead','sevenHead')
     set('atkSendBtn','sendBtn'); set('atkRankBtn','rankBtn'); set('atkStartBtn','startBtn'); set('atkCloseBtn','close')
   } catch(e){}
   if(typeof _updateAttackBoostUI==='function') _updateAttackBoostUI()
@@ -59692,6 +59716,15 @@ window.addEventListener('load', function(){
       <div style="display:flex;gap:8px;">
         <button onclick="attackBuyExp(2)" style="flex:1;background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;border:none;padding:9px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:13px;">2💎</button>
         <button onclick="attackBuyExp(20)" style="flex:1;background:linear-gradient(135deg,#a78bfa,#7c3aed);color:#fff;border:none;padding:9px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:13px;">20💎</button>
+      </div>
+    </div>
+
+    <div style="background:rgba(255,255,255,0.06);border-radius:10px;padding:12px;margin-top:10px;">
+      <div id="atkHpHead" style="font-weight:bold;color:#f87171;font-size:14px;">🩸 敵HP減少（5💎ごとに HP^(1/(1+0.001×回数))）</div>
+      <div id="attackHpInfo" style="font-size:12px;color:#94a3b8;margin:6px 0;">現在 敵HP^1.0000</div>
+      <div style="display:flex;gap:8px;">
+        <button onclick="attackBuyHp(5)" style="flex:1;background:linear-gradient(135deg,#fb7185,#be123c);color:#fff;border:none;padding:9px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:13px;">5💎</button>
+        <button onclick="attackBuyHp(50)" style="flex:1;background:linear-gradient(135deg,#f43f5e,#9f1239);color:#fff;border:none;padding:9px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:13px;">50💎</button>
       </div>
     </div>
 
