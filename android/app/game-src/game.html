@@ -9326,7 +9326,7 @@ let _dmpStats = { plays:0, games:0, best:0, cleared:0, bigClear:0, maxColors:3, 
 // ⚔️ 対戦 (AI 戦だけ数える) 実績カウンタ
 // 🖼️ ノノグラム 実績カウンタ
 let _pcStats = { plays:0, wins:{}, winsTotal:0, noHintWins:0, autoWins:0, filled:0, best:{}, noHint15:0, fast10:0 }
-let _duStats = { plays:0, games:0, wins:{}, winsTotal:0, losses:0, fast:0, promos:0, drops:0, caps:0, hardNoHint:0, perfect:0 }
+let _duStats = { plays:0, games:0, wins:{}, winsTotal:0, losses:0, fast:0, promos:0, drops:0, caps:0, hardNoHint:0, perfect:0, pz:{} }
 let _hbStats = { plays:0, wins:{}, winsTotal:0, autoWins:0, best:{}, guesses:0, fast4:0 }
 let _npStats = { plays:0, wins:{}, winsTotal:0, autoWins:0, noHintWins:0, noMissWins:0, filled:0, best:{}, killerWins:0, memoWins:0, memos:0 }
 let _placingMaxCombo    = 0   // 1回の配置で消した最大数
@@ -10419,6 +10419,12 @@ const ACHIEVEMENTS = [
   { id:'pc_wins_10', tier:'hard', icon:'🏆', check: ()=> (typeof _pcStats!=='undefined') && (_pcStats.winsTotal||0) >= 10 },
   { id:'pc_nohint_15', tier:'extreme', icon:'🧠', check: ()=> (typeof _pcStats!=='undefined') && (_pcStats.noHint15||0) >= 1 },
   { id:'pc_fast_10', tier:'extreme', icon:'⚡', check: ()=> (typeof _pcStats!=='undefined') && (_pcStats.fast10||0) >= 1 },
+  // 🧩 対戦の詰め問題 (末尾に追加)
+  { id:'du_pz_first', tier:'easy', icon:'🧩', check: ()=> (typeof _duPzCount==='function') && _duPzCount(null, 1) >= 1 },
+  { id:'du_pz_beg', tier:'normal', icon:'🧩', check: ()=> (typeof _duPzCount==='function') && _duPzCount('beg', 1) >= 5 },
+  { id:'du_pz_mid', tier:'hard', icon:'🧩', check: ()=> (typeof _duPzCount==='function') && _duPzCount('mid', 1) >= 7 },
+  { id:'du_pz_adv', tier:'extreme', icon:'🧩', check: ()=> (typeof _duPzCount==='function') && _duPzCount('adv', 1) >= 4 },
+  { id:'du_pz_star', tier:'ultra', icon:'🌟', check: ()=> (typeof _duPzCount==='function') && _duPzCount(null, 2) >= 16 },
 ]
 
 // 👹 攻撃モードの最高Lvを Number として取得 (BigNum なら十分大きいとみなす)
@@ -20921,7 +20927,8 @@ function loadAchievements(){
     _kkStats = Object.assign({ plays:0, wins:{}, winsTotal:0, autoWins:0, best:{}, filled:0, perfect:0 }, (raw._kkStats && typeof raw._kkStats === 'object') ? raw._kkStats : {})
     _dmpStats = Object.assign({ plays:0, games:0, best:0, cleared:0, bigClear:0, maxColors:3, itemsUsed:0, boxes:0 }, (raw._dmpStats && typeof raw._dmpStats === 'object') ? raw._dmpStats : {})
     _pcStats = Object.assign({ plays:0, wins:{}, winsTotal:0, noHintWins:0, autoWins:0, filled:0, best:{}, noHint15:0, fast10:0 }, (raw._pcStats && typeof raw._pcStats === 'object') ? raw._pcStats : {})
-    _duStats = Object.assign({ plays:0, games:0, wins:{}, winsTotal:0, losses:0, fast:0, promos:0, drops:0, caps:0, hardNoHint:0, perfect:0 }, (raw._duStats && typeof raw._duStats === 'object') ? raw._duStats : {})
+    _duStats = Object.assign({ plays:0, games:0, wins:{}, winsTotal:0, losses:0, fast:0, promos:0, drops:0, caps:0, hardNoHint:0, perfect:0, pz:{} }, (raw._duStats && typeof raw._duStats === 'object') ? raw._duStats : {})
+    if(!_duStats.pz || typeof _duStats.pz !== 'object' || Array.isArray(_duStats.pz)) _duStats.pz = {}
     _dmStats = Object.assign({ plays:0, games:0, best:0, cleared:0, bigClear:0, maxColors:3, itemsUsed:0 }, (raw._dmStats && typeof raw._dmStats === 'object') ? raw._dmStats : {})
     _hbStats = Object.assign({ plays:0, wins:{}, winsTotal:0, autoWins:0, best:{}, guesses:0, fast4:0 }, (raw._hbStats && typeof raw._hbStats === 'object') ? raw._hbStats : {})
     _npStats = Object.assign({ plays:0, wins:{}, winsTotal:0, autoWins:0, noHintWins:0, noMissWins:0, filled:0, best:{}, killerWins:0, memoWins:0, memos:0 }, (raw._npStats && typeof raw._npStats === 'object') ? raw._npStats : {})
@@ -32037,7 +32044,7 @@ function _duNew(mode, lv, w, hh){
   const h = [_duH0(), _duH0()], rp = {}; rp[_duKey(b, h, 0)] = 1
   return { w:w, ht:hh, mode:(mode === 'pvp' || mode === 'aivai') ? mode : 'ai', lv:Math.max(0, Math.min(4, lv == null ? 2 : lv)), lv0:2, running:false, wHold:[0, 0], b:b, h:h, rep:rp, turn:0, moves:0, pMoves:0, over:null, usedHint:false, lost:0, last:null, sel:null, counted:false }
 }
-function _duPersist(){ if(_du) _hkSave(DU_KEY, { enc:2, w:_du.w, ht:_du.ht, fromEd:!!_du.fromEd, mode:_du.mode, lv:_du.lv, lv0:_du.lv0, wHold:_du.wHold, b:_du.b, h:_du.h, rep:_du.rep, turn:_du.turn, moves:_du.moves, pMoves:_du.pMoves, over:_du.over, usedHint:_du.usedHint, lost:_du.lost, last:_du.last, counted:_du.counted }) }
+function _duPersist(){ if(_du) _hkSave(DU_KEY, { enc:2, w:_du.w, ht:_du.ht, fromEd:!!_du.fromEd, mode:_du.mode, lv:_du.lv, lv0:_du.lv0, wHold:_du.wHold, b:_du.b, h:_du.h, rep:_du.rep, turn:_du.turn, moves:_du.moves, pMoves:_du.pMoves, over:_du.over, usedHint:_du.usedHint, lost:_du.lost, last:_du.last, counted:_du.counted, pz:_du.pz || null, pzFail:!!_du.pzFail }) }
 function _duRestore(){
   const o = _hkLoad(DU_KEY)
   const W = o ? _duSz(o.w || 7) : 7, H = o ? _duSz(o.ht || 7) : 7
@@ -32054,7 +32061,7 @@ function _duRestore(){
   const tk = _duKey(b, h, o.turn ? 1 : 0); if(!rp[tk]) rp[tk] = 1
   const lvOf = function(x){ x = Math.floor(x); return isNaN(x) ? 2 : Math.max(0, Math.min(4, x)) }
   return { w:W, ht:H, mode:(o.mode === 'pvp' || o.mode === 'aivai') ? o.mode : 'ai', lv:lvOf(o.lv), lv0:lvOf(o.lv0), running:false, wHold:Array.isArray(o.wHold) ? [Math.floor(o.wHold[0]) || 0, Math.floor(o.wHold[1]) || 0] : [0, 0], b:b, h:h, rep:rp, turn:o.turn ? 1 : 0, moves:Math.max(0, Math.floor(o.moves || 0)), pMoves:Math.max(0, Math.floor(o.pMoves || 0)),
-    over:(o.over === 0 || o.over === 1) ? o.over : null, usedHint:!!o.usedHint, fromEd:!!o.fromEd, lost:Math.max(0, Math.floor(o.lost || 0)), last:Array.isArray(o.last) ? o.last : null, sel:null, counted:!!o.counted }
+    over:(o.over === 0 || o.over === 1) ? o.over : null, usedHint:!!o.usedHint, fromEd:!!o.fromEd, lost:Math.max(0, Math.floor(o.lost || 0)), last:Array.isArray(o.last) ? o.last : null, sel:null, counted:!!o.counted, pz:_duPzValid(o.pz), pzFail:!!o.pzFail }
 }
 // 1つのコマが行けるマス
 function _duTargets(b, i){
@@ -32232,6 +32239,151 @@ const _DU_X_TXT = {
   zh:{ normal:'标准', pickW:'📐 棋盘宽度', pickH:'📐 棋盘高度', size:'📐 棋盘', wide:'宽', tall:'高', sizeNoAch:'📐 7×7 以外大小的对战不计入成就', confirmSize:'改变棋盘大小会开始新的对战。确定吗？', lv0:'😈 最差', aivai:'🤖 vs 🤖 AI', blue:'🔵 蓝AI', red:'🔴 红AI', start:'▶ 开始', stop:'⏸ 停止', press:'按「▶ 开始」后开始', worstNoAch:'😈 与最差AI的对战不计入成就', edAa:'▶ 从此局面 🤖 vs 🤖', aaTap:'🤖 vs 🤖 中由 AI 互相对弈' },
 }
 function _duXT(k){ return _hkTx(_DU_X_TXT, k) }
+// 🧩 詰め問題: 7×7 の決まった局面から、決められた手数 (相手の手も数える) で相手の 7 を詰ませる
+//   問題はルールの部分で解けることと、最初の手が1つだけなことを確かめてある (上級は ☆ 入り)
+const DU_PZ = {
+  beg:[{id:'b1',b:[5,21,10,39,23,3,29,38,46,7],h:[2,1,4,1],hd:[]},{id:'b2',b:[12,39,16,2,17,38,25,3,26,50,27,20,35,7],h:[5,1,6,1],hd:[]},{id:'b3',b:[0,20,10,39,12,51,24,1,25,6,33,54,45,7],h:[2,1,5,1],hd:[]},{id:'b4',b:[4,36,5,39,6,33,18,21,20,51,44,7],h:[3,1,5,1],hd:[]},{id:'b5',b:[12,39,19,35,20,4,25,20,42,7],h:[4,1,6,1],hd:[]}],
+  mid:[{id:'m1',b:[1,54,2,39,4,35,16,6,21,34,23,3,43,7],h:[2,1,3,1],hd:[]},{id:'m2',b:[2,22,7,39,14,36,16,38,28,33,30,21,46,1,48,7],h:[3,1,6,1],hd:[]},{id:'m3',b:[7,6,9,39,22,2,25,37,29,22,39,7],h:[4,1,6,1],hd:[]},{id:'m4',b:[2,39,4,21,7,34,15,6,37,7],h:[5,2],hd:[]},{id:'m5',b:[2,17,8,39,18,6,26,2,28,37,37,7],h:[4,1,6,1],hd:[]},{id:'m6',b:[9,39,18,49,28,19,33,4,35,7,39,5],h:[3,1,4,1,8,1],hd:[]},{id:'m7',b:[11,39,16,6,34,37,37,7],h:[4,1,5,1,8,1],hd:[]}],
+  adv:[{id:'a1',b:[10,39,11,33,12,38,19,2,22,37,29,2,47,7],h:[3,1,4,1,8,1],hd:[]},{id:'a2',b:[11,39,19,40,20,17,26,34,30,22,31,34,36,7],h:[3,1,4,1,8,1],hd:[]},{id:'a3',b:[8,39,9,53,28,5,33,5,45,7],h:[3,2,8,1],hd:[]},{id:'a4',b:[3,17,11,39,16,33,20,34,23,37,44,7],h:[5,1,6,1,8,1],hd:[]}],
+}
+const _DU_PZ_TXT = {
+  ja:{ btn:'🧩 詰め問題', title:'🧩 詰め問題', note:'決められた手数で相手の 7 を詰ませよう。あなたは下の青で、先に指します。手数は相手の手も数えます (3手詰め = あなた → 相手 → あなた)。相手は一番長く逃げる手を指します。\n★ = ヒントなしでクリア / ✓ = ヒントを使ってクリア',
+       beg:'初級', mid:'中級', adv:'上級', n1:'1手詰め', n3:'3手詰め', n5:'5手詰め・☆あり', prog:'クリア {c} / {t}', left:'あなたの残り手数: {n}',
+       ok:'🎉 正解! {p} をクリアしました', okStar:'(ヒントなしで ★ クリア)', okHint:'(ヒントを使ったので ✓ クリア)', fail:'❌ 決められた手数で詰ませられませんでした ({m})',
+       retry:'🔁 やり直す', next:'▶ 次の問題', close:'閉じる', hintNote:'※ ヒントを使うと、この問題は ★ ではなく ✓ でクリアになります',
+       confirm:'いまの対戦をやめて、詰め問題を始めますか？', solved:'🏁 詰み! 正解です', failed:'🏁 手数切れ', allDone:'🎉 この難しさの問題をすべてクリアしました!' },
+  en:{ btn:'🧩 Mate puzzles', title:'🧩 Mate puzzles', note:'Checkmate the enemy 7 within the given number of moves. You are blue at the bottom and move first. Moves count both sides (a 3-move mate = you → enemy → you). The enemy plays the reply that holds out longest.\n★ = cleared without hints / ✓ = cleared with a hint',
+       beg:'Beginner', mid:'Intermediate', adv:'Advanced', n1:'1-move mate', n3:'3-move mate', n5:'5-move mate · with ☆', prog:'Cleared {c} / {t}', left:'Your moves left: {n}',
+       ok:'🎉 Correct! You cleared {p}', okStar:'(★ cleared without hints)', okHint:'(✓ cleared, because you used a hint)', fail:'❌ You could not checkmate within the given moves ({m})',
+       retry:'🔁 Try again', next:'▶ Next puzzle', close:'Close', hintNote:'* Using a hint clears this puzzle as ✓ instead of ★',
+       confirm:'Quit this duel and start a mate puzzle?', solved:'🏁 Checkmate! Correct', failed:'🏁 Out of moves', allDone:'🎉 You cleared every puzzle at this level!' },
+  ko:{ btn:'🧩 외통 문제', title:'🧩 외통 문제', note:'정해진 수 안에 상대의 7을 외통으로 만드세요. 당신은 아래쪽 파랑이고 먼저 둡니다. 수는 상대의 수도 셉니다 (3수 외통 = 나 → 상대 → 나). 상대는 가장 오래 버티는 수를 둡니다.\n★ = 힌트 없이 클리어 / ✓ = 힌트를 써서 클리어',
+       beg:'초급', mid:'중급', adv:'상급', n1:'1수 외통', n3:'3수 외통', n5:'5수 외통·☆ 있음', prog:'클리어 {c} / {t}', left:'내 남은 수: {n}',
+       ok:'🎉 정답! {p} 클리어', okStar:'(힌트 없이 ★ 클리어)', okHint:'(힌트를 써서 ✓ 클리어)', fail:'❌ 정해진 수 안에 외통으로 만들지 못했습니다 ({m})',
+       retry:'🔁 다시 하기', next:'▶ 다음 문제', close:'닫기', hintNote:'※ 힌트를 쓰면 이 문제는 ★ 대신 ✓ 로 클리어됩니다',
+       confirm:'지금 대전을 그만두고 외통 문제를 시작할까요?', solved:'🏁 외통! 정답입니다', failed:'🏁 수 초과', allDone:'🎉 이 난이도의 문제를 모두 클리어했습니다!' },
+  zh:{ btn:'🧩 将死题', title:'🧩 将死题', note:'在规定步数内将死对方的 7。你是下方的蓝色，先走。步数也算对方的步 (3步将死 = 你 → 对方 → 你)。对方会走最能拖延的一步。\n★ = 不用提示通关 / ✓ = 使用提示通关',
+       beg:'初级', mid:'中级', adv:'高级', n1:'1步将死', n3:'3步将死', n5:'5步将死·有☆', prog:'通关 {c} / {t}', left:'你剩余的步数: {n}',
+       ok:'🎉 正解! 通关 {p}', okStar:'(未用提示 ★ 通关)', okHint:'(使用了提示，✓ 通关)', fail:'❌ 没能在规定步数内将死 ({m})',
+       retry:'🔁 重来', next:'▶ 下一题', close:'关闭', hintNote:'※ 使用提示后，此题会以 ✓ 而不是 ★ 通关',
+       confirm:'放弃当前对战并开始将死题吗？', solved:'🏁 将死! 回答正确', failed:'🏁 步数用完', allDone:'🎉 这个难度的题目全部通关了!' },
+}
+function _duPzT(k){ return _hkTx(_DU_PZ_TXT, k) }
+const DU_PZ_G = ['beg', 'mid', 'adv']
+function _duPzPly(g){ return g === 'adv' ? 5 : g === 'mid' ? 3 : 1 }
+function _duPzName(g, i){ return _duPzT(g) + ' ' + (i + 1) + ' (' + _duPzT('n' + _duPzPly(g)) + ')' }
+function _duPzValid(p){ if(!p || typeof p !== 'object' || !DU_PZ[p.g]) return null; const i = Math.floor(p.i); if(!(i >= 0 && i < DU_PZ[p.g].length)) return null; return { g:p.g, i:i, lim:(_duPzPly(p.g) + 1) / 2 } }
+// クリアした数 (mk 1 = ✓ 以上 / 2 = ★)。g が null なら全部
+function _duPzCount(g, mk){
+  const st = (typeof _duStats !== 'undefined' && _duStats && _duStats.pz) || {}
+  let n = 0
+  ;(g ? [g] : DU_PZ_G).forEach(function(k){ DU_PZ[k].forEach(function(p){ if((st[p.id] || 0) >= mk) n++ }) })
+  return n
+}
+function _duPzNext(g, i){
+  if(i + 1 < DU_PZ[g].length) return [g, i + 1]
+  const k = DU_PZ_G.indexOf(g) + 1
+  return k < DU_PZ_G.length ? [DU_PZ_G[k], 0] : null
+}
+// 王手だけで k 手以内 (先に指す側 = プレイヤー1 の手の数) に詰ませられる最初の手 (なければ null)
+function _duPzMate(b, h, k){
+  const ms = _duLegal(b, h, 0, null)
+  for(let x=0;x<ms.length;x++){
+    const m = ms[x], u = _duDo(b, h, 0, m)
+    let ok = false
+    if(_duInCheck(b, 1)){
+      const rs = _duLegal(b, h, 1, null)
+      if(!rs.length) ok = true
+      else if(k > 1){
+        ok = true
+        for(let y=0;y<rs.length && ok;y++){ const u2 = _duDo(b, h, 1, rs[y]); if(!_duPzMate(b, h, k - 1)) ok = false; _duUndo(b, h, 1, rs[y], u2) }
+      }
+    }
+    _duUndo(b, h, 0, m, u)
+    if(ok) return m
+  }
+  return null
+}
+// 相手 (プレイヤー2) の応手: 残りの手数で詰まない手 > 一番長くかかる手。同じなら価値の高いコマを取る手
+function _duPzReply(D){
+  const b = D.b, h = D.h, left = Math.max(1, D.pz.lim - D.pMoves)
+  const rs = _duLegal(b, h, 1, D.rep); if(!rs.length) return null
+  const val = function(r){ const c = b[r[1]]; return c ? ((c & 16) ? DU_PVAL[c & 15] : DU_VAL[c & 15]) : 0 }
+  rs.sort(function(x, y){ return val(y) - val(x) })
+  let best = rs[0], bd = -1
+  for(let x=0;x<rs.length;x++){
+    const r = rs[x], u = _duDo(b, h, 1, r)
+    let d = 99
+    for(let k=1;k<=left;k++){ if(_duPzMate(b, h, k)){ d = k; break } }
+    _duUndo(b, h, 1, r, u)
+    if(d > bd){ bd = d; best = r }
+    if(d === 99) break
+  }
+  return best
+}
+window.duelPzClose = function(){ const o = document.getElementById('duPzPicker'); if(o) o.remove() }
+window.duelPzOpen = function(){
+  duelPzClose()
+  const st = _duStats.pz || {}, cur = _du && _du.pz
+  const o = document.createElement('div'); o.id = 'duPzPicker'
+  o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;'
+  o.onclick = function(e){ if(e.target === o) duelPzClose() }
+  let h = '<div style="background:#1e293b;border-radius:12px;padding:14px;max-width:380px;width:100%;max-height:85vh;overflow:auto;box-sizing:border-box;color:#e2e8f0;">'
+    + '<div style="font-weight:bold;font-size:16px;margin-bottom:6px;">' + _duPzT('title') + '</div>'
+    + '<div style="font-size:12px;color:#94a3b8;margin-bottom:6px;white-space:pre-line;">' + _duPzT('note') + '</div>'
+    + '<div id="duPzProg" style="font-size:13px;color:#fde68a;font-weight:bold;margin-bottom:6px;">' + _duPzT('prog').replace('{c}', _duPzCount(null, 1)).replace('{t}', 16) + ' (★ ' + _duPzCount(null, 2) + ')</div>'
+  const col = { beg:'#22c55e', mid:'#f59e0b', adv:'#ef4444' }
+  DU_PZ_G.forEach(function(g){
+    h += '<div style="margin-top:8px;font-weight:bold;font-size:14px;color:' + col[g] + ';">' + _duPzT(g) + ' — ' + _duPzT('n' + _duPzPly(g)) + ' <span style="font-size:12px;color:#94a3b8;">(' + _duPzCount(g, 1) + '/' + DU_PZ[g].length + ')</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">'
+    DU_PZ[g].forEach(function(p, i){
+      const mk = st[p.id] || 0, on = cur && cur.g === g && cur.i === i
+      h += '<button data-pz="' + p.id + '" onclick="duelPzPick(\'' + g + '\',' + i + ')" style="min-width:52px;padding:7px 9px;border-radius:8px;cursor:pointer;font-size:14px;font-weight:bold;border:' + (on ? '2px solid #fde68a' : '2px solid transparent') + ';'
+        + (mk >= 2 ? 'background:#ca8a04;color:#fff;' : mk === 1 ? 'background:#15803d;color:#fff;' : 'background:#334155;color:#cbd5e1;') + '">' + (i + 1) + (mk >= 2 ? ' ★' : mk === 1 ? ' ✓' : '') + '</button>'
+    })
+    h += '</div>'
+  })
+  h += '<button onclick="duelPzClose()" style="margin-top:12px;width:100%;padding:8px;border:none;border-radius:8px;background:#475569;color:#fff;cursor:pointer;">' + _duPzT('close') + '</button></div>'
+  o.innerHTML = h; document.body.appendChild(o)
+}
+window.duelPzPick = function(g, i){ duelPzClose(); duelPzStart(g, i) }
+window.duelPzStart = function(g, i, force){
+  const P = DU_PZ[g] && DU_PZ[g][i]; if(!P) return
+  if(!force && _du && !_du.pz && _du.over == null && _du.moves > 0 && typeof appConfirm === 'function'){ appConfirm(_duPzT('confirm'), function(){ duelPzStart(g, i, true) }, { icon:'🧩' }); return }
+  clearTimeout(_duTimer)
+  if(_duEd){ _duEdSave(); _duEd = null }
+  const G = _duNew('ai', 2, 7, 7)
+  G.b = new Array(DU_NN).fill(0); for(let k=0;k<P.b.length;k+=2) G.b[P.b[k]] = P.b[k + 1]
+  G.h = [_duH0(), _duH0()]
+  for(let k=0;k<P.h.length;k+=2) G.h[0][P.h[k]] = P.h[k + 1]
+  for(let k=0;k<P.hd.length;k+=2) G.h[1][P.hd[k]] = P.hd[k + 1]
+  G.pz = { g:g, i:i, lim:(_duPzPly(g) + 1) / 2 }
+  G.rep = {}; G.rep[_duKey(G.b, G.h, 0)] = 1
+  _du = G; _duPersist(); _duRender()
+}
+window.duelPzRetry = function(){ if(_du && _du.pz) duelPzStart(_du.pz.g, _du.pz.i, true) }
+window.duelPzNextBtn = function(){ if(!_du || !_du.pz) return; const n = _duPzNext(_du.pz.g, _du.pz.i); if(n) duelPzStart(n[0], n[1], true) }
+// 詰み (w = 0) か 手数切れ (w = 1)
+function _duPzEnd(w){
+  const D = _du, pz = D.pz, P = DU_PZ[pz.g][pz.i]
+  D.over = w; D.sel = null; D.pzFail = w !== 0; D.thinking = false
+  let msg, nx = null
+  if(w === 0){
+    _duStats.pz = _duStats.pz || {}
+    const before = _duPzCount(pz.g, 1), mk = D.usedHint ? 1 : 2
+    if(mk > (_duStats.pz[P.id] || 0)) _duStats.pz[P.id] = mk
+    msg = _duPzT('ok').replace('{p}', _duPzName(pz.g, pz.i)) + '\n' + (D.usedHint ? _duPzT('okHint') : _duPzT('okStar'))
+    if(before < DU_PZ[pz.g].length && _duPzCount(pz.g, 1) === DU_PZ[pz.g].length) msg += '\n\n' + _duPzT('allDone')
+    nx = _duPzNext(pz.g, pz.i)
+    _hkAch()
+  } else msg = _duPzT('fail').replace('{m}', _duPzT('n' + _duPzPly(pz.g)))
+  _duPersist(); _duRender()
+  setTimeout(function(){
+    if(typeof appConfirm !== 'function'){ alert(msg); return }
+    if(w === 0 && !nx){ appAlert(msg, { icon:'🧩' }); return }
+    appConfirm(msg, function(){ if(w === 0) duelPzStart(nx[0], nx[1], true); else duelPzStart(pz.g, pz.i, true) }, { icon:'🧩', yesText:w === 0 ? _duPzT('next') : _duPzT('retry'), noText:_duPzT('close') })
+  }, 60)
+}
+function _duPzLabel(){ return '🧩 ' + _duPzName(_du.pz.g, _du.pz.i) }
 function _duLvName(l){ return l === 0 ? _duXT('lv0') : (l === 4 ? '🧠 ' : '') + _duT('lv' + l) }
 // 最悪AI の読み: 点数は me (最悪AI) から見たもの。どちらの番でも小さい方を選ぶ
 function _duWorstS(b, h, turn, me, d, ctx){
@@ -32327,7 +32479,7 @@ window.duelHand = function(o, t){
 function _duPlay(m){
   const o = _du.turn, b = _du.b, from = m[0] >= 0 ? b[m[0]] : 0
   _duUse(_du)
-  const isAi = _du.mode === 'ai', rec = isAi && !_du.fromEd && _du.lv !== 0 && _duIs77()   // 譜面編集から始めた対戦・最悪AI 戦・7×7 以外は数えない
+  const isAi = _du.mode === 'ai', rec = isAi && !_du.fromEd && !_du.pz && _du.lv !== 0 && _duIs77()   // 譜面編集から始めた対戦・最悪AI 戦・7×7 以外は数えない
   if(_duSideLv(o) === 0){ _du.wHold = _du.wHold || [0, 0]; const held = DU_HT.some(function(t){ return b && _du.h[o][t] > 0 }); _du.wHold[o] = (m[0] < 0 || !held) ? 0 : _du.wHold[o] + 1 }   // 😈 持ち駒を置かずに指した数
   if(rec && o === 0 && !_du.counted){ _du.counted = true; _duStats.plays = (_duStats.plays || 0) + 1 }
   const u = _duDo(b, _du.h, o, m), cap = u[0]
@@ -32345,6 +32497,7 @@ function _duPlay(m){
   _du.turn = 1 - o
   const _k = _duKey(b, _du.h, _du.turn); _du.rep[_k] = (_du.rep[_k] || 0) + 1   // 千日手の数え
   if(!_duLegal(b, _du.h, _du.turn, _du.rep).length){ _duEnd(o); return }   // 指せる手がない = 詰み
+  if(_du.pz && o === 0 && _du.pMoves >= _du.pz.lim){ _duPzEnd(1); return }   // 🧩 詰め問題: 手数切れ
   _duPersist(); _duRender()
   if(rec) _hkAch()
   if(_duIsAiTurn()) _duAiGo()
@@ -32357,12 +32510,13 @@ function _duAiGo(){
     if(!_du || !_duHere()){ if(_du) _du.thinking = false; return }
     let m = null
     _duUse(_du); const o = _du.turn, lv = _duSideLv(o)
-    try { m = _duBestMove(_du.b, _du.h, o, lv, _du.rep, lv === 0 && (_du.wHold || [0, 0])[o] >= DU_WORST_HOLD) } catch(e){ console.error('duel ai', e) }
+    try { m = (_du.pz && o === 1) ? _duPzReply(_du) : _duBestMove(_du.b, _du.h, o, lv, _du.rep, lv === 0 && (_du.wHold || [0, 0])[o] >= DU_WORST_HOLD) } catch(e){ console.error('duel ai', e) }
     _du.thinking = false
     if(m && _duIsAiTurn() && _du.turn === o) _duPlay(m); else _duRender()
   }, _du.mode === 'aivai' ? 600 : 350)
 }
 function _duEnd(w){
+  if(_du.pz){ _duPzEnd(w); return }
   _du.over = w; _du.sel = null
   let msg
   if(_du.mode === 'aivai'){ _du.running = false; msg = _duT('win').replace('{n}', _duName(w)).replace('{m}', _du.moves) }
@@ -32410,7 +32564,7 @@ function _duHintMsg(D, o, m){
   _duUndo(b, h, o, m, u)
   return _duT('hTitle') + '\n' + s + (tags.length ? '\n(' + tags.join(' / ') + ')' : '')
     + '\n⚖️ ' + _duT('judge') + ': ' + (Math.abs(jv) >= 80000 ? (jv > 0 ? '+' : '-') + _duT('mate') : (x > 0 ? '+' : '') + x.toFixed(1))
-    + (D.mode === 'ai' ? '\n\n' + _duT('hintNoAch2') : '')
+    + (D.mode === 'ai' ? '\n\n' + (D.pz ? _duPzT('hintNote') : _duT('hintNoAch2')) : '')
 }
 // 🧠 最強は「つよい」AI に勝つと解禁 (ヒントを使って勝っても解禁する。実績はもらえない)
 function _duLv4Open(){ return ((_duStats.wins || {})[3] || 0) >= 1 || _duStats.lv4Open === true }
@@ -32489,12 +32643,14 @@ function _duRender(){
   }
   try { if(typeof itemButtonsDiv!=='undefined' && itemButtonsDiv) itemButtonsDiv.innerHTML='' } catch(e){}
   const it = [(_du.mode === 'ai' ? _duT('ai') + ' (' + _duLvName(_du.lv) + ')' : _du.mode === 'aivai' ? _duXT('aivai') : _duT('pvp')), _duT('moves') + ': ' + _du.moves]
+  if(_du.pz){ it[0] = _duPzLabel(); if(_du.over == null) it.push('🎯 ' + _duPzT('left').replace('{n}', Math.max(0, _du.pz.lim - _du.pMoves))) }
   if(!_duIs77()) it.push('📐 ' + DU_W + '×' + DU_H)
   if(_du.mode === 'aivai' && !_du.running && _du.over == null) it.push('<span style="color:#f59e0b;font-weight:bold;">' + _duXT('press') + '</span>')
-  if(_du.over != null) it.push('🏁 ' + (_du.mode === 'ai' ? (_du.over === 0 ? _duT('winYou') : _duT('lose')) : _duT('win').replace('{n}', _duName(_du.over))).replace('{m}', _du.moves))
+  if(_du.over != null && _du.pz) it.push(_du.over === 0 ? _duPzT('solved') : _duPzT('failed'))
+  else if(_du.over != null) it.push('🏁 ' + (_du.mode === 'ai' ? (_du.over === 0 ? _duT('winYou') : _duT('lose')) : _duT('win').replace('{n}', _duName(_du.over))).replace('{m}', _du.moves))
   else { it.push((_du.thinking ? _duT('thinking') : '▶ ' + _duName(_du.turn) + ' ' + _duT('turn'))); if(chk) it.push('⚠️ ' + _duT('check')) }
   // ⚖️ 判定 (+ = プレイヤー1 有利 / - = プレイヤー2・AI 有利)
-  if(_du.over == null){
+  if(_du.over == null && !_du.pz){
     const jk = _duKey(_du.b, _du.h, _du.turn)
     if(_du._jk !== jk){ _du._jk = jk; _du._jv = _duJudge(_du.b, _du.h, _du.turn, _du.rep) }
     const jv = _du._jv, big = Math.abs(jv) >= 80000, x = big ? 0 : Math.round(jv) / 10
@@ -32502,7 +32658,7 @@ function _duRender(){
     const who = (big || Math.abs(x) >= 0.5) ? _duName(jv > 0 ? 0 : 1) + ' ' + _duT('adv') : _duT('even')
     it.push('<span id="duJudge" data-v="' + jv + '" style="color:' + (big || Math.abs(x) >= 0.5 ? (jv > 0 ? '#2563eb' : '#dc2626') : 'inherit') + ';font-weight:bold;">⚖️ ' + _duT('judge') + ': ' + num + ' (' + who + ')</span>')
   }
-  if(_du.mode === 'ai' && _duStats.winsTotal) it.push('🏆 ' + _duStats.winsTotal)
+  if(_du.mode === 'ai' && !_du.pz && _duStats.winsTotal) it.push('🏆 ' + _duStats.winsTotal)
   _hkScore(it)   // 遊び方・コマの動きは「説明」(本家 → ⚔️ 対戦) にある
   _honkeRenderControls()
 }
@@ -33079,7 +33235,7 @@ window._HKX.duel = {
     D.thinking = true; _duRender()
     setTimeout(function(){
       let m = null
-      _duUse(D); try { m = _duBestMove(D.b, D.h, o, 4, D.rep) } catch(e){ console.error('duel hint', e) }
+      _duUse(D); try { m = (D.pz && o === 0 ? _duPzMate(D.b.slice(), [D.h[0].slice(), D.h[1].slice()], Math.max(1, D.pz.lim - D.pMoves)) : null) || _duBestMove(D.b, D.h, o, 4, D.rep) } catch(e){ console.error('duel hint', e) }
       D.thinking = false
       if(_du !== D || !m){ if(_duHere()) _duRender(); return }
       D.usedHint = true
@@ -33094,8 +33250,13 @@ window._HKX.duel = {
   controls:function(btn){
     if(_duEd) return _duEdControls(btn)
     let h = _duHandHtml(1) + _duHandHtml(0)
-    h += '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;"><button id="duPvp" onclick="duelNew(\'pvp\')" style="' + btn(_du && _du.mode === 'pvp') + '">' + _duT('pvp') + '</button><button id="duAi" onclick="duelNew(\'ai\')" style="' + btn(_du && _du.mode === 'ai') + '">' + _duT('ai') + '</button><button id="duAa" onclick="duelNew(\'aivai\')" style="' + btn(_du && _du.mode === 'aivai') + '">' + _duXT('aivai') + '</button></div>'
-    if(_du && _du.mode === 'ai'){
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;"><button id="duPvp" onclick="duelNew(\'pvp\')" style="' + btn(_du && _du.mode === 'pvp') + '">' + _duT('pvp') + '</button><button id="duAi" onclick="duelNew(\'ai\')" style="' + btn(_du && _du.mode === 'ai' && !_du.pz) + '">' + _duT('ai') + '</button><button id="duAa" onclick="duelNew(\'aivai\')" style="' + btn(_du && _du.mode === 'aivai') + '">' + _duXT('aivai') + '</button></div>'
+    if(_du && _du.pz){
+      h += '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;"><span style="font-size:12px;color:#fde68a;font-weight:bold;">' + _duPzLabel() + '</span>'
+        + '<button id="duPzRetry" onclick="duelPzRetry()" style="' + btn(false) + '">' + _duPzT('retry') + '</button>'
+        + (_duPzNext(_du.pz.g, _du.pz.i) ? '<button id="duPzNext" onclick="duelPzNextBtn()" style="' + btn(false) + '">' + _duPzT('next') + '</button>' : '') + '</div>'
+    }
+    if(_du && _du.mode === 'ai' && !_du.pz){
       h += '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;"><span style="font-size:12px;color:#e5e7eb;font-weight:bold;">🤖 ' + _duT('lv') + ':</span>'
       ;[0, 1, 2, 3, 4].forEach(function(l){ const lk = l === 4 && !_duLv4Open(); h += '<button id="duLv' + l + '" onclick="duelNew(\'ai\',' + l + ')" style="' + btn(_du.lv === l) + (lk ? 'opacity:0.55;' : '') + '">' + (lk ? '🔒 ' + _duT('lv4') : _duLvName(l)) + '</button>' })
       h += '</div>'
@@ -33109,7 +33270,8 @@ window._HKX.duel = {
       h += '<div style="display:flex;gap:6px;justify-content:center;"><button id="duAaRun" onclick="duelAaRun()" style="' + btn(_du.running) + 'min-width:120px;">' + (_du.running ? _duXT('stop') : _duXT('start')) + '</button></div>'
     }
     const eo = _duEdOpen()
-    return h + '<div style="display:flex;gap:6px;justify-content:center;"><button id="duNew" onclick="duelNew()" style="' + btn(false) + '">' + _duT('newG') + '</button>'
+    return h + '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;"><button id="duNew" onclick="duelNew()" style="' + btn(false) + '">' + _duT('newG') + '</button>'
+      + '<button id="duPz" onclick="duelPzOpen()" style="' + btn(!!(_du && _du.pz)) + '">' + _duPzT('btn') + '</button>'
       + '<button id="duEdit" onclick="duelEdit()" style="' + btn(false) + (eo ? '' : 'opacity:0.55;') + '">' + (eo ? '' : '🔒 ') + _duEdT('edit') + '</button></div>'
   }
 }
@@ -49452,6 +49614,11 @@ const I18N = {
     ach_name_du_hard_nohint:'🧠 ヒントなしで撃破', ach_desc_du_hard_nohint:'ヒントを使わずに「つよい」AI に3回勝つ',
     ach_name_du_perfect:'👑 完封', ach_desc_du_perfect:'コマを1つも取られずに「つよい」AI に勝つ',
     ach_name_du_win_4:'🧠 最強AIに勝利', ach_desc_du_win_4:'対戦で「最強」AI に勝つ',
+    ach_name_du_pz_first:'🧩 はじめての詰め', ach_desc_du_pz_first:'対戦の詰め問題を1問クリアする',
+    ach_name_du_pz_beg:'🧩 初級クリア', ach_desc_du_pz_beg:'詰め問題の初級5問をすべてクリアする',
+    ach_name_du_pz_mid:'🧩 中級クリア', ach_desc_du_pz_mid:'詰め問題の中級7問をすべてクリアする',
+    ach_name_du_pz_adv:'🧩 上級クリア', ach_desc_du_pz_adv:'詰め問題の上級4問をすべてクリアする',
+    ach_name_du_pz_star:'🌟 詰め名人', ach_desc_du_pz_star:'詰め問題16問をすべてヒントなしでクリアする (全部 ★)',
     ach_name_uz_unlock:'🌀 うずまき解禁', ach_desc_uz_unlock:'「どんどん消そう」を4色でクリアして、うずまきを解禁する',
     ach_name_uz_first:'🌀 はじめてのうずまき', ach_desc_uz_first:'うずまきを初めて遊ぶ',
     ach_name_uz_best_500:'🌀 うずまき500', ach_desc_uz_best_500:'うずまきの1ゲームで破壊数500 (自動なし)',
@@ -51941,6 +52108,11 @@ const I18N = {
     ach_name_du_hard_nohint:'🧠 No-Hint Victory', ach_desc_du_hard_nohint:'Beat the Hard AI 3 times without using a hint',
     ach_name_du_perfect:'👑 Flawless', ach_desc_du_perfect:'Beat the Hard AI without losing a single piece',
     ach_name_du_win_4:'🧠 Master AI Beaten', ach_desc_du_win_4:'Beat the Master AI in Duel',
+    ach_name_du_pz_first:'🧩 First Mate Puzzle', ach_desc_du_pz_first:'Clear one Duel mate puzzle',
+    ach_name_du_pz_beg:'🧩 Beginner Puzzles', ach_desc_du_pz_beg:'Clear all 5 Beginner mate puzzles',
+    ach_name_du_pz_mid:'🧩 Intermediate Puzzles', ach_desc_du_pz_mid:'Clear all 7 Intermediate mate puzzles',
+    ach_name_du_pz_adv:'🧩 Advanced Puzzles', ach_desc_du_pz_adv:'Clear all 4 Advanced mate puzzles',
+    ach_name_du_pz_star:'🌟 Mate Master', ach_desc_du_pz_star:'Clear all 16 mate puzzles without hints (all ★)',
     ach_name_uz_unlock:'🌀 Whirlpool Unlocked', ach_desc_uz_unlock:'Clear "Clear Them All" with 4 colors to unlock Whirlpool',
     ach_name_uz_first:'🌀 First Whirlpool', ach_desc_uz_first:'Play Whirlpool for the first time',
     ach_name_uz_best_500:'🌀 Whirlpool 500', ach_desc_uz_best_500:'Break 500 in one Whirlpool game (no auto)',
@@ -53975,6 +54147,11 @@ const I18N = {
     ach_name_du_hard_nohint:'🧠 힌트 없이 격파', ach_desc_du_hard_nohint:'힌트 없이 「강함」 AI 3번 이기기',
     ach_name_du_perfect:'👑 완봉', ach_desc_du_perfect:'말을 하나도 잃지 않고 「강함」 AI 이기기',
     ach_name_du_win_4:'🧠 최강 AI 격파', ach_desc_du_win_4:'대전에서 「최강」 AI 이기기',
+    ach_name_du_pz_first:'🧩 첫 외통 문제', ach_desc_du_pz_first:'대전의 외통 문제를 1개 클리어하기',
+    ach_name_du_pz_beg:'🧩 초급 클리어', ach_desc_du_pz_beg:'외통 문제 초급 5개를 모두 클리어하기',
+    ach_name_du_pz_mid:'🧩 중급 클리어', ach_desc_du_pz_mid:'외통 문제 중급 7개를 모두 클리어하기',
+    ach_name_du_pz_adv:'🧩 상급 클리어', ach_desc_du_pz_adv:'외통 문제 상급 4개를 모두 클리어하기',
+    ach_name_du_pz_star:'🌟 외통 명인', ach_desc_du_pz_star:'외통 문제 16개를 모두 힌트 없이 클리어하기 (전부 ★)',
     ach_name_uz_unlock:'🌀 소용돌이 해금', ach_desc_uz_unlock:'「계속 지우자」를 4색으로 클리어해서 소용돌이 해금',
     ach_name_uz_first:'🌀 첫 소용돌이', ach_desc_uz_first:'소용돌이를 처음 플레이',
     ach_name_uz_best_500:'🌀 소용돌이 500', ach_desc_uz_best_500:'소용돌이 한 게임에서 파괴수 500 (자동 없이)',
@@ -56457,6 +56634,11 @@ const I18N = {
     ach_name_du_hard_nohint:'🧠 无提示击败', ach_desc_du_hard_nohint:'不使用提示击败「强」AI 3次',
     ach_name_du_perfect:'👑 完封', ach_desc_du_perfect:'一个棋子都没被吃掉就击败「强」AI',
     ach_name_du_win_4:'🧠 击败最强AI', ach_desc_du_win_4:'在对战中击败「最强」AI',
+    ach_name_du_pz_first:'🧩 第一道将死题', ach_desc_du_pz_first:'通关1道对战的将死题',
+    ach_name_du_pz_beg:'🧩 初级通关', ach_desc_du_pz_beg:'通关全部5道初级将死题',
+    ach_name_du_pz_mid:'🧩 中级通关', ach_desc_du_pz_mid:'通关全部7道中级将死题',
+    ach_name_du_pz_adv:'🧩 高级通关', ach_desc_du_pz_adv:'通关全部4道高级将死题',
+    ach_name_du_pz_star:'🌟 将死名人', ach_desc_du_pz_star:'不用提示通关全部16道将死题 (全部 ★)',
     ach_name_uz_unlock:'🌀 解锁漩涡', ach_desc_uz_unlock:'用4色通关「不断消除」，解锁漩涡',
     ach_name_uz_first:'🌀 第一次漩涡', ach_desc_uz_first:'第一次玩漩涡',
     ach_name_uz_best_500:'🌀 漩涡500', ach_desc_uz_best_500:'漩涡一局破坏数500 (不使用自动)',
