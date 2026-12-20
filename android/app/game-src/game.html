@@ -9305,7 +9305,7 @@ let _droppingDestroyed    = 0   // 🧩 落ちものパズル 累計破壊数 (�
 let _placingModePlays   = 0   // プレイ回数
 let _placingDestroyed   = 0   // 累計破壊数
 // 💣 マインスイーパー 実績カウンタ (永続・セーブデータの実績データに入る)
-let _mswStats = { plays:0, wins:{}, winsTotal:0, opened:0, best:{}, noFlagBig:false }
+let _mswStats = { plays:0, wins:{}, winsTotal:0, opened:0, best:{}, best2:{}, noFlagBig:false }
 // 🧱➕ ブロック置き+ 実績カウンタ
 let _ppStats = { plays:0, lines:0, destroyed:0, maxLines:0 }
 // 🧩 ブロック動かし 実績カウンタ (自動で完成した分は wins に入れない)
@@ -10250,8 +10250,8 @@ const ACHIEVEMENTS = [
   { id:'msw_win_20',     tier:'extreme', icon:'💣', check: ()=> (typeof _mswStats!=='undefined') && (_mswStats.wins[20]||0) >= 1 },
   { id:'msw_wins_10',    tier:'normal',  icon:'🚩', check: ()=> (typeof _mswStats!=='undefined') && _mswStats.winsTotal >= 10 },
   { id:'msw_wins_50',    tier:'hard',    icon:'🚩', check: ()=> (typeof _mswStats!=='undefined') && _mswStats.winsTotal >= 50 },
-  { id:'msw_fast_10',    tier:'hard',    icon:'⏱', check: ()=> (typeof _mswStats!=='undefined') && typeof _mswStats.best[10] === 'number' && _mswStats.best[10] <= 30 },
-  { id:'msw_fast_20',    tier:'ultra',   icon:'⏱', check: ()=> (typeof _mswStats!=='undefined') && typeof _mswStats.best[20] === 'number' && _mswStats.best[20] <= 120 },
+  { id:'msw_fast_10',    tier:'hard',    icon:'⏱', check: ()=> (typeof _mswStats!=='undefined') && !!_mswStats.best2 && typeof _mswStats.best2[10] === 'number' && _mswStats.best2[10] <= 30 },
+  { id:'msw_fast_20',    tier:'ultra',   icon:'⏱', check: ()=> (typeof _mswStats!=='undefined') && !!_mswStats.best2 && typeof _mswStats.best2[20] === 'number' && _mswStats.best2[20] <= 120 },
   { id:'msw_noflag',     tier:'extreme', icon:'🙈', check: ()=> (typeof _mswStats!=='undefined') && _mswStats.noFlagBig === true },
   { id:'msw_open_1000',  tier:'normal',  icon:'⛏', check: ()=> (typeof _mswStats!=='undefined') && _mswStats.opened >= 1000 },
   { id:'msw_open_10000', tier:'hard',    icon:'⛏', check: ()=> (typeof _mswStats!=='undefined') && _mswStats.opened >= 10000 },
@@ -20933,7 +20933,7 @@ function loadAchievements(){
     _hbStats = Object.assign({ plays:0, wins:{}, winsTotal:0, autoWins:0, best:{}, guesses:0, fast4:0 }, (raw._hbStats && typeof raw._hbStats === 'object') ? raw._hbStats : {})
     _npStats = Object.assign({ plays:0, wins:{}, winsTotal:0, autoWins:0, noHintWins:0, noMissWins:0, filled:0, best:{}, killerWins:0, memoWins:0, memos:0 }, (raw._npStats && typeof raw._npStats === 'object') ? raw._npStats : {})
     _slStats = Object.assign({ plays:0, wins:0, autoWins:0, noHintWins:0, moves:0, bestMoves:null, bestTime:null }, (raw._slStats && typeof raw._slStats === 'object') ? raw._slStats : {})
-    _mswStats = Object.assign({ plays:0, wins:{}, winsTotal:0, opened:0, best:{}, noFlagBig:false }, (raw._mswStats && typeof raw._mswStats === 'object') ? raw._mswStats : {})
+    _mswStats = Object.assign({ plays:0, wins:{}, winsTotal:0, opened:0, best:{}, best2:{}, noFlagBig:false }, (raw._mswStats && typeof raw._mswStats === 'object') ? raw._mswStats : {})
     _dynamicModePlays        = raw._dynamicModePlays        || 0
     _dynamicDestroyed        = raw._dynamicDestroyed        || 0
     _dynamicBarrierDestroyed = raw._dynamicBarrierDestroyed || 0
@@ -30270,12 +30270,13 @@ let _g2048Grid = null             // [row][col] = 0(空) | 色番号(1..)
 // ============================================================
 // 💣 マインスイーパー (ミニゲーム内バリアント)
 //   ミニゲーム解禁と同時に選べる。普通のマインスイーパー。
-//   盤面: 20×20(地雷25) / 15×15(15) / 10×10(9) / 5×5(3)
+//   盤面: 20×20(地雷60) / 15×15(35) / 10×10(14) / 5×5(3)
+//   途中の盤面は保存して続きから遊べる (クリア・失敗したら消す)
 //   最初のタップは必ず安全 (地雷は最初のタップの後に、そのマスと周り8マスを避けて配置)
 //   操作: タップ=開く / 🚩旗モード or 長押し(右クリック)=旗 / 開いた数字をタップ=周りを一括で開く
 // ============================================================
 const MSW_SIZES = [20, 15, 10, 5]
-const MSW_MINES = { 20:25, 15:15, 10:9, 5:3 }
+const MSW_MINES = { 20:60, 15:35, 10:14, 5:3 }   // ふつうのマインスイーパーに近い 15% 前後 (5×5 は小さいのでそのまま)
 const MSW_SIZE_KEY = 'blockdestory_mswSize'
 const MSW_BEST_KEY = 'blockdestory_mswBest'
 let _msw = null
@@ -30285,7 +30286,9 @@ function _mswSize(){ let n = 10; try { n = parseInt(localStorage.getItem(MSW_SIZ
 function _mswBest(){
   if(typeof _mswStats === 'undefined') return {}
   try { const old = JSON.parse(localStorage.getItem(MSW_BEST_KEY) || 'null'); if(old){ for(const k in old){ if(typeof old[k] === 'number' && !(typeof _mswStats.best[k] === 'number' && _mswStats.best[k] <= old[k])) _mswStats.best[k] = old[k] } localStorage.removeItem(MSW_BEST_KEY) } } catch(e){}
-  return _mswStats.best
+  // 地雷を増やした後のベストタイムは best2 に記録する (前の易しい盤面の記録 best はセーブに残すが、表示と実績には使わない)
+  if(!_mswStats.best2 || typeof _mswStats.best2 !== 'object') _mswStats.best2 = {}
+  return _mswStats.best2
 }
 function _mswAchSave(){ try { if(typeof saveAchievements === 'function') saveAchievements() } catch(e){} try { if(typeof checkAchievements === 'function') checkAchievements() } catch(e){} try { if(typeof updateAchBtn === 'function') updateAchBtn() } catch(e){} }
 function _mswNew(n){
@@ -30293,7 +30296,45 @@ function _mswNew(n){
   return { n:n, mines:MSW_MINES[n], mine:mk(false), open:mk(false), flag:mk(false), num:mk(0),
            started:false, over:false, won:false, boom:null, opened:0, startMs:0, endMs:0, flagMode:false }
 }
-function mswInit(){ _msw = _mswNew(_mswSize()); _mswStopTimer() }
+function mswInit(fresh){
+  _mswStopTimer()
+  const L = fresh ? null : _mswLoad()
+  _msw = L || _mswNew(_mswSize())
+  if(fresh) _mswSave()
+  if(_msw.started && !_msw.over) _mswStartTimer()
+}
+// 💾 途中の盤面の保存 (終わったゲームは消す)。時間は「これまでにかかった秒数」で持つ
+const MSW_GAME_KEY = 'blockdestory_mswGame'
+function _mswBits(a){ let s = ''; for(let r=0;r<a.length;r++) for(let c=0;c<a.length;c++) s += a[r][c] ? '1' : '0'; return s }
+function _mswSave(){
+  try {
+    if(!_msw || !_msw.started || _msw.over){ localStorage.removeItem(MSW_GAME_KEY); return }
+    localStorage.setItem(MSW_GAME_KEY, JSON.stringify({ n:_msw.n, mines:_msw.mines, mine:_mswBits(_msw.mine), open:_mswBits(_msw.open), flag:_mswBits(_msw.flag),
+      opened:_msw.opened, sec:(Date.now() - _msw.startMs) / 1000, usedFlag:!!_msw.usedFlag, flagMode:!!_msw.flagMode }))
+  } catch(e){}
+}
+function _mswLoad(){
+  try {
+    const o = JSON.parse(localStorage.getItem(MSW_GAME_KEY) || 'null'), n = _mswSize()
+    if(!o || o.n !== n || o.mines !== MSW_MINES[n]) return null
+    const nn = n * n, ok = function(x){ return typeof x === 'string' && x.length === nn && /^[01]*$/.test(x) }
+    if(!ok(o.mine) || !ok(o.open) || !ok(o.flag)) return null
+    const s = _mswNew(n)
+    let mines = 0, opened = 0
+    for(let i=0;i<nn;i++){
+      const r = Math.floor(i / n), c = i % n
+      s.mine[r][c] = o.mine[i] === '1'; s.open[r][c] = o.open[i] === '1'; s.flag[r][c] = o.flag[i] === '1' && !s.open[r][c]
+      if(s.mine[r][c]) mines++
+      if(s.open[r][c]){ if(s.mine[r][c]) return null; opened++ }
+    }
+    if(mines !== s.mines || opened >= nn - mines) return null
+    for(let r=0;r<n;r++) for(let c=0;c<n;c++){ let m = 0; for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++){ const rr = r + dr, cc = c + dc; if((dr || dc) && rr >= 0 && cc >= 0 && rr < n && cc < n && s.mine[rr][cc]) m++ } s.num[r][c] = m }
+    const sec = Math.max(0, Math.min(1e7, Number(o.sec) || 0))
+    s.started = true; s.opened = opened; s.startMs = Date.now() - sec * 1000; s.usedFlag = !!o.usedFlag; s.flagMode = !!o.flagMode
+    return s
+  } catch(e){ return null }
+}
+try { document.addEventListener('visibilitychange', function(){ if(document.hidden && _msw && _msw.started && !_msw.over) _mswSave() }); window.addEventListener('pagehide', function(){ if(_msw && _msw.started && !_msw.over) _mswSave() }) } catch(e){}
 function _mswNb(r, c, f){ const n = _msw.n; for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++){ if(!dr && !dc) continue; const rr=r+dr, cc=c+dc; if(rr>=0 && cc>=0 && rr<n && cc<n) f(rr, cc) } }
 // 最初のタップの後に地雷を置く: タップしたマスは必ず安全。
 //   10×10 以上は周り8マスも避ける (最初に少し広く開く)。5×5 は避けると一発で終わりやすいのでタップしたマスだけ
@@ -30325,8 +30366,7 @@ function _mswOpen(r, c){
 }
 function _mswAfterOpen(gained){
   if(gained > 0){
-    _msw.opened += gained
-    _mswStats.opened = (_mswStats.opened || 0) + gained
+    _msw.opened += gained   // ⛏ 累計の開いたマスは、クリアしたときにまとめて数える
     score = (Number(score) || 0) + gained   // 破壊数 = 開いたマス数
     level = 1 + Math.floor(_msw.opened / 50)
     try { if(typeof sfx!=='undefined' && sfx && typeof sfx.block==='function') sfx.block(Math.min(gained, 5)) } catch(e){}
@@ -30334,7 +30374,7 @@ function _mswAfterOpen(gained){
   }
   const n = _msw.n
   if(_msw.boom){
-    _msw.over = true; _msw.endMs = Date.now(); _mswStopTimer()
+    _msw.over = true; _msw.endMs = Date.now(); _mswStopTimer(); _mswSave()
     _mswAchSave()
     try { if(typeof sfx!=='undefined' && sfx && typeof sfx.bomb==='function') sfx.bomb() } catch(e){}
     mswRender()
@@ -30342,19 +30382,21 @@ function _mswAfterOpen(gained){
     return
   }
   if(_msw.opened >= n*n - _msw.mines){
-    _msw.over = true; _msw.won = true; _msw.endMs = Date.now(); _mswStopTimer()
+    _msw.over = true; _msw.won = true; _msw.endMs = Date.now(); _mswStopTimer(); _mswSave()
     // 勝ったら残りの地雷に旗を立てる
     for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(_msw.mine[r][c]) _msw.flag[r][c] = true
     const sec = Math.max(0, (_msw.endMs - _msw.startMs) / 1000)
     const best = _mswBest(); const prev = best[n]; const isBest = (typeof prev !== 'number') || sec < prev
     if(isBest) best[n] = Math.round(sec * 10) / 10
     _mswStats.wins[n] = (_mswStats.wins[n] || 0) + 1; _mswStats.winsTotal = (_mswStats.winsTotal || 0) + 1
+    _mswStats.opened = (_mswStats.opened || 0) + _msw.opened
     if(n >= 15 && !_msw.usedFlag) _mswStats.noFlagBig = true   // 15×15以上を旗なしでクリア
     _mswAchSave()
     mswRender()
     setTimeout(function(){ alert(_mswT('win').replace('{t}', sec.toFixed(1)) + (isBest ? '\n' + _mswT('best') : '')) }, 150)
     return
   }
+  _mswSave()
   mswRender()
 }
 window.mswCellClick = function(r, c, asFlag){
@@ -30363,7 +30405,7 @@ window.mswCellClick = function(r, c, asFlag){
     if(_msw.open[r][c]) return
     _msw.flag[r][c] = !_msw.flag[r][c]
     if(_msw.flag[r][c]) _msw.usedFlag = true
-    mswRender(); return
+    _mswSave(); mswRender(); return
   }
   if(_msw.flag[r][c]) return
   if(!_msw.started){ _mswPlaceMines(r, c); bdTurn(); _mswStats.plays = (_mswStats.plays || 0) + 1; _mswAfterOpen(_mswOpen(r, c)); _mswAchSave(); return }
@@ -30380,23 +30422,30 @@ window.mswCellClick = function(r, c, asFlag){
   bdTurn()
   _mswAfterOpen(_mswOpen(r, c))
 }
-window.mswSetSize = function(n){
+function _mswBusy(){ return !!(_msw && _msw.started && !_msw.over) }
+window.mswSetSize = function(n, force){
   if(MSW_SIZES.indexOf(n) < 0) return
+  if(!force && _mswBusy() && typeof appConfirm === 'function'){ appConfirm(_mswT('confirm'), function(){ mswSetSize(n, true) }, { icon:'💣' }); return }
   try { localStorage.setItem(MSW_SIZE_KEY, String(n)) } catch(e){}
+  window._mswFresh = true
   if(typeof initGame === 'function') initGame()
 }
-window.mswToggleFlagMode = function(){ if(!_msw) return; _msw.flagMode = !_msw.flagMode; mswRender() }
-window.mswRestart = function(){ if(typeof initGame === 'function') initGame() }
-function _mswStartTimer(){ _mswStopTimer(); _mswTimer = setInterval(function(){ if(!isMinesweeperActive() || !_msw || _msw.over){ _mswStopTimer(); return } _mswRenderScore() }, 1000) }
+window.mswToggleFlagMode = function(){ if(!_msw) return; _msw.flagMode = !_msw.flagMode; _mswSave(); mswRender() }
+window.mswRestart = function(force){
+  if(!force && _mswBusy() && typeof appConfirm === 'function'){ appConfirm(_mswT('confirm'), function(){ mswRestart(true) }, { icon:'💣' }); return }
+  window._mswFresh = true
+  if(typeof initGame === 'function') initGame()
+}
+function _mswStartTimer(){ _mswStopTimer(); let k = 0; _mswTimer = setInterval(function(){ if(!isMinesweeperActive() || !_msw || _msw.over){ _mswStopTimer(); return } _mswRenderScore(); if(++k % 5 === 0) _mswSave() }, 1000) }
 function _mswStopTimer(){ if(_mswTimer){ clearInterval(_mswTimer); _mswTimer = null } }
 const _MSW_TXT = {
-  ja:{ noTool:'💣 マインスイーパーでは使えません', opened:'開いたマス', mines:'🚩残り地雷', time:'⏱', size:'盤面', best:'🏆 自己ベスト更新!', bestL:'ベスト', flag:'🚩 旗モード', open:'⛏ 開くモード', retry:'🔄 もう一度',
+  ja:{ noTool:'💣 マインスイーパーでは使えません', opened:'開いたマス', mines:'🚩残り地雷', time:'⏱', size:'盤面', best:'🏆 自己ベスト更新!', bestL:'ベスト', flag:'🚩 旗モード', open:'⛏ 開くモード', retry:'🔄 もう一度', confirm:'いまのゲームをやめて、新しい盤面にしますか？',
        help:'💣 タップで開く / 長押し・旗モードで🚩 / 数字をタップで周りを一括で開く。最初のタップは必ず安全', win:'🎉 クリア! タイム {t} 秒', lose:'💥 地雷を踏みました…\n開いたマス: {n} / {all}' },
-  en:{ noTool:'💣 Not available in Minesweeper', opened:'Opened', mines:'🚩 Mines left', time:'⏱', size:'Board', best:'🏆 New personal best!', bestL:'Best', flag:'🚩 Flag mode', open:'⛏ Open mode', retry:'🔄 Play again',
+  en:{ noTool:'💣 Not available in Minesweeper', opened:'Opened', mines:'🚩 Mines left', time:'⏱', size:'Board', best:'🏆 New personal best!', bestL:'Best', flag:'🚩 Flag mode', open:'⛏ Open mode', retry:'🔄 Play again', confirm:'Quit this game and start a new board?',
        help:'💣 Tap to open / long-press or flag mode for 🚩 / tap a number to open around it. The first tap is always safe.', win:'🎉 Cleared! Time {t}s', lose:'💥 You hit a mine...\nOpened: {n} / {all}' },
-  ko:{ noTool:'💣 지뢰찾기에서는 사용할 수 없습니다', opened:'연 칸', mines:'🚩남은 지뢰', time:'⏱', size:'판', best:'🏆 자기 최고 기록 갱신!', bestL:'최고', flag:'🚩 깃발 모드', open:'⛏ 열기 모드', retry:'🔄 다시 하기',
+  ko:{ noTool:'💣 지뢰찾기에서는 사용할 수 없습니다', opened:'연 칸', mines:'🚩남은 지뢰', time:'⏱', size:'판', best:'🏆 자기 최고 기록 갱신!', bestL:'최고', flag:'🚩 깃발 모드', open:'⛏ 열기 모드', retry:'🔄 다시 하기', confirm:'지금 게임을 그만두고 새 판으로 할까요?',
        help:'💣 탭으로 열기 / 길게 누르기·깃발 모드로 🚩 / 숫자를 탭하면 주변을 한꺼번에 열기. 첫 탭은 반드시 안전', win:'🎉 클리어! 시간 {t}초', lose:'💥 지뢰를 밟았습니다…\n연 칸: {n} / {all}' },
-  zh:{ noTool:'💣 扫雷中无法使用', opened:'已打开', mines:'🚩剩余地雷', time:'⏱', size:'棋盘', best:'🏆 刷新个人最佳!', bestL:'最佳', flag:'🚩 插旗模式', open:'⛏ 打开模式', retry:'🔄 再来一次',
+  zh:{ noTool:'💣 扫雷中无法使用', opened:'已打开', mines:'🚩剩余地雷', time:'⏱', size:'棋盘', best:'🏆 刷新个人最佳!', bestL:'最佳', flag:'🚩 插旗模式', open:'⛏ 打开模式', retry:'🔄 再来一次', confirm:'放弃当前对局并开始新的棋盘吗？',
        help:'💣 点击打开 / 长按或插旗模式插🚩 / 点击数字一次打开周围。第一次点击一定安全', win:'🎉 通关! 用时 {t} 秒', lose:'💥 踩到地雷了…\n已打开: {n} / {all}' },
 }
 function _mswT(k){ const L = (typeof currentLang !== 'undefined' && _MSW_TXT[currentLang]) ? _MSW_TXT[currentLang] : _MSW_TXT.ja; return L[k] != null ? L[k] : _MSW_TXT.ja[k] }
@@ -30408,7 +30457,7 @@ function _mswRenderScore(){
     const sec = _msw.started ? Math.floor(((_msw.over ? _msw.endMs : Date.now()) - _msw.startMs) / 1000) : 0
     const best = _mswBest()[_msw.n]
     const _s = [
-      '破壊数: ' + score, 'Lv: ' + level, _mswT('opened') + ': ' + _msw.opened + '/' + (_msw.n*_msw.n - _msw.mines),
+      (typeof _pm === 'function' ? _pm('smDestroyed') : '破壊数') + ': ' + score, 'Lv: ' + level, _mswT('opened') + ': ' + _msw.opened + '/' + (_msw.n*_msw.n - _msw.mines),
       _mswT('mines') + ': ' + (_msw.mines - flags), _mswT('time') + ' ' + sec + 's', _mswT('size') + ': ' + _msw.n + '×' + _msw.n
     ]
     if(typeof best === 'number') _s.push('🏆 ' + _mswT('bestL') + ': ' + best + 's')
@@ -30418,7 +30467,7 @@ function _mswRenderScore(){
 }
 function mswRender(){
   const g = document.getElementById('grid'); if(!g) return
-  if(!_msw || _msw.n !== _mswSize()) mswInit()
+  if(!_msw || _msw.n !== _mswSize()) mswInit(false)
   const n = _msw.n
   g.innerHTML = ''
   g.classList.remove('ch-dark','triangle-break-mode','last-hope-mode')
@@ -39972,7 +40021,10 @@ function initGame(resetScore=true){
   // 💣 マインスイーパー以外ではコントロールを隠し、タイマーを止める
   if(typeof isMinesweeperActive === 'function' && !isMinesweeperActive()){
     if(!(typeof isHonkeActive === 'function' && isHonkeActive())){ const _mc = document.getElementById('mswControls'); if(_mc) _mc.style.display = 'none' }
+    // 離れるときに途中の盤面を保存し、メモリからは外す (離れている間の時間は数えない。戻ったら保存から続ける)
+    if(_msw && _msw.started && !_msw.over && typeof _mswSave === 'function') _mswSave()
     if(typeof _mswStopTimer === 'function') _mswStopTimer()
+    _msw = null
   }
   if(typeof isSlideActive === 'function' && !isSlideActive() && typeof _slStopTimer === 'function'){ if(_slTimer && typeof _slKeepTime === 'function') _slKeepTime(); _slStopTimer() }
   if(typeof isSudokuActive === 'function' && !isSudokuActive() && typeof _npStopTimer === 'function') _npStopTimer()
@@ -40193,7 +40245,8 @@ function initGame(resetScore=true){
     if(typeof itemUses !== 'undefined') itemUses = 0
     if(typeof specialUses !== 'undefined') specialUses = 0
     ;['dropControls','g2048Controls','placeControls'].forEach(function(id){ const el = document.getElementById(id); if(el) el.style.display = 'none' })
-    mswInit()
+    mswInit(!!window._mswFresh); window._mswFresh = false
+    score = _msw.opened; level = 1 + Math.floor(_msw.opened / 50)
     mswRender()
     return
   }
@@ -46841,6 +46894,7 @@ function exportSaveData(){
     'blockdestory_cubeUnlocked',            // 🧊 立体モード 解禁
     'blockdestory_hexUnlocked',             // ⬡ ヘキサモード 解禁
     'blockdestory_mswSize',                 // 💣 マインスイーパー 盤面サイズ (記録・実績は実績データ内)
+    'blockdestory_mswGame',                 // 💣 マインスイーパー 途中の盤面
     'blockdestory_honkeMode',               // 🏛️ 本家 モード選択 (マインスイーパー / ブロック動かし)
     'blockdestory_slide',                   // 🧩 ブロック動かし 途中の盤面 (記録・実績は実績データ内)
     'blockdestory_sudoku',                  // 🔢 ナンプレ 途中の盤面 (記録・実績は実績データ内)
@@ -49545,8 +49599,8 @@ const I18N = {
     ach_name_msw_fast_10:'⏱ 10×10 を30秒以内', ach_desc_msw_fast_10:'マインスイーパー 10×10 を30秒以内にクリアする',
     ach_name_msw_fast_20:'⏱ 20×20 を2分以内', ach_desc_msw_fast_20:'マインスイーパー 20×20 を120秒以内にクリアする',
     ach_name_msw_noflag:'🙈 旗なし完全攻略', ach_desc_msw_noflag:'マインスイーパー 15×15 以上を旗を1本も立てずにクリアする',
-    ach_name_msw_open_1000:'⛏ 1,000マス開いた', ach_desc_msw_open_1000:'マインスイーパーで累計1,000マス開く',
-    ach_name_msw_open_10000:'⛏ 10,000マス開いた', ach_desc_msw_open_10000:'マインスイーパーで累計10,000マス開く',
+    ach_name_msw_open_1000:'⛏ 1,000マス開いた', ach_desc_msw_open_1000:'マインスイーパーのクリアしたゲームで、累計1,000マス開く',
+    ach_name_msw_open_10000:'⛏ 10,000マス開いた', ach_desc_msw_open_10000:'マインスイーパーのクリアしたゲームで、累計10,000マス開く',
     ach_name_pp_first:'🧱➕ ブロック置き+入門', ach_desc_pp_first:'ブロック置き+を初めて遊ぶ',
     ach_name_pp_lines_10:'➖ 10列そろえた', ach_desc_pp_lines_10:'ブロック置き+で累計10列そろえる',
     ach_name_pp_lines_100:'➖ 100列そろえた', ach_desc_pp_lines_100:'ブロック置き+で累計100列そろえる',
@@ -52039,8 +52093,8 @@ const I18N = {
     ach_name_msw_fast_10:'⏱ 10×10 in 30s', ach_desc_msw_fast_10:'Clear Minesweeper 10×10 within 30 seconds',
     ach_name_msw_fast_20:'⏱ 20×20 in 2 min', ach_desc_msw_fast_20:'Clear Minesweeper 20×20 within 120 seconds',
     ach_name_msw_noflag:'🙈 No Flags Needed', ach_desc_msw_noflag:'Clear Minesweeper 15×15 or larger without placing a single flag',
-    ach_name_msw_open_1000:'⛏ 1,000 Cells', ach_desc_msw_open_1000:'Open 1,000 cells in Minesweeper in total',
-    ach_name_msw_open_10000:'⛏ 10,000 Cells', ach_desc_msw_open_10000:'Open 10,000 cells in Minesweeper in total',
+    ach_name_msw_open_1000:'⛏ 1,000 Cells', ach_desc_msw_open_1000:'Open 1,000 cells in total in Minesweeper games you clear',
+    ach_name_msw_open_10000:'⛏ 10,000 Cells', ach_desc_msw_open_10000:'Open 10,000 cells in total in Minesweeper games you clear',
     ach_name_pp_first:'🧱➕ Block Placing+ Beginner', ach_desc_pp_first:'Play Block Placing+ for the first time',
     ach_name_pp_lines_10:'➖ 10 Lines', ach_desc_pp_lines_10:'Fill 10 lines in total in Block Placing+',
     ach_name_pp_lines_100:'➖ 100 Lines', ach_desc_pp_lines_100:'Fill 100 lines in total in Block Placing+',
@@ -54078,8 +54132,8 @@ const I18N = {
     ach_name_msw_fast_10:'⏱ 10×10 30초 이내', ach_desc_msw_fast_10:'지뢰찾기 10×10을 30초 이내에 클리어',
     ach_name_msw_fast_20:'⏱ 20×20 2분 이내', ach_desc_msw_fast_20:'지뢰찾기 20×20을 120초 이내에 클리어',
     ach_name_msw_noflag:'🙈 깃발 없는 완전 공략', ach_desc_msw_noflag:'지뢰찾기 15×15 이상을 깃발을 하나도 꽂지 않고 클리어',
-    ach_name_msw_open_1000:'⛏ 1,000칸 열기', ach_desc_msw_open_1000:'지뢰찾기에서 누적 1,000칸 열기',
-    ach_name_msw_open_10000:'⛏ 10,000칸 열기', ach_desc_msw_open_10000:'지뢰찾기에서 누적 10,000칸 열기',
+    ach_name_msw_open_1000:'⛏ 1,000칸 열기', ach_desc_msw_open_1000:'지뢰찾기에서 클리어한 게임으로 누적 1,000칸 열기',
+    ach_name_msw_open_10000:'⛏ 10,000칸 열기', ach_desc_msw_open_10000:'지뢰찾기에서 클리어한 게임으로 누적 10,000칸 열기',
     ach_name_pp_first:'🧱➕ 블록 놓기+ 입문', ach_desc_pp_first:'블록 놓기+를 처음 플레이',
     ach_name_pp_lines_10:'➖ 10줄 완성', ach_desc_pp_lines_10:'블록 놓기+에서 누적 10줄 채우기',
     ach_name_pp_lines_100:'➖ 100줄 완성', ach_desc_pp_lines_100:'블록 놓기+에서 누적 100줄 채우기',
@@ -56565,8 +56619,8 @@ const I18N = {
     ach_name_msw_fast_10:'⏱ 10×10 30秒内', ach_desc_msw_fast_10:'30秒内通关扫雷 10×10',
     ach_name_msw_fast_20:'⏱ 20×20 2分钟内', ach_desc_msw_fast_20:'120秒内通关扫雷 20×20',
     ach_name_msw_noflag:'🙈 无旗完美攻略', ach_desc_msw_noflag:'不插任何旗通关扫雷 15×15 以上',
-    ach_name_msw_open_1000:'⛏ 打开1,000格', ach_desc_msw_open_1000:'扫雷累计打开1,000格',
-    ach_name_msw_open_10000:'⛏ 打开10,000格', ach_desc_msw_open_10000:'扫雷累计打开10,000格',
+    ach_name_msw_open_1000:'⛏ 打开1,000格', ach_desc_msw_open_1000:'在通关的扫雷对局中累计打开1,000格',
+    ach_name_msw_open_10000:'⛏ 打开10,000格', ach_desc_msw_open_10000:'在通关的扫雷对局中累计打开10,000格',
     ach_name_pp_first:'🧱➕ 放置方块+入门', ach_desc_pp_first:'第一次玩放置方块+',
     ach_name_pp_lines_10:'➖ 填满10行', ach_desc_pp_lines_10:'在放置方块+累计填满10行/列',
     ach_name_pp_lines_100:'➖ 填满100行', ach_desc_pp_lines_100:'在放置方块+累计填满100行/列',
@@ -58363,7 +58417,7 @@ const MODE_SUBDETAILS = {
       {emoji:'🏛️', label:'本家', desc:'ミニゲーム解禁と同時に選べる。中でモードを選べる: 💣 マインスイーパー / 🧩 ブロック動かし / 🔢 ナンプレ。'},
       {emoji:'🔢', label:'本家 › ナンプレ', desc:'9×9 のナンプレ (数独)。どの行・列・3×3 にも 1〜9 が1つずつ入れば完成。問題は、完成した盤面をランダムに作ってから数字をどんどん取って作る (取るたびに答えが1つだけか確かめるので、答えは必ず1つ)。難しさ: かんたん / ふつう / むずかしい。マスをタップして 1〜9 で入力、⌫で消す (パソコンはキーボードも可)。同じ数字がぶつかると赤くなる。💡ヒント=選んだマス(なければ一番わかりやすいマス)に正しい数字が入る / 🤖自動=1マスずつ埋める (自動で完成した分は記録・クリア実績に入らない)。途中の盤面・タイム・ミス・ベスト記録はセーブデータに保存。実績あり。'},
       {emoji:'🧩', label:'本家 › ブロック動かし', desc:'よくあるスライドパズル。5×5 に 1〜24 のブロックと空きマスが1つ。空きマスと同じ行・列のブロックをタップするとまとめて動く。左上から 1,2,3…24 と並べ、右下を空きにすれば完成 (例: 1〜5 / 6〜10 / 11〜15 / 16〜20 / 21〜24 と空き)。シャッフルは必ず解ける。💡ヒント=今の盤面から計算した、次に動かすブロックが光る (ヒントを使った回はベスト手数・ベストタイムに入らない) / 🤖自動=1手ずつ完成まで動かす (自動で完成した分・自動で動かした手は記録・実績に入らない)。途中の盤面・手数・タイム・ベスト記録はセーブデータに保存。実績あり。'},
-      {emoji:'💣', label:'本家 › マインスイーパー', desc:'普通のマインスイーパー。ミニゲーム解禁と同時に選べる。盤面は20×20(地雷25)/15×15(15)/10×10(9)/5×5(3)。最初のタップは必ず安全。長押しか旗モードで🚩、数字をタップで周りを一括で開ける。'},
+      {emoji:'💣', label:'本家 › マインスイーパー', desc:'普通のマインスイーパー。ミニゲーム解禁と同時に選べる。盤面は20×20(地雷60)/15×15(35)/10×10(14)/5×5(3)。最初のタップは必ず安全。長押しか旗モードで🚩、数字をタップで周りを一括で開ける。'},
     ]},
     othmode: { title:'🗺️ その他モード — 各モードの説明', items:[
       {emoji:'🔓', label:'解放', desc:'10×10だが最初は左上5×5のみ。番号を消して条件を満たすと領域が解放され盤面が拡大。(20×20で7000破壊で解禁)'},
@@ -58395,7 +58449,7 @@ const MODE_SUBDETAILS = {
       {emoji:'🏛️', label:'Classics', desc:'Available as soon as Minigame is unlocked. Choose a mode inside: 💣 Minesweeper / 🧩 Block Sliding / 🔢 Sudoku.'},
       {emoji:'🔢', label:'Classics › Sudoku', desc:'9×9 Sudoku. Fill every row, column and 3×3 box with 1–9 once each. Puzzles are made by randomly creating a finished board and then removing numbers one by one (each removal is checked so the puzzle always has exactly one answer). Difficulty: Easy / Normal / Hard. Tap a cell and enter 1–9, ⌫ to erase (keyboard works on PC). Clashing numbers turn red. 💡 Hint = puts the right number in the selected cell (or the easiest cell) / 🤖 Auto = fills one cell at a time (auto solves do not count toward records or clear achievements). The board in progress, time, mistakes and best records are kept in save data. Has achievements.'},
       {emoji:'🧩', label:'Classics › Block Sliding', desc:'The classic sliding puzzle. A 5×5 board with blocks 1–24 and one empty space. Tap a block in the same row or column as the empty space to slide the blocks between. Order them 1, 2, 3 … 24 from the top-left with the empty space at the bottom-right (1–5 / 6–10 / 11–15 / 16–20 / 21–24 + empty). Every shuffle is solvable. 💡 Hint = the next block to move, worked out from the current board, glows (games with hints do not count for best moves or best time) / 🤖 Auto = moves one step at a time until solved (auto solves and auto moves do not count toward records or achievements). The board in progress, moves, time and best records are kept in save data. Has achievements.'},
-      {emoji:'💣', label:'Classics › Minesweeper', desc:'Classic Minesweeper, available as soon as Minigame is unlocked. Boards: 20×20 (25 mines) / 15×15 (15) / 10×10 (9) / 5×5 (3). The first tap is always safe. Long-press or flag mode for 🚩; tap a number to open around it.'},
+      {emoji:'💣', label:'Classics › Minesweeper', desc:'Classic Minesweeper, available as soon as Minigame is unlocked. Boards: 20×20 (60 mines) / 15×15 (35) / 10×10 (14) / 5×5 (3). The first tap is always safe. Long-press or flag mode for 🚩; tap a number to open around it.'},
     ]},
     othmode: { title:'🗺️ Other Mode — Mode details', items:[
       {emoji:'🔓', label:'Liberation', desc:'10×10 but only the top-left 5×5 at first. Destroy numbers to meet conditions and unlock regions, expanding the board. (Unlock: 7000 in 20×20)'},
@@ -58427,7 +58481,7 @@ const MODE_SUBDETAILS = {
       {emoji:'🏛️', label:'본가', desc:'미니게임 해금과 동시에 선택 가능. 안에서 모드 선택: 💣 지뢰찾기 / 🧩 블록 밀기 / 🔢 스도쿠.'},
       {emoji:'🔢', label:'본가 › 스도쿠', desc:'9×9 스도쿠. 모든 행·열·3×3에 1~9가 하나씩 들어가면 완성. 문제는 완성된 판을 무작위로 만든 뒤 숫자를 하나씩 빼서 만듭니다 (뺄 때마다 답이 하나뿐인지 확인하므로 답은 반드시 하나). 난이도: 쉬움 / 보통 / 어려움. 칸을 탭하고 1~9로 입력, ⌫로 지우기 (PC는 키보드도 가능). 같은 숫자가 겹치면 빨갛게 표시. 💡힌트=선택한 칸(없으면 가장 쉬운 칸)에 정답 입력 / 🤖자동=한 칸씩 채움 (자동 완성은 기록·클리어 업적에 포함되지 않음). 진행 중인 판·시간·실수·최고 기록은 세이브 데이터에 저장. 업적 있음.'},
       {emoji:'🧩', label:'본가 › 블록 밀기', desc:'흔한 슬라이드 퍼즐. 5×5에 1~24 블록과 빈칸 1개. 빈칸과 같은 행·열의 블록을 탭하면 한꺼번에 움직입니다. 왼쪽 위부터 1,2,3…24 순서로 놓고 오른쪽 아래를 빈칸으로 만들면 완성. 섞인 판은 반드시 풀 수 있습니다. 💡힌트=지금 판에서 계산한, 다음에 움직일 블록이 빛남 (힌트를 쓴 판은 최소 이동·최고 기록에 포함되지 않음) / 🤖자동=한 수씩 완성까지 이동 (자동 완성·자동으로 움직인 수는 기록·업적에 포함되지 않음). 진행 중인 판·이동 수·시간·최고 기록은 세이브 데이터에 저장. 업적 있음.'},
-      {emoji:'💣', label:'본가 › 지뢰찾기', desc:'평범한 지뢰찾기. 미니게임 해금과 동시에 선택 가능. 판은 20×20(지뢰25)/15×15(15)/10×10(9)/5×5(3). 첫 탭은 반드시 안전. 길게 누르기나 깃발 모드로 🚩, 숫자를 탭하면 주변을 한꺼번에 열기.'},
+      {emoji:'💣', label:'본가 › 지뢰찾기', desc:'평범한 지뢰찾기. 미니게임 해금과 동시에 선택 가능. 판은 20×20(지뢰60)/15×15(35)/10×10(14)/5×5(3). 첫 탭은 반드시 안전. 길게 누르기나 깃발 모드로 🚩, 숫자를 탭하면 주변을 한꺼번에 열기.'},
     ]},
     othmode: { title:'🗺️ 기타 모드 — 각 모드 설명', items:[
       {emoji:'🔓', label:'해방', desc:'10×10이지만 처음엔 좌측 상단 5×5만. 번호를 지워 조건을 충족하면 영역이 해방되어 판이 확장. (20×20에서 7000 파괴로 해금)'},
@@ -58459,7 +58513,7 @@ const MODE_SUBDETAILS = {
       {emoji:'🏛️', label:'本家', desc:'小游戏解锁的同时即可选择。里面可选择模式: 💣 扫雷 / 🧩 移动方块 / 🔢 数独。'},
       {emoji:'🔢', label:'本家 › 数独', desc:'9×9 数独。每行、每列、每个 3×3 都填入 1~9 各一次即完成。题目是先随机生成完整的棋盘，再一个个拿掉数字做成的 (每次拿掉都会确认答案只有一个，所以答案一定唯一)。难度: 简单 / 普通 / 困难。点击格子后用 1~9 输入，⌫ 删除 (电脑也可用键盘)。数字冲突时显示红色。💡提示=在选中的格子(没有则最容易的格子)填入正确数字 / 🤖自动=一格一格填 (自动完成不计入记录和通关成就)。进行中的棋盘·用时·错误·最佳记录保存在存档中。有成就。'},
       {emoji:'🧩', label:'本家 › 移动方块', desc:'常见的滑块拼图。5×5 中有 1~24 的方块和1个空格。点击与空格同一行或同一列的方块，中间的方块会一起移动。从左上开始按 1,2,3…24 排列、右下为空格即完成。打乱后一定能解开。💡提示=根据当前棋盘算出的下一步要移动的方块会发光 (使用提示的一局不计入最少步数和最佳用时) / 🤖自动=一步一步移动直到完成 (自动完成和自动移动的步数不计入记录和成就)。进行中的棋盘·步数·用时·最佳记录保存在存档中。有成就。'},
-      {emoji:'💣', label:'本家 › 扫雷', desc:'普通的扫雷。小游戏解锁的同时即可选择。棋盘为20×20(地雷25)/15×15(15)/10×10(9)/5×5(3)。第一次点击一定安全。长按或插旗模式插🚩，点击数字一次打开周围。'},
+      {emoji:'💣', label:'本家 › 扫雷', desc:'普通的扫雷。小游戏解锁的同时即可选择。棋盘为20×20(地雷60)/15×15(35)/10×10(14)/5×5(3)。第一次点击一定安全。长按或插旗模式插🚩，点击数字一次打开周围。'},
     ]},
     othmode: { title:'🗺️ 其他模式 — 各模式说明', items:[
       {emoji:'🔓', label:'解放', desc:'10×10但一开始只有左上5×5。消除数字满足条件后区域解放、棋盘扩大。(20×20达成7000破坏解锁)'},
