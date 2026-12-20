@@ -24870,7 +24870,9 @@ window._updateGemInvestUI = function(){
   const cntEl = document.getElementById('dbInvestedCount')
   const bonEl = document.getElementById('dbInvestedBonus')
   if(cntEl) cntEl.textContent = (_gemsInvested||0).toLocaleString()
-  if(bonEl) bonEl.textContent = '+' + ((_gemsInvested||0)*0.01).toFixed(2)
+  if(bonEl) bonEl.textContent = (typeof isBdDebug === 'function' && isBdDebug() && typeof getGemInvestExpBonus === 'function')
+    ? '+' + getGemInvestExpBonus().toFixed(2) + ' (🧪 50💎)'   // 🧪 デバッグ版は得点の計算と同じ固定値を出す
+    : '+' + ((_gemsInvested||0)*0.01).toFixed(2)
   // チャレンジ10未クリアならロック表示
   const unlocked = isGemInvestUnlocked()
   const infoEl = document.getElementById('dbInvestInfo')
