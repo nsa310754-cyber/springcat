@@ -13621,6 +13621,7 @@ window.openCredits = function(){
     st.id = 'creditsStyle'
     st.textContent = '@keyframes creditsRoll{from{transform:translateY(100%)}to{transform:translateY(-100%)}}'
       + '#creditsRoll{animation:creditsRoll 38s linear forwards}'
+      + 'body.perf-mode #creditsRoll{animation:creditsRoll 38s linear forwards!important}'   // ⚡ 軽量モードでも流す
     document.head.appendChild(st)
   }
   let achN = 0, achTotal = 0, plays = 0
@@ -13641,6 +13642,15 @@ window.openCredits = function(){
   m.style.display = 'flex'
   // 🎬 最後まで流れたら報酬 (途中で閉じたら無し。もう一度見れば受け取れる)
   try { const _rl = document.getElementById('creditsRoll'); if(_rl && typeof _rl.addEventListener === 'function') _rl.addEventListener('animationend', function(){ if(typeof _onCreditsFinished === 'function') _onCreditsFinished() }) } catch(e){}
+  // 🎬 animationend が来ない端末 (アニメーションを切る設定など) 向け: 38秒開いたままなら最後まで見たことにする
+  try {
+    const _tok = (window._creditsOpenTok = (window._creditsOpenTok || 0) + 1)
+    if(window._creditsTimer) clearTimeout(window._creditsTimer)
+    window._creditsTimer = setTimeout(function(){
+      const _m = document.getElementById('creditsModal')
+      if(window._creditsOpenTok === _tok && _m && _m.style.display !== 'none' && typeof _onCreditsFinished === 'function') _onCreditsFinished()
+    }, 38500)
+  } catch(e){}
   if(!_creditsSeen){
     _creditsSeen = true
     try { localStorage.setItem(CREDITS_SEEN_KEY, '1') } catch(e){}
@@ -13648,6 +13658,7 @@ window.openCredits = function(){
   if(typeof checkAchievements === 'function'){ try { checkAchievements() } catch(e){} }
 }
 window.closeCredits = function(){
+  try { if(window._creditsTimer){ clearTimeout(window._creditsTimer); window._creditsTimer = null } window._creditsOpenTok = (window._creditsOpenTok || 0) + 1 } catch(e){}
   const m = document.getElementById('creditsModal')
   if(m){ m.style.display = 'none'; m.innerHTML = '' }
 }
