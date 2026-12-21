@@ -15242,13 +15242,46 @@ function _d2Active(){
   if(typeof isCheatActive === 'function' && isCheatActive()) return false
   return isDigit2Unlocked()
 }
-function _d2Begin(kind, rad){
+// ⚠️ 破壊数の処理 (addDestroyedCountForCell) とアイテムの処理は改ざん防止で書き換えできないので、
+//   消した数は「破壊数がいくつ増えたか」、数字は「消す前の盤面」から数える
+function _d2Begin(kind, rad, maxNum){
   if(_d2Ctx) return false   // 入れ子 (爆弾の連鎖など) は外側の1回にまとめる
   if(!_d2Active()) return false
   const sc = Number(score) || 0
   if(sc < _d2LastScore || _d2LastMode !== currentMode) digit2Score = 0   // 新しいゲーム
-  _d2Ctx = { kind: kind, rad: rad || 1, count: 0, maxNum: 0 }
+  _d2Ctx = { kind: kind, rad: rad || 1, score0: sc, count: 0, maxNum: Number(maxNum) || 0 }
   return true
+}
+function _d2CellAt(r, c){
+  try { if(typeof grid !== 'undefined' && grid && grid[r]) return grid[r][c] } catch(e){}
+  return null
+}
+// 通常の消去: 消すマスの数字の最高
+function _d2MaxOfList(list){
+  let m = 0
+  try { (list || []).forEach(function(p){ const cell = _d2CellAt(p[0], p[1]); if(cell){ const v = _d2CellNum(cell); if(v > m) m = v } }) } catch(e){}
+  return m
+}
+// 爆弾: 爆発の範囲 (爆弾のマスは除く) の数字の最高
+function _d2MaxAround(r, c, rad){
+  let m = 0
+  rad = Number(rad) || 1
+  for(let i = r - rad; i <= r + rad; i++) for(let j = c - rad; j <= c + rad; j++){
+    if(i === r && j === c) continue
+    const cell = _d2CellAt(i, j); if(cell){ const v = _d2CellNum(cell); if(v > m) m = v }
+  }
+  return m
+}
+// 特殊アイテム(全消し): useSpecialItem の本体から呼ぶ。盤面の数字の最高を先に読む
+function _d2BeginItem(){
+  if(_d2Ctx || !_d2Active()) return false
+  let m = 0
+  try {
+    for(let r = 0; r < numRows; r++) for(let c = 0; c < numCols; c++){
+      const cell = _d2CellAt(r, c); if(cell){ const v = _d2CellNum(cell); if(v > m) m = v }
+    }
+  } catch(e){}
+  return _d2Begin('item', 1, m)
 }
 function _d2Gain(ctx){
   if(!ctx || ctx.count <= 0) return 0
@@ -15261,6 +15294,7 @@ function _d2End(){
   const ctx = _d2Ctx
   _d2Ctx = null
   if(!ctx) return 0
+  ctx.count = Math.max(0, (Number(score) || 0) - ctx.score0)
   const g = _d2Gain(ctx)
   if(g > 0 && isFinite(g)){
     digit2Score = Math.floor((digit2Score + g) * 100) / 100
@@ -15277,8 +15311,8 @@ function _d2Wrap(name, kindFn){
   const orig = window[name]
   if(typeof orig !== 'function' || orig._d2Wrapped) return
   const w = function(){
-    const k = kindFn.apply(this, arguments)
-    const began = _d2Begin(k.kind, k.rad)
+    let began = false
+    try { const k = kindFn.apply(this, arguments); began = _d2Begin(k.kind, k.rad, k.maxNum) } catch(e){}
     try { return orig.apply(this, arguments) }
     finally { if(began) _d2End() }
   }
@@ -15286,23 +15320,9 @@ function _d2Wrap(name, kindFn){
   window[name] = w
 }
 function _d2InstallHooks(){
-  const origAdd = window.addDestroyedCountForCell
-  if(typeof origAdd === 'function' && !origAdd._d2Wrapped){
-    const wa = function(cell, count){
-      if(_d2Ctx){
-        const n = (count === undefined) ? 1 : (Number(count) || 0)
-        _d2Ctx.count += n
-        const v = _d2CellNum(cell)
-        if(n > 0 && v > _d2Ctx.maxNum) _d2Ctx.maxNum = v
-      }
-      return origAdd.apply(this, arguments)
-    }
-    wa._d2Wrapped = true
-    window.addDestroyedCountForCell = wa
-  }
-  _d2Wrap('remove', function(){ return { kind:'normal' } })
-  _d2Wrap('explode', function(r, c, rad){ return { kind:'bomb', rad: rad } })
-  _d2Wrap('useSpecialItem', function(){ return { kind:'item' } })
+  _d2Wrap('remove', function(list){ return { kind:'normal', maxNum: _d2MaxOfList(list) } })
+  _d2Wrap('explode', function(r, c, rad){ return { kind:'bomb', rad: rad, maxNum: _d2MaxAround(r, c, rad) } })
+  // 特殊アイテムは useSpecialItem の本体で _d2BeginItem / _d2End を呼ぶ
   // 🏆 チャレンジ判定のあと、初めて解禁されたらお知らせ (クリアのお知らせの後に出す)
   const origCheck = window.check2020Challenge
   if(typeof origCheck === 'function' && !origCheck._d2Wrapped){
@@ -46309,6 +46329,10 @@ function useSpecialItem(){
     if(_v > _lgVoidBurstMax) _lgVoidBurstMax = _v
   }
   if(typeof onItemUsed==="function"){ onItemUsed(); updateAchBtn() }
+  // 🔢 得点2: 全消しの前に盤面を読み、終わったら加算する
+  let _d2b = false
+  try { if(typeof _d2BeginItem === 'function') _d2b = _d2BeginItem() } catch(e){}
+  try {
   for(let r=0; r<numRows; r++){
     for(let c=0; c<numCols; c++){
       if(isObstacleAt(r, c)) continue
@@ -46338,6 +46362,7 @@ function useSpecialItem(){
       }
     }
   }
+  } finally { try { if(_d2b && typeof _d2End === 'function') _d2End() } catch(e){} }
   // 🪶 低重力: 全消し直後だけは 0ブロックも含めて一気に埋め直す
   if(currentMode === 'lowgravity') _lowGravFullRefill = true
   // ☠️ 特殊アイテム(全消し): 侵食毒もすべて除去する。毒源は残す。
