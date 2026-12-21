@@ -14959,10 +14959,10 @@ const CHALLENGE2020_MODE = { 11:'seven', 13:'g3x3' }
 function getChallenge2020Mode(id){ return CHALLENGE2020_MODE[id] || 'hardcore' }
 
 // ⚠️ 仮の目標 (log10)。確かめたあとここを書き換える。
-const CHALLENGE11_TARGET_LOG10 = { 1: 1350, 2: 100, 3: 100, 4: 100, 5: 100 }   // Lv1 確定 (12/21 測定)
-const CHALLENGE12_TARGET_LOG10 = { 1: 725, 2: 200, 3: 300, 4: 400, 5: 500 }   // Lv1 確定 (12/21 測定)
-const CHALLENGE13_TARGET_LOG10 = { 1: Math.log10(25000), 2: 0, 3: 0, 4: 0, 5: 0 }   // Lv1 確定 = 25000 (12/21 測定)。Lv2〜5 は仮で digitScore 1 (=1e+0)。3×3なので値は小さい
-const CHALLENGE14_TARGET_LOG10 = { 1: 120000, 2: 2000, 3: 3000, 4: 4000, 5: 5000 }   // Lv1 確定 (12/21 測定)
+const CHALLENGE11_TARGET_LOG10 = { 1: 1350, 2: 1050, 3: 777 + Math.log10(7), 4: 555 + Math.log10(5), 5: 420 }   // Lv1〜5 確定 (12/21 測定: 1e+1350 / 1e+1050 / 7e+777 / 5e+555 / 1e+420)
+const CHALLENGE12_TARGET_LOG10 = { 1: 725, 2: 740, 3: 750, 4: 770, 5: 850 }   // Lv1〜5 確定 (12/21 測定)
+const CHALLENGE13_TARGET_LOG10 = { 1: Math.log10(25000), 2: 6, 3: 5, 4: 0, 5: 0 }   // Lv1〜3 確定 (12/21 測定: 25000 / 1e+6 / 100000)。Lv4〜5 は仮で digitScore 1 (=1e+0)。3×3なので値は小さい
+const CHALLENGE14_TARGET_LOG10 = { 1: 120000, 2: 125000, 3: 130000, 4: 4000, 5: 5000 }   // Lv1〜3 確定 (12/21 測定)。Lv4〜5 は仮
 const CHALLENGE15_TARGET_LOG10 = { 1: 100 }
 
 // 🏆 チャレンジ11 (7×7): 7×7の得点倍率と得点指数を ^f にする (lv1:0.99, lv2:0.95, lv3:0.90, lv4:0.85, lv5:0.80)
