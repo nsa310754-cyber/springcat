@@ -61151,6 +61151,10 @@ window.addEventListener('load', function(){
       <span style="font-weight:bold;font-size:15px;">🕹️ 昔のバージョン</span>
       <button onclick="closeOldVer()" style="background:rgba(255,255,255,0.7);border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:bold;font-size:14px;">✕</button>
     </div>
+    <div style="display:flex;gap:6px;padding:8px 12px;background:#fef3c7;border-bottom:1px solid #fde68a;">
+      <button id="_ovTab5" onclick="_oldVerSwitch('v5')" style="flex:1;border:none;border-radius:8px;padding:7px 6px;cursor:pointer;font-weight:bold;font-size:12px;">5×5版</button>
+      <button id="_ovTab0" onclick="_oldVerSwitch('v0')" style="flex:1;border:none;border-radius:8px;padding:7px 6px;cursor:pointer;font-weight:bold;font-size:12px;">初期の初期（完全版）</button>
+    </div>
     <div style="overflow-y:auto;flex:1;" id="oldVerGameArea"></div>
   </div>
 </div>
@@ -61203,10 +61207,171 @@ window.addEventListener('load', function(){
         if(typeof currentMode !== 'undefined') { try{ currentMode=_prevMode }catch(e){} }
       }
     }
-    init();
+    if(window._oldVerTab==='v0'&&typeof window._oldVer0Start==='function') window._oldVer0Start(); else init();
+    if(typeof window._oldVerTabSync==='function') window._oldVerTabSync();
   };
-  window.closeOldVer=function(){ const m=document.getElementById('oldVerModal'); m.classList.remove('open'); m.setAttribute('aria-hidden','true'); };
+  window._oldVer5Init=init;
+  window.closeOldVer=function(){ try{ if(window._oldVer0Stop) window._oldVer0Stop(); }catch(e){} const m=document.getElementById('oldVerModal'); m.classList.remove('open'); m.setAttribute('aria-hidden','true'); };
   document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeOldVer(); });
+})();
+</script>
+<script>
+// ===== 昔のバージョン: 初期の初期（2025年9月「ブロック壊しゲーム 完全版」） =====
+(function(){
+  const LEVEL_COLOR_MAP={3:'yellow',5:'purple',8:'orange',12:'cyan',15:'pink',18:'lime',21:'magenta',25:'brown',30:'silver',35:'teal',40:'violet',45:'goldenrod',50:'coral',55:'indigo',60:'maroon',65:'navy',70:'olive',75:'gray75',80:'gray80',85:'gray85',90:'gray90',95:'gray95',100:'black'};
+  const CSS_FIX={gray75:'#bfbfbf',gray80:'#cccccc',gray85:'#d9d9d9',gray90:'#e5e5e5',gray95:'#f2f2f2'};
+  const MODES=[['tiny','すぐに終わりたい向け (5×5)',5],['demo','デモ (10×10, 最大10色)',10],['standard','標準 (15×15)',15],['hardcore','やり込み向け (20×20)',20],['free','自由モード (15×15, アイテム使い放題)',15]];
+  const INIT=['red','blue','green'];
+  let mode='standard', N=15, score=0, level=1, itemUses=3, specialUses=1, grid=[], ac=INIT.slice(), isFree=false, auto=false, timer=null;
+  let ranking=[];
+  try{ const r=JSON.parse(localStorage.getItem('_oldVer0Ranking')||'[]'); if(Array.isArray(r)) ranking=r.filter(x=>typeof x==='number'&&isFinite(x)).slice(0,10); }catch(e){}
+  function saveRank(){ try{ localStorage.setItem('_oldVer0Ranking',JSON.stringify(ranking)); }catch(e){} }
+  function msg(t,icon){ if(typeof appAlert==='function') appAlert(t,{icon:icon||'🕹️',title:'初期の初期'}); }
+  function rnd(){ if(level>=30&&Math.random()<0.05) return 'gold'; return ac[Math.floor(Math.random()*ac.length)]; }
+  function stopAuto(){ auto=false; if(timer){ clearInterval(timer); timer=null; } }
+  function init(){
+    stopAuto();
+    const m=MODES.find(x=>x[0]===mode)||MODES[2]; N=m[2]; isFree=(mode==='free');
+    score=0; level=1; ac=INIT.slice();
+    itemUses=isFree?Infinity:3; specialUses=isFree?Infinity:1;
+    grid=[]; for(let r=0;r<N;r++){ const row=[]; for(let c=0;c<N;c++) row.push(rnd()); grid.push(row); }
+    draw();
+  }
+  function cellSize(){
+    const area=document.getElementById('oldVerGameArea');
+    const w=(area&&area.clientWidth?area.clientWidth:360)-24;
+    return Math.max(14,Math.min(30,Math.floor((w-(N-1)*2)/N)));
+  }
+  function bg(col){ if(col==='gold') return '#FFD700'; if(col==='bomb'||col==='bigbomb') return '#444'; return CSS_FIX[col]||col; }
+  function draw(){
+    const area=document.getElementById('oldVerGameArea'); if(!area) return;
+    const cs=cellSize();
+    area.innerHTML='<style>#_o0w{font-family:sans-serif;background:linear-gradient(to bottom right,#a0d8f1,#f2a0f1);display:flex;flex-direction:column;align-items:center;padding:12px;min-height:100%;box-sizing:border-box;}#_o0w h1{margin:0 0 6px;font-size:18px;}#_o0sc{margin-top:4px;font-size:13px;text-align:center;}#_o0ct{margin-top:8px;display:flex;flex-wrap:wrap;justify-content:center;}#_o0ct button,#_o0md{margin:0 4px 6px 0;padding:6px 10px;border-radius:6px;border:1px solid rgba(0,0,0,0.08);background:white;cursor:pointer;font-size:12px;color:#222;}#_o0ct button:disabled{opacity:.45;cursor:default;}#_o0gr{display:grid;gap:2px;margin-top:8px;}._o0c{display:flex;align-items:center;justify-content:center;font-weight:bold;cursor:pointer;border-radius:4px;color:white;user-select:none;}#_o0rk{white-space:pre-line;font-size:14px;margin-top:14px;background:rgba(255,255,255,0.9);padding:10px;border-radius:8px;width:92%;max-width:480px;box-sizing:border-box;color:#222;}</style>'+
+      '<div id="_o0w"><h1>ブロック壊しゲーム 完全版</h1><div id="_o0sc"></div><div id="_o0ct"><button id="_o0md"></button><button id="_o0hint">ヒント</button><button id="_o0most">最多色チェック</button><button id="_o0end">ゲーム終了</button><button id="_o0auto"></button><button id="_o0sp">特殊アイテム 全消し</button><span id="_o0items" style="display:contents;"></span></div><div id="_o0gr"></div><div id="_o0rk"></div></div>';
+    const md=MODES.find(x=>x[0]===mode); const mb=document.getElementById('_o0md'); mb.textContent='▼ '+md[1]; mb.onclick=pickMode;
+    document.getElementById('_o0hint').onclick=hint;
+    document.getElementById('_o0most').onclick=most;
+    document.getElementById('_o0end').onclick=endGame;
+    const ab=document.getElementById('_o0auto'); ab.textContent=auto?'自動ON':'自動OFF'; ab.onclick=toggleAuto;
+    const sp=document.getElementById('_o0sp'); sp.onclick=useSpecial; sp.disabled=(!isFree&&specialUses<=0);
+    const it=document.getElementById('_o0items');
+    ac.forEach(c=>{ const b=document.createElement('button'); b.textContent=c+'全消し'; b.disabled=(!isFree&&itemUses<=0); b.onclick=()=>useItem(c); it.appendChild(b); });
+    document.getElementById('_o0sc').textContent='破壊数: '+score+' | レベル: '+level+' | アイテム: '+(isFree?'∞':itemUses)+' | 特殊アイテム: '+(isFree?'∞':specialUses);
+    const gd=document.getElementById('_o0gr');
+    gd.style.gridTemplateColumns='repeat('+N+','+cs+'px)'; gd.style.gridTemplateRows='repeat('+N+','+cs+'px)';
+    for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+      const col=grid[r][c], d=document.createElement('div');
+      d.className='_o0c'; d.style.width=d.style.height=cs+'px'; d.style.fontSize=Math.max(9,Math.round(cs*0.47))+'px';
+      if(col){ d.style.backgroundColor=bg(col); d.textContent=col==='gold'?'G':col==='bomb'?'💣':col==='bigbomb'?'💥':(ac.indexOf(col)+1); }
+      else { d.style.backgroundColor='gray'; }
+      d.onclick=()=>click(r,c);
+      gd.appendChild(d);
+    }
+    const rk=document.getElementById('_o0rk');
+    if(isFree){ rk.textContent='自己ランキング（ブロック破壊数）\n（自由モードは反映されません）'; }
+    else { const t=ranking.concat([score]).sort((a,b)=>b-a).slice(0,10); rk.textContent='自己ランキング（ブロック破壊数）\n'+t.map((s,i)=>(i+1)+'位 '+s+'点').join('\n'); }
+  }
+  function pickMode(){
+    const area=document.getElementById('oldVerGameArea'); if(!area) return;
+    const ov=document.createElement('div');
+    ov.style.cssText='position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;z-index:5;';
+    const box=document.createElement('div');
+    box.style.cssText='background:white;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:240px;box-shadow:0 8px 24px rgba(0,0,0,0.3);';
+    MODES.forEach(m=>{ const b=document.createElement('button'); b.textContent=(m[0]===mode?'✔ ':'')+m[1];
+      b.style.cssText='padding:10px;border-radius:8px;border:1px solid #ddd;background:'+(m[0]===mode?'#e0f2fe':'white')+';cursor:pointer;font-size:14px;text-align:left;color:#222;';
+      b.onclick=()=>{ ov.remove(); mode=m[0]; init(); }; box.appendChild(b); });
+    ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
+    ov.appendChild(box);
+    const host=area.parentNode; if(getComputedStyle(host).position==='static') host.style.position='relative';
+    host.appendChild(ov);
+  }
+  function find(r,c,col){ const v=Array.from({length:N},()=>Array(N).fill(false)),res=[]; const st=[[r,c]];
+    while(st.length){ const [x,y]=st.pop(); if(x<0||y<0||x>=N||y>=N||v[x][y]||grid[x][y]!==col) continue; v[x][y]=true; res.push([x,y]); st.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]); }
+    return res; }
+  function after(){ while(score>=level*100){ level++; const nc=LEVEL_COLOR_MAP[level]; if(nc&&!ac.includes(nc)) ac.push(nc); }
+    if(!isFree&&score>(window._oldVerMaxScore||0)) window._oldVerMaxScore=score; draw(); }
+  function drop(){ for(let c=0;c<N;c++){ const s=[]; for(let r=N-1;r>=0;r--) if(grid[r][c]) s.push(grid[r][c]); for(let r=N-1;r>=0;r--) grid[r][c]=s[N-1-r]||rnd(); } }
+  function removeBlocks(bl){
+    bl.forEach(([r,c])=>{ grid[r][c]=null; });
+    if(bl.length>=7&&bl.length<10){ const [r,c]=bl[Math.floor(Math.random()*bl.length)]; grid[r][c]='bomb'; }
+    if(bl.length>=10){ const [r,c]=bl[Math.floor(bl.length/2)]; grid[r][c]='bigbomb'; }
+    score+=bl.length; drop(); after();
+  }
+  function bomb(r,c){
+    const todo=[[r,c]], ex=Array.from({length:N},()=>Array(N).fill(false)); let d=0;
+    while(todo.length){ const [x,y]=todo.pop(); if(x<0||y<0||x>=N||y>=N||ex[x][y]) continue; ex[x][y]=true;
+      for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++){ const nr=x+dr,nc=y+dc; if(nr<0||nc<0||nr>=N||nc>=N) continue;
+        if(grid[nr][nc]){ d+=grid[nr][nc]==='gold'?2:1; if(grid[nr][nc]==='bomb'&&!ex[nr][nc]) todo.push([nr,nc]); }
+        grid[nr][nc]=null; } }
+    return d;
+  }
+  function bigBomb(r,c){
+    let d=0;
+    for(let dr=-2;dr<=2;dr++) for(let dc=-2;dc<=2;dc++){ const nr=r+dr,nc=c+dc; if(nr<0||nc<0||nr>=N||nc>=N) continue;
+      if(grid[nr][nc]){ d+=grid[nr][nc]==='gold'?2:1; if(grid[nr][nc]==='bomb') d+=bomb(nr,nc); grid[nr][nc]=null; } }
+    return d;
+  }
+  function click(r,c){
+    const t=grid[r][c]; if(!t) return;
+    if(t==='bomb'){ score+=bomb(r,c); drop(); after(); }
+    else if(t==='bigbomb'){ score+=bigBomb(r,c); drop(); after(); }
+    else { const l=find(r,c,t); if(l.length>=2) removeBlocks(l); }
+  }
+  function useItem(col){
+    if(!isFree&&itemUses<=0) return;
+    const bl=[]; for(let r=0;r<N;r++) for(let c=0;c<N;c++) if(grid[r][c]===col) bl.push([r,c]);
+    if(bl.length>0){ if(!isFree) itemUses--; removeBlocks(bl); }
+  }
+  function useSpecial(){
+    if(!isFree&&specialUses<=0) return;
+    const bl=[]; for(let r=0;r<N;r++) for(let c=0;c<N;c++) if(grid[r][c]) bl.push([r,c]);
+    if(bl.length>0){ if(!isFree) specialUses--; removeBlocks(bl); }
+  }
+  function hint(){
+    for(let r=0;r<N;r++) for(let c=0;c<N;c++){ const col=grid[r][c];
+      if(col&&col!=='bomb'&&col!=='bigbomb'&&find(r,c,col).length>=2){ msg('ヒント: 行 '+(r+1)+', 列 '+(c+1),'💡'); return; } }
+    msg('ヒントなし','💡');
+  }
+  function most(){
+    const cnt={}; for(let r=0;r<N;r++) for(let c=0;c<N;c++){ const col=grid[r][c]; if(col&&col!=='bomb'&&col!=='bigbomb') cnt[col]=(cnt[col]||0)+1; }
+    const k=Object.keys(cnt); if(!k.length){ msg('ブロックがありません','🎨'); return; }
+    const mx=k.reduce((a,b)=>cnt[a]>cnt[b]?a:b);
+    msg('最多の色は「'+mx+'」で '+cnt[mx]+' 個です！','🎨');
+  }
+  function endGame(){
+    stopAuto();
+    if(!isFree){ ranking.push(score); ranking.sort((a,b)=>b-a); ranking=ranking.slice(0,10); saveRank(); msg('ゲーム終了しました。スコアはランキングに反映されました。','🏁'); }
+    else msg('自由モード終了しました。（ランキングには反映されません）','🏁');
+    init();
+  }
+  function toggleAuto(){
+    if(auto){ stopAuto(); draw(); return; }
+    auto=true;
+    timer=setInterval(()=>{
+      const m=document.getElementById('oldVerModal');
+      if(!m||!m.classList.contains('open')||window._oldVerTab!=='v0'){ stopAuto(); return; }
+      for(let r=0;r<N;r++) for(let c=0;c<N;c++){ const col=grid[r][c];
+        if(col&&col!=='bomb'&&col!=='bigbomb'){ const l=find(r,c,col); if(l.length>=2){ removeBlocks(l); return; } } }
+    },300);
+    draw();
+  }
+  window._oldVer0Start=init;
+  window._oldVer0Stop=stopAuto;
+})();
+// 昔のバージョン: 版の切り替えタブ
+(function(){
+  window._oldVerTab=window._oldVerTab||'v5';
+  window._oldVerTabSync=function(){
+    [['v5','_ovTab5'],['v0','_ovTab0']].forEach(([k,id])=>{ const b=document.getElementById(id); if(!b) return;
+      const on=(window._oldVerTab===k); b.style.background=on?'#b45309':'rgba(255,255,255,0.8)'; b.style.color=on?'white':'#333'; });
+  };
+  window._oldVerSwitch=function(k){
+    window._oldVerTab=k;
+    try{ if(window._oldVer0Stop) window._oldVer0Stop(); }catch(e){}
+    const area=document.getElementById('oldVerGameArea'); if(area){ area.innerHTML=''; area.scrollTop=0; }
+    if(k==='v0'&&window._oldVer0Start) window._oldVer0Start(); else if(window._oldVer5Init) window._oldVer5Init();
+    window._oldVerTabSync();
+  };
 })();
 </script>
 <script>
