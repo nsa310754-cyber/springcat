@@ -40777,6 +40777,8 @@ function initGame(resetScore=true){
   //   これがないと立体→他モードでグリッドが縦長に崩れる。
   try { const _gd=document.getElementById('grid'); if(_gd) _gd.style.display=''; } catch(e){}
   gameEnded = false   // 🤖 ゲーム開始: AIモードの終了フラグをリセット
+  // 🔘 ゲーム終了ボタンの連打ガードを解除 (3×3 など途中で return するモードでも、新しいゲームで必ず押せるように)
+  try { const _egb = document.getElementById('endGameBtn'); if(_egb) _egb.disabled = false } catch(e){}
   if(resetScore) _reverseRmColorBonus = 0   // 🔄 逆ランダムマッチ: 色ボーナスをリセット
   // 🛡️ 万一 score/digitScore が NaN/Infinity になっていたら 0 に浄化 (resetScore に関わらず)
   if(typeof score !== 'undefined' && !isFinite(score)) score = 0
