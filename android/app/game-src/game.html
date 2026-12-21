@@ -15210,13 +15210,13 @@ function isAllChallenge1to14Cleared(){
 function isDigit2Unlocked(){ return _c2020Lv(15) >= 1 && isAllChallenge1to14Cleared() }
 function _d2Txt(){
   const L = {
-    ja:{ r15:'digit2Scoreを解禁', d2:'digit2Score', best:'最高',
+    ja:{ r15:'得点2 (digit2Score) を解禁', d2:'得点2', best:'最高',
          unlocked:'🔢 digit2Score が解禁されました！\n\n20×20モードで1回消すごとに加算されます。\n・通常の消去: (破壊数, 最大50)^(1+0.01×数字)　特殊ブロックの数字は1\n・爆弾: 8 (大爆弾は24)^(1+0.01×壊した数字の最高)\n・特殊アイテム(全消し): (破壊数, 最大50)^(1+0.01×壊した数字の最高)' },
-    en:{ r15:'Unlocks digit2Score', d2:'digit2Score', best:'Best',
+    en:{ r15:'Unlocks Score 2 (digit2Score)', d2:'Score 2', best:'Best',
          unlocked:'🔢 digit2Score is unlocked!\n\nIn 20×20 mode it goes up each time you clear.\n• Normal clear: (destroyed, max 50)^(1+0.01×number). Special blocks count as 1\n• Bomb: 8 (big bomb 24)^(1+0.01×highest number destroyed)\n• Special item (clear all): (destroyed, max 50)^(1+0.01×highest number destroyed)' },
-    ko:{ r15:'digit2Score 해금', d2:'digit2Score', best:'최고',
+    ko:{ r15:'점수2 (digit2Score) 해금', d2:'점수2', best:'최고',
          unlocked:'🔢 digit2Score가 해금되었습니다!\n\n20×20 모드에서 지울 때마다 더해집니다.\n・일반 지우기: (파괴 수, 최대 50)^(1+0.01×숫자)　특수 블록의 숫자는 1\n・폭탄: 8 (큰 폭탄은 24)^(1+0.01×부순 숫자의 최고)\n・특수 아이템(전부 지우기): (파괴 수, 최대 50)^(1+0.01×부순 숫자의 최고)' },
-    zh:{ r15:'解锁digit2Score', d2:'digit2Score', best:'最高',
+    zh:{ r15:'解锁得分2 (digit2Score)', d2:'得分2', best:'最高',
          unlocked:'🔢 digit2Score 已解锁！\n\n在20×20模式中每次消除都会累加。\n・普通消除：(破坏数，最多50)^(1+0.01×数字)　特殊方块的数字算作1\n・炸弹：8（大炸弹为24）^(1+0.01×破坏的最大数字)\n・特殊道具（全消）：(破坏数，最多50)^(1+0.01×破坏的最大数字)' },
   }
   const lg = (typeof currentLang !== 'undefined' && L[currentLang]) ? currentLang : 'ja'
@@ -58928,6 +58928,8 @@ window.render = function(){
   if(currentMode==='standard' || currentMode==='hardcore'){
     _sc6i.push(`🌟 ${t('scoreLastHope')||'最後の希望'}: ${_lastHopeCount}`)
   }
+  // 🔢 得点2 (digit2Score・チャレンジ15の報酬)
+  if(typeof _d2ScoreLine === 'function'){ const _d2l = _d2ScoreLine(); if(_d2l) _sc6i.push(_d2l) }
   // 🌟 プレステージ: 倍率・指数・最高
   if(typeof isPrestigeActive==='function' && isPrestigeActive()){
     _sc6i.push('🌟 ' + _prT('mult') + ': ×' + _prFmtLog(_pr.multLog))
