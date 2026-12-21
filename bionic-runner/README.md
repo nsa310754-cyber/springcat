@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.75.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.75.0.README.txt`](dist/BionicRunner-1.75.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.76.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.76.0.README.txt`](dist/BionicRunner-1.76.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.75)
+## 最近の主な追加 (1.35〜1.76)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.76 | **rundll32**: `rundll32 ファイル.dll,関数名` で Windows の DLL の関数を呼べる (Wine に付いている rundll32.exe を使う。32bit の DLL は追加機能の 32bit 用の部品で動く) |
 | 1.75 | **/tmp の実行禁止 (noexec)**: 設定 → システムでオンにすると、Linux 環境の /tmp を noexec・nosuid・nodev にする (root があれば tmpfs をマウント。無ければ /tmp を使えなくする)。権限の制限を外したアプリも /tmp の中は実行できず、マウントも変えられない |
 | 1.74 | **wget・busybox を同梱**: GNU wget 1.25 (OpenSSL 3.5 で証明書を確かめる) と BusyBox 1.38 (`busybox vi` など 380 のコマンド) をコマンドプロンプトとスクリプトから使える。証明書は端末の CA 証明書から作る (curl は前から同梱) |
 | 1.73 | **AI に作らせる: 受け取ったものを確かめる・APK の署名し直し・直してもらう指示・例**: 開く前に形式・CPU・ページ・DLL・APK の設定を調べ、違えば AI に直してもらう指示を作る。AI の APK は端末の鍵で署名し直す (署名不要・作り直しても更新できる)。ソースが来たら端末の上で作れる。日本語の名前・EXE の道具・ビルドの終了コードなどを直した |
@@ -196,6 +197,13 @@ APK もインストールできるアプリ。
       `wine --reset` で Windows の環境 (C: ドライブ) を消して作り直す。
       `wine --diag` で、動かないときの原因の手がかり (利用者・カーネル・ページサイズ・フォルダの状態・
       Wine と Box64 の詳しい記録) を `Download/wine-diag.txt` に保存する (保存するだけで、どこにも送らない)。
+    - **rundll32 (1.76.0〜)**: `rundll32 ファイル.dll,関数名 [引数]` (または `wine rundll32 …`) で、DLL の中の関数を
+      Wine に付いている rundll32.exe で呼ぶ。新しく取ってくるものは無い (Wine のパッケージ libwine に元から入っている)。
+      DLL がこの端末のファイルなら exe と同じように C: / D: / P: / E: の場所に直して渡し (Z: は作らない)、
+      DLL のあるフォルダから始める。ファイルでなければ Windows の中の DLL の名前としてそのまま渡す
+      (例: `rundll32 shell32.dll,Control_RunDLL`)。`ファイル.dll 関数名` と空白で分けてもよい。
+      32bit の DLL は 32bit の rundll32 (C:\windows\syswow64) で呼ぶ (追加機能の「32bit の exe も動かす」が要る)。
+      ARM64 の DLL と、DLL でないファイルは知らせる。
     - ウィンドウを出すプログラム (exe の中の印で判断する) のときは、X サーバーを **裏で** 起動して
       (画面はまだ切り替えない)、準備ができるのを待ってから動かす。X11 の画面に切り替えるのは、プログラムの
       ウィンドウが本当に出てから (`libbrxwin.so` (`native/brxwin.c`): X サーバーに、起動したときに無かった

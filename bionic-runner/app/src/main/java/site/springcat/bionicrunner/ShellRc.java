@@ -12,7 +12,7 @@ final class ShellRc {
     static String text() {
         return ""
                 // シェルが同じ名前の別名 (alias) を持っていると関数の定義が壊れるので、先に外す
-                + "unalias dir cls copy move ren del erase md rd type ver help 7z 7zz wine 2>/dev/null\n"
+                + "unalias dir cls copy move ren del erase md rd type ver help 7z 7zz wine rundll32 2>/dev/null\n"
                 // 前の版はこれらを関数にしていた。残っていると PATH の本物より優先されるので消す
                 + "unset -f br yara 2>/dev/null\n"
                 + "dir() { ls -la \"$@\"; }\n"
@@ -171,6 +171,10 @@ final class ShellRc {
                 + "  fi\n"
                 + "  /system/bin/sh \"$BR_WINE\" \"$@\"\n"
                 + "}\n"
+                // Windows の DLL の中の関数を呼ぶ (Wine に付いている rundll32.exe。Wine は追加機能から入れる)
+                + "rundll32() {\n"
+                + "  wine rundll32 \"$@\"\n"
+                + "}\n"
                 // C のソースから bionic 用・glibc 用の実行ファイルを作る (中身は bash のスクリプト)
                 + "mkexe() {\n"
                 + "  if [ -z \"$BR_MKEXE\" ] || [ ! -f \"$BR_MKEXE\" ]; then\n"
@@ -211,6 +215,9 @@ final class ShellRc {
                 + "                    X のアプリもここから: linux xterm &   linux apk add xeyes\n"
                 + "  wine 名前.exe     Windows のプログラム (64bit の exe) を Wine で動かす。\n"
                 + "                    例: wine cmd /c echo hello   wine notepad   (Wine は x11 addons から入れる)\n"
+                + "  rundll32 ファイル.dll,関数名 [引数]\n"
+                + "                    Windows の DLL の中の関数を呼ぶ (Wine の rundll32)。\n"
+                + "                    例: rundll32 tool.dll,Start   rundll32 shell32.dll,Control_RunDLL\n"
                 + "  exit              シェルを終了 (「再起動」で起動し直せる)\n"
                 + "区切りは \\ ではなく / です。ドライブ名 (C:) はありません。\n"
                 + "Linux のコマンド (ls, cat, grep, ps, mount, pm, getprop など) もそのまま使えます。\n"

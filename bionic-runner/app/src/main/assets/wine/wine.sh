@@ -57,6 +57,7 @@ fi
 if [ $# -eq 0 ] || [ "$1" = --help ]; then
     say '使い方: wine プログラム.exe [引数...]'
     say '  例: wine cmd /c echo hello    wine notepad    wine winecfg'
+    say '  wine rundll32 ファイル.dll,関数名 で、DLL の中の関数を呼ぶ (rundll32 だけでもよい)'
     say '  wine --stop で、動いている Windows のプログラムをすべて止める'
     say '  wine --diag で、動かないときの原因を調べる'
     say '  wine --reset で、Windows の環境 (C: ドライブ) を消して作り直す'
@@ -469,6 +470,59 @@ GUI=
 W32=
 EXE=
 NET=
+# rundll32 (DLL の中の関数を呼ぶ Windows のプログラム。Wine に付いている)。
+#   wine rundll32 ファイル.dll,関数名 [引数...]   (rundll32 ファイル.dll 関数名 [引数...] でもよい)
+# DLL がこの端末のファイルなら、exe と同じように Windows の場所 (C: / D: / P: / E:) に直して渡し、
+# 作業フォルダを DLL のあるフォルダにする (同じフォルダの DLL を見つけられるように)。
+# ファイルでなければ (shell32.dll,Control_RunDLL など)、Windows の中の DLL の名前としてそのまま渡す
+DLL=
+DLLENTRY=
+case $(basename "$1" 2>/dev/null | tr 'A-Z' 'a-z') in
+    rundll32 | rundll32.exe)
+        if [ $# -lt 2 ]; then
+            say '使い方: rundll32 ファイル.dll,関数名 [引数...]'
+            say '  例: rundll32 D:/tool.dll,Start    rundll32 shell32.dll,Control_RunDLL'
+            exit 2
+        fi
+        a=$2
+        case $a in
+            *,*) d=${a%,*}; DLLENTRY=${a##*,} ;;
+            *) d=$a; DLLENTRY=$3; if [ $# -ge 3 ]; then r1=$1; r2=$2; shift 3; set -- "$r1" "$r2" "$@"; fi ;;
+        esac
+        if [ -z "$DLLENTRY" ]; then
+            say '呼ぶ関数の名前がありません (例: rundll32 ファイル.dll,関数名)'
+            exit 2
+        fi
+        if [ -f "$d" ]; then
+            o=$(u4 "$d" 60)
+            if [ "$(u2 "$d" 0)" != 23117 ] || [ -z "$o" ] || [ "$(u4 "$d" "$o")" != 17744 ]; then
+                say "Windows の DLL ではありません: $d"
+                exit 1
+            fi
+            case $(u2 "$d" $((o + 4))) in
+                34404) ;;
+                332)
+                    if ! has32; then
+                        say '32bit の DLL を使うには、X11 の画面の「追加機能」で「32bit の exe も動かす (試験中)」を'
+                        say '入れてください (コマンドなら x11 addons で画面が開きます)'
+                        exit 1
+                    fi
+                    W32=1 ;;
+                43620) say 'ARM64 用の DLL は使えません (使えるのは x86_64 用と、追加機能を入れたときの 32bit 用だけです)'; exit 1 ;;
+                *) say 'この DLL の種類 (CPU) には対応していません'; exit 1 ;;
+            esac
+            ch=$(u2 "$d" $((o + 22)))
+            [ $(( ${ch:-8192} & 8192 )) = 0 ] && say "(注意: $d は DLL の印が付いていません。exe なら wine で動かしてください)"
+            DLL=$(cd "$(dirname "$d")" 2>/dev/null && pwd)/$(basename "$d")
+        else
+            DLL=
+            DLLNAME=$d
+        fi
+        # 32bit の DLL は 32bit の rundll32 (syswow64) で呼ぶ
+        shift
+        if [ -n "$W32" ]; then set -- 'C:\windows\syswow64\rundll32.exe' "$@"; else set -- rundll32.exe "$@"; fi
+        ;;
+esac
 if [ -f "$1" ]; then
     if [ "$(u2 "$1" 0)" = 23117 ]; then # 先頭が MZ
         o=$(u4 "$1" 60)
@@ -532,6 +586,8 @@ else
     # Windows のコマンドは D: ドライブ (共有フォルダ) から始める
     cd "$SH" 2>/dev/null
 fi
+# rundll32 で呼ぶ DLL がこの端末のファイルなら、そのフォルダから始める
+[ -n "$DLL" ] && cd "${DLL%/*}" 2>/dev/null
 
 # Windows の環境づくり (wineboot) を、安全装置・進み具合の表示・メモリの記録を付けて動かす。
 # $1 = wineboot に渡すもの (--init: 作る、-u: 更新する)、$2 = 進み具合の表示。メモリが足りずに止めたら 1 を返す
@@ -717,6 +773,22 @@ if [ -n "$EXE" ]; then
     esac
     shift
     set -- "$WEXE" "$@"
+fi
+# rundll32 の DLL も、Windows の場所に直して「場所,関数名」の形で渡す
+if [ -n "$DLLENTRY" ]; then
+    if [ -n "$DLL" ]; then
+        case $DLL in
+            "$SH"/*) r=${DLL#"$SH"/}; WDLL="D:\\${r//\//\\}" ;;
+            "$P/drive_c"/*) r=${DLL#"$P/drive_c"/}; WDLL="C:\\${r//\//\\}" ;;
+            "$W/programs"/*) r=${DLL#"$W/programs"/}; WDLL="P:\\${r//\//\\}" ;;
+            *) ln -sfn "${DLL%/*}" "$P/dosdevices/e:"; WDLL="E:\\${DLL##*/}" ;;
+        esac
+    else
+        WDLL=$DLLNAME
+    fi
+    r=$1
+    shift 2
+    set -- "$r" "$WDLL,$DLLENTRY" "$@"
 fi
 
 jpnotice

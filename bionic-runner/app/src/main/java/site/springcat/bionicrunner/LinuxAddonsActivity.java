@@ -314,6 +314,8 @@ public class LinuxAddonsActivity extends Activity {
                 + "ウィンドウは X11 の画面に出ます。Debian の公式の配布物を取ってきて、1 つずつ SHA-256 で照合します。\n"
                 + "使い方: exe を長押しして「Wine で実行」、またはコマンドプロンプトで wine 名前.exe "
                 + "(例: wine cmd /c echo hello、wine notepad)。\n"
+                + "rundll32 も付いています: rundll32 ファイル.dll,関数名 で DLL の中の関数を呼べます"
+                + " (例: rundll32 shell32.dll,Control_RunDLL)。\n"
                 + "ドライブは C: (Windows の環境) と D: (共有フォルダ " + Wine.shared(this).getAbsolutePath()
                 + ") だけです。32bit の exe はまだ動きません。";
         String meta = !usable ? "Wine は使えません (この端末では Box64 が使えないためです)"
