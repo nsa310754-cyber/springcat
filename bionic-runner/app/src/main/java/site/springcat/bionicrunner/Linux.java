@@ -427,12 +427,14 @@ final class Linux {
                 "-r", root.getAbsolutePath(), "-w", "/root",
                 "-b", "/dev", "-b", "/proc", "-b", "/sys",
                 "-b", "/proc/self/fd:/dev/fd"));
+        // 設定で /tmp を実行禁止にしたとき、実行禁止にできていなければ /tmp を使えなくする
+        a.addAll(TmpNoexec.prootArgs(c, root));
         // 端末の内部ストレージを /sdcard として見せる (読み書きできる場合)
         File sd = android.os.Environment.getExternalStorageDirectory();
         if (sd != null && sd.canRead()) a.addAll(Arrays.asList("-b", sd.getAbsolutePath() + ":/sdcard"));
         // Android 側の設定 (PATH など) は持ち込まず、普通の Linux の値で始める
         a.addAll(Arrays.asList("/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root",
-                "TERM=xterm-256color", "LANG=C.UTF-8", "TMPDIR=/tmp", "DISPLAY=" + DISPLAY,
+                "TERM=xterm-256color", "LANG=C.UTF-8", "TMPDIR=" + TmpNoexec.tmpdir(c, root), "DISPLAY=" + DISPLAY,
                 "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"));
         if (command == null) a.addAll(Arrays.asList("/bin/sh", "-l"));
         else a.addAll(command);

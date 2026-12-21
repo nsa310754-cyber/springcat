@@ -164,10 +164,11 @@ final class Amd64 {
                 "-r", rootfs(c).getAbsolutePath(), "-w", "/root",
                 "-b", "/dev", "-b", "/proc", "-b", "/sys",
                 "-b", "/proc/self/fd:/dev/fd"));
+        a.addAll(TmpNoexec.prootArgs(c, rootfs(c)));
         File sd = android.os.Environment.getExternalStorageDirectory();
         if (sd != null && sd.canRead()) a.addAll(Arrays.asList("-b", sd.getAbsolutePath() + ":/sdcard"));
         a.addAll(Arrays.asList("/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root",
-                "TERM=xterm-256color", "LANG=C.UTF-8", "TMPDIR=/tmp", "DISPLAY=" + Linux.DISPLAY,
+                "TERM=xterm-256color", "LANG=C.UTF-8", "TMPDIR=" + TmpNoexec.tmpdir(c, rootfs(c)), "DISPLAY=" + Linux.DISPLAY,
                 "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"));
         a.addAll(command);
         return a;

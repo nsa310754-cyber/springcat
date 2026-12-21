@@ -103,6 +103,10 @@ public class WorkspaceControlProvider extends ContentProvider {
                 if (cmd == null || cmd.isEmpty()) return error(out, "command がありません");
                 boolean root = in.getBoolean("root", false);
                 int timeout = clamp(in.getInt("timeout", 60));
+                if (TmpNoexec.on(c) && TmpNoexec.touchesTmpMount(cmd)) {
+                    WorkspaceAccess.log(c, pkg, root ? "コマンド (root)" : "コマンド", oneLine(cmd), "拒否 (/tmp は実行禁止)");
+                    return error(out, "/tmp は設定で実行禁止 (noexec) にしてあるので、/tmp のマウントは変えられません");
+                }
                 WorkspaceAccess.log(c, pkg, root ? "コマンド (root)" : "コマンド", oneLine(cmd), "実行");
                 toast(c, label + " がコマンドを実行しました" + (root ? " (root)" : ""));
                 return run(c, cmd, root, timeout, true, out);
@@ -112,6 +116,10 @@ public class WorkspaceControlProvider extends ContentProvider {
                 if (path == null) return error(out, "path がありません");
                 File f = new File(path);
                 if (!f.isFile()) return error(out, "ファイルがありません: " + path);
+                if (TmpNoexec.on(c) && TmpNoexec.inTmp(c, f)) {
+                    WorkspaceAccess.log(c, pkg, "実行", path, "拒否 (/tmp は実行禁止)");
+                    return error(out, "/tmp は設定で実行禁止 (noexec) にしてあるので、/tmp の中のファイルは実行できません");
+                }
                 boolean root = in.getBoolean("root", false);
                 StringBuilder cmd = new StringBuilder("chmod 755 " + RootSession.sq(f.getAbsolutePath())
                         + " 2>/dev/null; " + RootSession.sq(f.getAbsolutePath()));

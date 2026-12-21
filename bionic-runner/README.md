@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.74.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.74.0.README.txt`](dist/BionicRunner-1.74.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.75.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.75.0.README.txt`](dist/BionicRunner-1.75.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.74)
+## 最近の主な追加 (1.35〜1.75)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.75 | **/tmp の実行禁止 (noexec)**: 設定 → システムでオンにすると、Linux 環境の /tmp を noexec・nosuid・nodev にする (root があれば tmpfs をマウント。無ければ /tmp を使えなくする)。権限の制限を外したアプリも /tmp の中は実行できず、マウントも変えられない |
 | 1.74 | **wget・busybox を同梱**: GNU wget 1.25 (OpenSSL 3.5 で証明書を確かめる) と BusyBox 1.38 (`busybox vi` など 380 のコマンド) をコマンドプロンプトとスクリプトから使える。証明書は端末の CA 証明書から作る (curl は前から同梱) |
 | 1.73 | **AI に作らせる: 受け取ったものを確かめる・APK の署名し直し・直してもらう指示・例**: 開く前に形式・CPU・ページ・DLL・APK の設定を調べ、違えば AI に直してもらう指示を作る。AI の APK は端末の鍵で署名し直す (署名不要・作り直しても更新できる)。ソースが来たら端末の上で作れる。日本語の名前・EXE の道具・ビルドの終了コードなどを直した |
 | 1.72 | **AI に作らせる: AI がファイルを直接作る**: 答えを貼る欄をなくした。AI が自分の環境でビルドした APK・Belf・Gelf・EXE を、「できたファイルを選ぶ」か「共有」で開く |
@@ -508,6 +509,19 @@ APK もインストールできるアプリ。
     - 署名: 同じパッケージが別の署名で入っている +30、署名を読めない +10、開発用の署名 +5。同じ発行元の更新は −20
     - 中身の検査で見つかったもの 1 つにつき +25。ウイルスの定義に一致したら 100 (「🔴 危険」)
     - 段階: 0〜14 🟢 低い / 15〜39 🟡 中くらい / 40〜69 🟠 高い / 70〜 🔴 とても高い
+- **/tmp の実行禁止 (noexec) (1.75.0〜)** (`TmpNoexec`)
+  - 設定 → システムの「/tmp を実行禁止にする」。既定はオフ。この画面からしか変えられない。
+  - root があるとき: Linux 環境 (linux・amd64) の /tmp (`rootfs/tmp`) に、`noexec,nosuid,nodev` を付けた
+    tmpfs をマウントする (`mount -o remount,noexec,nosuid,nodev /tmp` と同じ効き目。アプリのマウント名前空間の中だけ)。
+    カーネルが実行を止めるので、proot・QEMU (amd64) からも実行できない。端末に本物の /tmp があれば、それも同じ指定でマウントし直す。
+  - root が無い・マウントできないとき: 実行できる /tmp のままにはせず、/tmp を `/dev/null` に差し替えて使えなくする
+    (TMPDIR は /var/tmp。X11 の画面は使えない)。
+  - 確かめ方: 設定の画面に、マウントの行 (`grep ' /tmp ' /proc/mounts` にあたるもの) を出す。proot の中の /proc/mounts は
+    端末側の場所 (…/rootfs/tmp) で出るので、Linux 環境の中では `grep '/rootfs/tmp ' /proc/mounts` で見る。
+  - 「権限の制限」を外したアプリ: `run` で /tmp の中のファイルを実行しようとすると断る。`exec` で mount・umount と tmp を
+    含むコマンドも断る (文字で見るだけなので、root を持つ相手が隠せばすり抜けられる)。
+  - `sh /tmp/a.sh` のようにシェルに読ませるスクリプトは止められない (Linux の noexec と同じ)。
+  - コンパイルして実行 (C・C++・Rust など) の出力先は /var/tmp に変えた。
 - **作業領域へのアクセス (1.69.0〜)** (`WorkspaceAccess`・`WorkspaceProvider`・`WorkspaceGrantActivity`・`WorkspaceAccessActivity`)
   - 設定 → システムの「作業領域へのアクセスを開く」。ほかのアプリ (アプリ A) が、このアプリの作業領域
     (エクスプローラーの「アプリの作業領域」= `files/home`) のファイルを、アプリの中から直接 読み書きできるようにする。

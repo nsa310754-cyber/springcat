@@ -80,6 +80,7 @@ public class SettingsActivity extends Activity {
     private final Button[] tabs = new Button[4];
     private int currentTab;
 
+    private TextView noexecText;
     private TextView infoText;
     private TextView cpuText;
     private ProgressBar cpuBar;
@@ -328,6 +329,47 @@ public class SettingsActivity extends Activity {
         col.addView(body("ほかのアプリが、このアプリの作業領域 (files/home) のファイルを直接 読み書きできるようにします。"
                 + "Magisk のように、アプリごとに許可します"));
         col.addView(boxButton("作業領域へのアクセスを開く", v -> startActivity(new Intent(this, WorkspaceAccessActivity.class))));
+
+        col.addView(heading("/tmp の実行禁止 (noexec)"));
+        Switch noexec = new Switch(this);
+        noexec.setText("/tmp を実行禁止にする (noexec・nosuid・nodev)");
+        noexec.setTextColor(0xFFE5E7EB);
+        noexec.setTextSize(14);
+        noexec.setChecked(TmpNoexec.on(this));
+        col.addView(noexec);
+        TextView noexecNote = body("Linux 環境 (linux・amd64) の /tmp に置いたファイルを、実行できないようにします。"
+                + "Linux の「mount -o remount,noexec,nosuid,nodev /tmp」と同じで、root があれば /tmp を実行禁止の"
+                + "場所 (メモリ上) にマウントします。root が無い・マウントできないときは、/tmp そのものが使えなくなります"
+                + " (一時ファイルは /var/tmp。X11 の画面も使えなくなります)。\n"
+                + "「権限の制限」を外したほかのアプリも、/tmp の中のファイルの実行と /tmp のマウントのし直しはできません。"
+                + "この設定は、この画面からしか変えられません。オン・オフは、次に linux・X11 を始めたときから効きます"
+                + " (動いている X11 は x11 stop で一度止めてください)。sh /tmp/a.sh のように、シェルなどに読ませる"
+                + "スクリプトは止められません (Linux の noexec と同じ)");
+        noexecNote.setTextSize(12);
+        noexecNote.setTextColor(0x99FFFFFF);
+        col.addView(noexecNote);
+        noexecText = body("");
+        noexecText.setTextSize(12);
+        noexecText.setTextIsSelectable(true);
+        col.addView(noexecText);
+        noexec.setOnCheckedChangeListener((v, on) -> {
+            TmpNoexec.set(this, on);
+            noexecText.setText(on ? "設定しています…" : "外しています…");
+            final android.content.Context app = getApplicationContext();
+            worker.execute(() -> {
+                String why = on ? TmpNoexec.ensure(app) : null;
+                if (!on) TmpNoexec.release(app);
+                String st = TmpNoexec.status(app);
+                ui.post(() -> {
+                    noexecText.setText(st);
+                    if (why != null) toast(why);
+                });
+            });
+        });
+        worker.execute(() -> {
+            String st = TmpNoexec.status(getApplicationContext());
+            ui.post(() -> noexecText.setText(st));
+        });
 
         col.addView(heading("この端末"));
         infoText = body("");

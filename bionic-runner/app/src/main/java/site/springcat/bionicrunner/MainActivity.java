@@ -908,6 +908,11 @@ public class MainActivity extends Activity {
         }
 
         s.setNoRoot(noRoot);
+        // 設定で /tmp を実行禁止にしていれば、裏で (root で) マウントしておく (linux と打つまでに済む)
+        if (TmpNoexec.on(this)) {
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> TmpNoexec.ensure(app), "tmp-noexec").start();
+        }
         final File rc = writeShellRc(this);
         final String env = shellEnv(this);
         // sudo / asroot が root 側のシェルに同じ環境 (PATH や dir などの命令) を作るための前置き
@@ -1044,11 +1049,18 @@ public class MainActivity extends Activity {
         final File tools = Tools.install(c);
         // wget (OpenSSL) が https の相手を確かめるための証明書の束 (端末の CA 証明書から作る)
         final File ca = Tools.caFile(c);
+        // 設定で /tmp を実行禁止にしていれば、ここで (root で) マウントしておく
+        final boolean tmpNoexec = TmpNoexec.on(c);
+        if (tmpNoexec && android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) TmpNoexec.ensure(c);
+        final File tmpScript = tmpNoexec ? TmpNoexec.script(c) : null;
         return "export PATH=" + sq(new File(c.getFilesDir(), "bin").getAbsolutePath()) + ":"
                 + sq(tools.getAbsolutePath()) + ":$PATH"
                 + "; export HOME=" + sq(new File(c.getFilesDir(), "home").getAbsolutePath())
                 + "; export TMPDIR=" + sq(c.getCacheDir().getAbsolutePath())
                 + (ca != null ? "; export SSL_CERT_FILE=" + sq(ca.getAbsolutePath()) : "")
+                + (tmpNoexec ? "; export BR_TMP_NOEXEC=1; export BR_BUSYBOX=" + sq(new File(tools, "busybox").getAbsolutePath())
+                        + (tmpScript != null ? "; export BR_TMP_SCRIPT=" + sq(tmpScript.getAbsolutePath()) : "")
+                        : "; unset BR_TMP_NOEXEC")
                 // root なしでも実行できる補助プログラム (glibc のローダなど) の置き場所
                 + "; export BR_NATIVE=" + sq(c.getApplicationInfo().nativeLibraryDir)
                 + "; export BR_YARA_RULES=" + sq(Yara.rulesDir(c).getAbsolutePath())
