@@ -61153,7 +61153,7 @@ window.addEventListener('load', function(){
     </div>
     <div style="display:flex;gap:6px;padding:8px 12px;background:#fef3c7;border-bottom:1px solid #fde68a;">
       <button id="_ovTab5" onclick="_oldVerSwitch('v5')" style="flex:1;border:none;border-radius:8px;padding:7px 6px;cursor:pointer;font-weight:bold;font-size:12px;">5×5版</button>
-      <button id="_ovTab0" onclick="_oldVerSwitch('v0')" style="flex:1;border:none;border-radius:8px;padding:7px 6px;cursor:pointer;font-weight:bold;font-size:12px;">初期の初期（完全版）</button>
+      <button id="_ovTab0" onclick="_oldVerSwitch('v0')" style="flex:1;border:none;border-radius:8px;padding:7px 6px;cursor:pointer;font-weight:bold;font-size:12px;">🔒 初期の初期（完全版）</button>
     </div>
     <div style="overflow-y:auto;flex:1;" id="oldVerGameArea"></div>
   </div>
@@ -61191,7 +61191,7 @@ window.addEventListener('load', function(){
   function find(r,c,col){ const v=Array.from({length:R},()=>Array(C).fill(false)),res=[]; (function f(x,y){if(x<0||y<0||x>=R||y>=C||v[x][y]||_g[x][y]!==col)return;v[x][y]=true;res.push([x,y]);f(x+1,y);f(x-1,y);f(x,y+1);f(x,y-1);})(r,c); return res; }
   function drop(){ for(let c=0;c<C;c++){let s=[];for(let r=R-1;r>=0;r--){if(_g[r][c])s.push(_g[r][c]);}for(let r=R-1;r>=0;r--){_g[r][c]=s.length>0?s.shift():rc();}} }
   function clk(r,c){ const l=find(r,c,_g[r][c]); if(l.length<2)return; l.forEach(([x,y])=>{_g[x][y]=null;_s++;}); if(_s>(window._oldVerMaxScore||0))window._oldVerMaxScore=_s; ul();drop();draw(); }
-  function eg(){ const result=_s+'個破壊\nレベル'+_lv; alert(result); init(); }
+  function eg(){ const result=_s+'個破壊\nレベル'+_lv; alert(result); try{ if(window._oldVerCheckAch) window._oldVerCheckAch(); }catch(e){} init(); }
   window.openOldVer=function(){
     const m=document.getElementById('oldVerModal');
     m.classList.add('open'); m.setAttribute('aria-hidden','false');
@@ -61207,6 +61207,7 @@ window.addEventListener('load', function(){
         if(typeof currentMode !== 'undefined') { try{ currentMode=_prevMode }catch(e){} }
       }
     }
+    if(window._oldVerTab==='v0'&&window._oldVer0Unlocked&&!window._oldVer0Unlocked()) window._oldVerTab='v5';
     if(window._oldVerTab==='v0'&&typeof window._oldVer0Start==='function') window._oldVer0Start(); else init();
     if(typeof window._oldVerTabSync==='function') window._oldVerTabSync();
   };
@@ -61289,7 +61290,7 @@ window.addEventListener('load', function(){
     while(st.length){ const [x,y]=st.pop(); if(x<0||y<0||x>=N||y>=N||v[x][y]||grid[x][y]!==col) continue; v[x][y]=true; res.push([x,y]); st.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]); }
     return res; }
   function after(){ while(score>=level*100){ level++; const nc=LEVEL_COLOR_MAP[level]; if(nc&&!ac.includes(nc)) ac.push(nc); }
-    if(!isFree&&score>(window._oldVerMaxScore||0)) window._oldVerMaxScore=score; draw(); }
+    draw(); }
   function drop(){ for(let c=0;c<N;c++){ const s=[]; for(let r=N-1;r>=0;r--) if(grid[r][c]) s.push(grid[r][c]); for(let r=N-1;r>=0;r--) grid[r][c]=s[N-1-r]||rnd(); } }
   function removeBlocks(bl){
     bl.forEach(([r,c])=>{ grid[r][c]=null; });
@@ -61361,11 +61362,29 @@ window.addEventListener('load', function(){
 // 昔のバージョン: 版の切り替えタブ
 (function(){
   window._oldVerTab=window._oldVerTab||'v5';
+  const V0_REQ=['oldver_first','oldver_5','oldver_20','oldver_50','legacy_v1_destroy_500','legacy_v15_destroy_1500','legacy_v2_destroy_3000','legacy_v25_destroy_6000','legacy_v3_destroy_10000'];
+  function _got(){ try{ return V0_REQ.filter(id=>_unlockedAch&&_unlockedAch[id]).length; }catch(e){ return 0; } }
+  window._oldVer0Unlocked=function(){ return _got()>=V0_REQ.length; };
+  // 昔のバージョンの実績をその場でチェック（allblockガード回避のため一時的に standard 扱い）
+  window._oldVerCheckAch=function(){
+    if(typeof checkAchievements!=='function') return;
+    let prev; try{ prev=currentMode; currentMode='standard'; }catch(e){}
+    try{ checkAchievements(); }catch(e){}
+    try{ currentMode=prev; }catch(e){}
+    try{ if(typeof saveAchievements==='function') saveAchievements(); }catch(e){}
+    if(window._oldVerTabSync) window._oldVerTabSync();
+  };
   window._oldVerTabSync=function(){
+    const t0=document.getElementById('_ovTab0');
+    if(t0) t0.textContent=(window._oldVer0Unlocked()?'':'🔒 ')+'初期の初期（完全版）';
     [['v5','_ovTab5'],['v0','_ovTab0']].forEach(([k,id])=>{ const b=document.getElementById(id); if(!b) return;
       const on=(window._oldVerTab===k); b.style.background=on?'#b45309':'rgba(255,255,255,0.8)'; b.style.color=on?'white':'#333'; });
   };
   window._oldVerSwitch=function(k){
+    if(k==='v0'&&!window._oldVer0Unlocked()){
+      if(typeof appAlert==='function') appAlert('「5×5版」の昔のバージョン実績をすべて解除すると遊べます。\n\n進み具合: '+_got()+' / '+V0_REQ.length+'\n（昔のバージョンを遊んだ回数 50回・最高破壊数 100 まで）',{icon:'🔒',title:'初期の初期（完全版）'});
+      return;
+    }
     window._oldVerTab=k;
     try{ if(window._oldVer0Stop) window._oldVer0Stop(); }catch(e){}
     const area=document.getElementById('oldVerGameArea'); if(area){ area.innerHTML=''; area.scrollTop=0; }
