@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wayback HTML ダウンローダー</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1b1f24;--card:#fff;--line:#d9dde3;--muted:#667;--acc:#2563eb;--ok:#15803d;--ng:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--fg:#e6e8eb;--card:#1b1e23;--line:#2e333a;--muted:#9aa3ad;--acc:#60a5fa;--ok:#4ade80;--ng:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}
+p.sub{margin:0 0 20px;color:var(--muted);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+label{display:block;font-weight:600;margin-bottom:6px}
+input[type=text]{width:100%;padding:10px 12px;font-size:15px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+button,a.btn{appearance:none;border:1px solid var(--acc);background:var(--acc);color:#fff;padding:9px 16px;border-radius:8px;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}
+button.sec,a.btn.sec{background:transparent;color:var(--acc)}
+button:disabled{opacity:.5;cursor:default}
+.opt{font-weight:400;font-size:14px;display:flex;gap:6px;align-items:center;margin-top:10px}
+#status{font-size:14px;margin-top:10px;white-space:pre-wrap;word-break:break-all}
+.ok{color:var(--ok)}.ng{color:var(--ng)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;margin:0}
+dt{color:var(--muted)}dd{margin:0;word-break:break-all}
+textarea{width:100%;height:320px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);padding:10px}
+iframe{width:100%;height:420px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.tabs{display:flex;gap:6px;margin:12px 0 8px}
+.tabs button{padding:5px 12px;font-size:13px}
+.hidden{display:none}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>Wayback HTML ダウンローダー</h1>
+<p class="sub">web.archive.org のアーカイブURLを入れると、そのページの<b>当時のオリジナルHTML</b>（Waybackのツールバーやリンク書き換えなし）を取得してダウンロードできます。</p>
+
+<div class="card">
+  <label for="u">アーカイブURL</label>
+  <input id="u" type="text" placeholder="https://web.archive.org/web/20250905013309/https://adgj.neocities.org/blockdestory" autocomplete="off" spellcheck="false">
+  <label class="opt"><input type="checkbox" id="base"> 画像・CSSなどを当時のアーカイブから読むよう &lt;base&gt; を追加する</label>
+  <div class="row">
+    <button id="go">取得</button>
+    <button id="dl" class="sec" disabled>HTMLをダウンロード</button>
+    <button id="raw" class="sec hidden">ブラウザで開く</button>
+  </div>
+  <div id="status"></div>
+  <small>保存先: ダウンロード/WaybackDL　／　ブラウザの共有メニューから「Wayback DL」を選んでもURLが入ります。<br>普通のURL（https://example.com/ など）を入れると最新のアーカイブを取得します。</small>
+</div>
+
+<div class="card hidden" id="result">
+  <dl id="meta"></dl>
+  <div class="tabs">
+    <button class="sec" data-t="src">ソース</button>
+    <button class="sec" data-t="view">プレビュー</button>
+  </div>
+  <textarea id="src" readonly></textarea>
+  <iframe id="view" class="hidden" sandbox=""></iframe>
+</div>
+</main>
+
+<script>
+(function(){
+  var $ = function(id){return document.getElementById(id)};
+  var state = null;
+
+  function parse(input){
+    input = input.trim();
+    if(!input) return null;
+    var m = input.match(/^(?:https?:\/\/)?(?:web\.)?archive\.org\/web\/(\d{1,14})(?:[a-z]{2}_|\*)?\/(.+)$/i);
+    var ts, orig;
+    if(m){ ts = m[1]; orig = m[2]; }
+    else { ts = "2"; orig = input; }
+    if(!/^[a-z]+:\/\//i.test(orig)) orig = orig.replace(/^([a-z]+):\/(?!\/)/i, "$1://");
+    if(!/^[a-z]+:\/\//i.test(orig)) orig = "http://" + orig;
+    return {ts: ts, orig: orig, raw: "https://web.archive.org/web/" + ts + "id_/" + orig};
+  }
+
+  function status(msg, cls){ var s=$("status"); s.textContent = msg; s.className = cls||""; }
+
+  var cbs = {}, seq = 0;
+  window.__nativeDone = function(id, ok, b64, ctype, finalUrl, err){
+    var cb = cbs[id]; delete cbs[id]; if(!cb) return;
+    if(!ok){ cb.rej(new Error(err)); return; }
+    var bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i);
+    cb.res({buf: u8.buffer, type: ctype, via: 0, finalUrl: finalUrl});
+  };
+  function fetchBytes(url){
+    status("取得中…");
+    return new Promise(function(res, rej){
+      var id = "c" + (++seq); cbs[id] = {res: res, rej: rej};
+      Native.fetch(url, id);
+    });
+  }
+  function toB64(u8){
+    var s = "", CH = 0x8000;
+    for(var i=0;i<u8.length;i+=CH) s += String.fromCharCode.apply(null, u8.subarray(i, i+CH));
+    return btoa(s);
+  }
+
+  function detectCharset(buf, ctype){
+    var m = /charset=([\w-]+)/i.exec(ctype);
+    if(m && m[1].toLowerCase() !== "utf-8") return m[1];
+    var head = new TextDecoder("latin1").decode(new Uint8Array(buf, 0, Math.min(buf.byteLength, 4096)));
+    var mm = /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(head);
+    if(mm) return mm[1];
+    return m ? m[1] : "utf-8";
+  }
+
+  function decode(buf, cs){
+    try{ return new TextDecoder(cs).decode(buf); }
+    catch(e){ return new TextDecoder("utf-8").decode(buf); }
+  }
+
+  function fileName(p){
+    var u; try{ u = new URL(p.orig); }catch(e){ return "archive_" + p.ts + ".html"; }
+    var last = u.pathname.split("/").filter(Boolean).pop() || "index";
+    last = last.replace(/\.(html?|php|aspx?|jsp)$/i, "");
+    var name = (u.hostname + "_" + last).replace(/[^\w.\-]+/g, "_");
+    return name + "_" + p.ts + ".html";
+  }
+
+  window.setUrlAndGo = function(u){ $("u").value = u; $("go").click(); };
+
+  $("go").onclick = async function(){
+    var p = parse($("u").value);
+    if(!p){ status("URLを入力してください", "ng"); return; }
+    $("go").disabled = true; $("dl").disabled = true;
+    $("raw").onclick = function(){ Native.open(p.raw); }; $("raw").classList.remove("hidden");
+    try{
+      var res = await fetchBytes(p.raw);
+      var cs = detectCharset(res.buf, res.type);
+      var text = decode(res.buf, cs);
+      var realTs = (/\/web\/(\d{14})/.exec(res.finalUrl || "") || [])[1] || p.ts;
+      state = {p: p, buf: res.buf, cs: cs, text: text, ts: realTs};
+      $("meta").innerHTML = "";
+      [["元URL", p.orig], ["取得元", p.raw], ["スナップショット", realTs], ["文字コード", cs], ["サイズ", res.buf.byteLength.toLocaleString() + " bytes"]]
+        .forEach(function(kv){ var dt=document.createElement("dt"), dd=document.createElement("dd"); dt.textContent=kv[0]; dd.textContent=kv[1]; $("meta").append(dt, dd); });
+      $("src").value = text;
+      $("view").srcdoc = text;
+      $("result").classList.remove("hidden");
+      $("dl").disabled = false;
+      status("取得しました", "ok");
+    }catch(e){
+      status("取得できませんでした: " + e.message + "\nURLが正しいか、その日時のアーカイブが存在するか確認してください。", "ng");
+    }finally{ $("go").disabled = false; }
+  };
+
+  $("dl").onclick = function(){
+    if(!state) return;
+    var bytes;
+    if($("base").checked){
+      var baseUrl = "https://web.archive.org/web/" + state.ts + "/" + state.p.orig;
+      var t = state.text.replace(/<meta[^>]+charset[^>]*>/ig, "");
+      var inject = '<meta charset="utf-8"><base href="' + baseUrl.replace(/"/g, "&quot;") + '">';
+      t = /<head[^>]*>/i.test(t) ? t.replace(/<head[^>]*>/i, function(h){return h + inject;}) : inject + t;
+      bytes = new TextEncoder().encode(t);
+    } else {
+      bytes = new Uint8Array(state.buf); // 当時のバイト列そのまま
+    }
+    var r = Native.save(fileName({orig: state.p.orig, ts: state.ts}), toB64(bytes), "text/html");
+    if(r.indexOf("OK:") === 0) status("保存しました: " + r.slice(3), "ok");
+    else status("保存失敗: " + r.slice(3), "ng");
+  };
+
+  document.querySelectorAll(".tabs button").forEach(function(b){
+    b.onclick = function(){
+      var t = b.dataset.t;
+      $("src").classList.toggle("hidden", t !== "src");
+      $("view").classList.toggle("hidden", t !== "view");
+    };
+  });
+
+  $("u").addEventListener("keydown", function(e){ if(e.key === "Enter") $("go").click(); });
+})();
+</script>
+</body>
+</html>
