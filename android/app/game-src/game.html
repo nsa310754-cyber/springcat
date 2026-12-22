@@ -15306,6 +15306,16 @@ function _d2BeginItem(){
   if(ok) _d2Ctx.snap = snap
   return ok
 }
+// 🔳 3×3 モードなど、専用の盤面で直接加算する (sc0 = 消す前の破壊数、maxNum = 消した数字の最高)
+function _d2AddDirect(kind, sc0, maxNum){
+  try {
+    if(_d2Ctx || !_d2Active()) return 0
+    sc0 = Number(sc0) || 0
+    if(sc0 < _d2LastScore || _d2LastMode !== currentMode) digit2Score = 0   // 新しいゲーム
+    _d2Ctx = { kind: kind || 'normal', rad: 1, score0: sc0, count: 0, maxNum: Number(maxNum) || 0, at: Date.now() }
+    return _d2End()
+  } catch(e){ _d2Ctx = null; return 0 }
+}
 function _d2ItemMaxFromSnap(snap){
   let m = 0
   try {
@@ -35133,10 +35143,13 @@ function g3x3Click(r,c){
   if(_g3x3Locks[r][c] || !_g3x3Grid[r][c]) return
   const group = g3x3FindGroup(r,c)
   if(group.length < 2) return
+  const _d2num = Number(_g3x3Grid[r][c]) || 1   // 🔢 得点2: 消す数字
+  const _d2sc0 = Number(score) || 0
   group.forEach(([x,y])=>{ _g3x3Grid[x][y] = 0 })
   const cleared = group.length
   bdTurn()
   score += cleared           // 破壊数 = 消したブロック数
+  try { if(typeof _d2AddDirect === 'function') _d2AddDirect('normal', _d2sc0, _d2num) } catch(e){}
   digitScore += cleared      // digitScore ベース (最終は _g3x3ComputeFinal で 倍率'^指数')
   level = 1 + Math.floor((Number(score)||0)/50)
   try { if(typeof sfx!=='undefined' && sfx && typeof sfx.block==='function') sfx.block(Math.min(cleared,5)) } catch(e){}
@@ -35157,7 +35170,9 @@ function g3x3ClearColor(idx){
   for(let r=0;r<_g3x3N;r++) for(let c=0;c<_g3x3N;c++){ if(!_g3x3Locks[r][c] && _g3x3Grid[r][c]===idx){ _g3x3Grid[r][c]=0; n++ } }
   if(n<=0) return
   itemUses--
+  const _d2sc0 = Number(score) || 0
   score += n; digitScore += n
+  try { if(typeof _d2AddDirect === 'function') _d2AddDirect('item', _d2sc0, idx) } catch(e){}   // 🔢 得点2
   if(typeof onItemUsed==='function'){ try{ onItemUsed() }catch(e){} }
   if(typeof updateAchBtn==='function') try{ updateAchBtn() }catch(e){}
   if(typeof onScoreUpdate==='function') try{ onScoreUpdate() }catch(e){}
@@ -35215,7 +35230,9 @@ function g3x3DestroyMostCommon(){
   let n = 0
   for(let r=0;r<_g3x3N;r++) for(let c=0;c<_g3x3N;c++){ if(!_g3x3Locks[r][c] && _g3x3Grid[r][c]===m.num){ _g3x3Grid[r][c]=0; n++ } }
   if(n>0){
+    const _d2sc0 = Number(score) || 0
     score += n; digitScore += n
+    try { if(typeof _d2AddDirect === 'function') _d2AddDirect('item', _d2sc0, m.num) } catch(e){}   // 🔢 得点2
     if(typeof onScoreUpdate==='function') try{ onScoreUpdate() }catch(e){}
     if(typeof checkAchievements==='function') try{ checkAchievements() }catch(e){}
     if(typeof updateAchBtn==='function') try{ updateAchBtn() }catch(e){}
@@ -35271,6 +35288,8 @@ function g3x3Render(){
       _g3t('destroyed') + ': ' + score, 'digitScore: ' + dsStr,
       '🔒: ' + _g3x3LockCount + '/' + (_g3x3N*_g3x3N), _g3t('normal') + ': ' + (itemUses===9999?'∞':itemUses), _g3t('special') + ': ' + (specialUses===9999?'∞':specialUses)
     ]
+    // 🔢 得点2 (チャレンジ15の報酬)
+    try { if(typeof _d2ScoreLine === 'function'){ const _d2l = _d2ScoreLine(); if(_d2l) _s.push(_d2l) } } catch(e){}
     const stuck = !g3x3AnyMove()
     // 通常時の説明文は非表示。詰み時のみ案内を出す。
     const extra = stuck ? _g3t('stuck') : ''
