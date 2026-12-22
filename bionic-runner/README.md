@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.77.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.77.0.README.txt`](dist/BionicRunner-1.77.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.78.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.78.0.README.txt`](dist/BionicRunner-1.78.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.77)
+## 最近の主な追加 (1.35〜1.78)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.78 | **ソースコードの復元を修正**: メモリの実行を禁じた端末で、jadx (Java) が `grsecurity/PaX` のエラーで止まるのを直した (補助ライブラリ libbrwx.so と java の包み) |
 | 1.77 | **拡張 HTML・JS・JSX (とても大きな数)**: 追加機能の「プログラミング言語」に追加。`.bhtml`・`.bjs`・`.bjsx` では `1e200 * 1e200` が `1e+400` になる (Infinity にならない)。`bigFormat`・`big.cost`・`big.buyMax` などクリッカー・放置ゲーム向けの道具付き。ふつうの `.jsx` も動くようにした。ゲームモードでファイルの選択とダウンロードができるようにした |
 | 1.76 | **rundll32**: `rundll32 ファイル.dll,関数名` で Windows の DLL の関数を呼べる (Wine に付いている rundll32.exe を使う。32bit の DLL は追加機能の 32bit 用の部品で動く) |
 | 1.75 | **/tmp の実行禁止 (noexec)**: 設定 → システムでオンにすると、Linux 環境の /tmp を noexec・nosuid・nodev にする (root があれば tmpfs をマウント。無ければ /tmp を使えなくする)。権限の制限を外したアプリも /tmp の中は実行できず、マウントも変えられない |
@@ -673,6 +674,13 @@ APK もインストールできるアプリ。
   - 1.56.2: 「1 error」の本当の原因は、Java の証明書などの後処理 (トリガー) が proot の中で失敗することだった
     (パッケージ自体は入っている)。apk が error を返しても、入れるものが全部入ったかを 1 つずつ確かめ、入っていれば先へ進むようにした
     (すべての追加機能で同じ)。SHA-256 の照合はそのまま。
+  - 1.78.0: 一部の端末で jadx が `Failed to mark memory page as executable - check if grsecurity/PaX is enabled` で
+    止まるのを直した。その端末は、アプリが名前の無いメモリを実行できる形にすること (SELinux の execmem) を禁じていて、
+    Java の JIT が起動の確認で終わってしまう。補助ライブラリ `libbrwx.so` (`native/brwx.c`) を Linux 環境の
+    `/usr/local/lib` に置き、`/usr/local/bin/java` などの包みが `LD_PRELOAD` で読み込ませる (`JvmWrap`)。
+    実行の印が断られたときだけ、その範囲を memfd (メモリの中のファイル) の共有のメモリに写し替える
+    (Android の ART の JIT と同じ仕組みなので許される)。断られない端末では何もしない。jadx 以外の `java`・`javac` などにも効く。
+    64bit の ARM と x86_64 だけ。試験は、`BRWX_FORCE=1` (いつも写し替える) で Alpine (aarch64, musl) の OpenJDK 21 を動かして確かめた。
 - **パソコンのような同時実行とタスク マネージャー (1.55.0〜)** (`TermTask`・`TaskManagerActivity`)
   - Android は、□ (最近使ったアプリ) で別のアプリに切り替えたり、一覧から消したりすると、アプリの画面と一緒に
     中のプログラムも止めてしまう。パソコンでは、プログラムは「タスクの終了」を押すまで止まらない。これに合わせた。

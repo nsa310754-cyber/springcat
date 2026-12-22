@@ -242,6 +242,8 @@ public class DecompileActivity extends Activity {
 
     private void run(Decompilers.Kind k, File src, String name, Uri tree) {
         File root = Linux.rootfs(this);
+        // メモリの実行を禁じた端末でも Java (jadx) が動くよう、補助ライブラリと java の包みを用意する
+        JvmWrap.ensure(this, root);
         File work = new File(root, "root/decompile");
         String stamp = String.valueOf(System.currentTimeMillis());
         String safe = ExtraRunners.safeFileName(name);
@@ -267,11 +269,14 @@ public class DecompileActivity extends Activity {
             running = p;
             p.getOutputStream().close();
             byte[] buf = new byte[8192];
+            boolean pax = false;
             try (InputStream out = p.getInputStream()) {
                 int n;
                 StringBuilder pending = new StringBuilder();
                 while ((n = out.read(buf)) > 0) {
-                    pending.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+                    String got = new String(buf, 0, n, StandardCharsets.UTF_8);
+                    if (got.contains("grsecurity/PaX")) pax = true;
+                    pending.append(got);
                     int nl = pending.lastIndexOf("\n");
                     if (nl >= 0) {
                         line(pending.substring(0, nl));
@@ -285,6 +290,12 @@ public class DecompileActivity extends Activity {
                 line(">>> 中止しました");
             } else if (!hasFiles(outDir)) {
                 line(">>> 復元できませんでした (終了コード " + code + ")。上の表示に原因が出ています");
+                if (pax) {
+                    line(">>> この端末は、アプリがメモリを実行できる形にすることを禁じています。補助ライブラリでも"
+                            + "回避できませんでした" + (new File(getApplicationInfo().nativeLibraryDir, "libbrwx.so").isFile()
+                            ? "" : " (補助ライブラリは 64bit の端末だけです)")
+                            + "。GrapheneOS などでは、このアプリの設定の「メモリ内の動的なコードの読み込み」を許可すると動きます");
+                }
             } else {
                 if (code != 0) line(">>> 一部に失敗したところがあります (終了コード " + code + ")。できたところまで保存します");
                 line(">>> 保存先へ写しています…");

@@ -212,6 +212,7 @@ final class Linux {
             new File(root, "tmp").mkdirs();
             tmp(c).mkdirs();
             writeScripts(root);
+            JvmWrap.ensure(c, root);
             downloadPolicies(root);
         } catch (IOException ignored) {
             // 書けなくても、中に入ること自体はできる
