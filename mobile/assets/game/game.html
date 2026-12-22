@@ -64873,7 +64873,7 @@ function _doResetAllSaveData(){
 </script>
 <script type="module">
   import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-  import { getDatabase, ref, push, onValue, query, orderByChild, limitToLast, set, get, child, runTransaction, update, remove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+  import { getDatabase, ref, push, onValue, query, orderByChild, limitToLast, set, get, child, runTransaction, update, remove, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
   import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
   const firebaseConfig = {
@@ -66688,17 +66688,17 @@ function _doResetAllSaveData(){
   // ============================================================
   // 📊 サイト訪問カウンター (Realtime Database)
   // ============================================================
+  // ログイン済み (匿名を除く) の人だけを数える。匿名の人は何も書き込まない。
   // データ構造:
-  //   site_visits/total              ... 総訪問数 (PV)
-  //   site_visits/unique_total       ... ユニーク訪問者数
-  //   site_visits/daily/YYYY-MM-DD   ... 日別PV
-  //   site_visits/unique_visitors/{visitorId} ... ユニーク訪問者ID保存(初回のみtrue)
+  //   site_visits/login/total                 ... 総訪問数 (PV)
+  //   site_visits/login/daily/YYYY-MM-DD      ... 日別PV
+  //   site_visits/login/unique_visitors/{uid} ... 訪れたアカウント (初回のみ登録。件数 = ユニーク数)
+  //   ※ site_visits 直下の total / daily / unique_* は匿名込みの旧データ (旧バージョンが書く。表示には使わない)
   //
   // 仕様:
-  //  - 同一セッション中は重複カウントしない (sessionStorage)
-  //  - localStorage に visitorId を保持しユニーク数を計測
+  //  - 同一セッション中は同じアカウントを重複カウントしない (sessionStorage)
   // ============================================================
-  const visitsRef = ref(db, 'site_visits');
+  const visitsRef = ref(db, 'site_visits/login');
 
   // 今日の日付 (YYYY-MM-DD, ローカルタイム)
   function _todayKey(){
@@ -66709,47 +66709,26 @@ function _doResetAllSaveData(){
     return y + '-' + m + '-' + dd;
   }
 
-  // 訪問カウント送信 (セッション中1回のみ)
-  async function _recordVisit(){
+  // 訪問カウント送信 (ログイン済みの人だけ・セッション中1アカウント1回)
+  async function _recordVisit(u){
+    if(!u || u.isAnonymous || !u.email) return;
+    const SKEY = '_visitCountedUid', UKEY = '_visitUniqueUid';
     try {
-      // セッション中の重複防止
-      if(sessionStorage.getItem('_visitCounted') === '1') return;
-      sessionStorage.setItem('_visitCounted', '1');
-
-      // 🔐 DB ルールで書き込みは要ログイン(匿名可)。メールログインに干渉しない匿名DBで書く。
-      if(typeof window._bdAnonDb !== 'function') return;
-      const wRef = ref(await window._bdAnonDb(), 'site_visits');
-
-      // 総PV
-      await runTransaction(child(wRef, 'total'), function(curr){
-        return (curr || 0) + 1;
-      });
-      // 日別PV
-      await runTransaction(child(wRef, 'daily/' + _todayKey()), function(curr){
-        return (curr || 0) + 1;
-      });
-
-      // ユニーク訪問者: localStorage の _visitorId を確認
-      let visitorId = localStorage.getItem('_visitorId');
-      let isNewVisitor = false;
-      if(!visitorId){
-        visitorId = 'v_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,10);
-        localStorage.setItem('_visitorId', visitorId);
-        isNewVisitor = true;
-      }
-      if(isNewVisitor){
-        // ユニーク訪問者IDをDBに登録 + ユニーク総数+1
-        await set(child(wRef, 'unique_visitors/' + visitorId), {
-          firstSeen: Date.now(),
-          ua: (navigator.userAgent || '').slice(0, 80)
-        });
-        await runTransaction(child(wRef, 'unique_total'), function(curr){
-          return (curr || 0) + 1;
-        });
-      }
+      if(sessionStorage.getItem(SKEY) === u.uid) return;
+      sessionStorage.setItem(SKEY, u.uid);
+      await update(visitsRef, { total: increment(1), ['daily/' + _todayKey()]: increment(1) });
     } catch(e){
+      try { sessionStorage.removeItem(SKEY); } catch(_){}
       console.warn('[visit-counter] failed:', e);
+      return;
     }
+    // ユニーク: アカウントごとに初回だけ登録 (登録済みならルール側で拒否されるので無視する)
+    try {
+      if(localStorage.getItem(UKEY) === u.uid) return;
+      try { await set(child(visitsRef, 'unique_visitors/' + u.uid), { firstSeen: Date.now() }); }
+      catch(e){ if(!/permission/i.test(String((e && (e.code || e.message)) || e))) return; }
+      localStorage.setItem(UKEY, u.uid);
+    } catch(e){}
   }
 
   // 管理者パネル用: 統計データを取得して返す
@@ -66759,7 +66738,7 @@ function _doResetAllSaveData(){
       const snap = await get(visitsRef);
       const data = snap.exists() ? snap.val() : {};
       const total = data.total || 0;
-      const uniqueTotal = data.unique_total || 0;
+      const uniqueTotal = Object.keys(data.unique_visitors || {}).length;
       const daily = data.daily || {};
       const today = daily[_todayKey()] || 0;
 
@@ -66782,12 +66761,8 @@ function _doResetAllSaveData(){
     }
   };
 
-  // ページ読み込み時に1回カウント (DOMContentLoaded後、少し遅延させて他処理優先)
-  if(document.readyState === 'loading'){
-    document.addEventListener('DOMContentLoaded', function(){ setTimeout(_recordVisit, 800); });
-  } else {
-    setTimeout(_recordVisit, 800);
-  }
+  // ログインを確認できた時に1回カウント (起動時の自動ログインも、あとからのログインも含む)
+  try { getAuth(app).onAuthStateChanged(function(u){ if(u && !u.isAnonymous) setTimeout(function(){ _recordVisit(u); }, 800); }); } catch(e){}
 
   // ============================================================
   // ⚔️ VSモード ロビー (第1段階: 部屋作成/参加コード入室/待機部屋)
@@ -68283,7 +68258,7 @@ function renderRefinedNodePanel(){
     // ===== Site Visit Stats section =====
     html += '<div id="adminVisitStatsSection" style="margin-bottom:20px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:14px;">';
     html += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">';
-    html += '<span style="font-weight:bold;font-size:15px;color:#0bc5ea;">📊 サイト訪問統計</span>';
+    html += '<span style="font-weight:bold;font-size:15px;color:#0bc5ea;">📊 訪問統計 (ログイン済みのみ)</span>';
     html += '<button onclick="renderAdminVisitStats()" style="padding:4px 12px;border-radius:6px;border:none;cursor:pointer;background:rgba(11,197,234,0.2);color:#0bc5ea;font-size:12px;font-weight:bold;">🔄 更新</button>';
     html += '</div>';
     html += '<div id="adminVisitStatsBody" style="color:#a0aec0;font-size:13px;">読み込み中...</div>';
@@ -68335,7 +68310,7 @@ function renderRefinedNodePanel(){
       // サマリーカード (3つ並び)
       h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;">';
       h += _statCard('🌐 累計PV', stats.total.toLocaleString(), '#f6d365');
-      h += _statCard('👥 ユニーク訪問者', stats.uniqueTotal.toLocaleString(), '#68d391');
+      h += _statCard('👥 訪れたアカウント', stats.uniqueTotal.toLocaleString(), '#68d391');
       h += _statCard('📅 本日のPV', stats.today.toLocaleString(), '#0bc5ea');
       h += '</div>';
 
@@ -68354,7 +68329,7 @@ function renderRefinedNodePanel(){
         h += '</div>';
       });
       h += '</div>';
-      h += '<div style="font-size:10px;color:#718096;margin-top:6px;">※ 同一セッション中の重複アクセスはカウントされません。ユニーク訪問者は端末ごと(localStorage)で集計。</div>';
+      h += '<div style="font-size:10px;color:#718096;margin-top:6px;">※ ログイン済みの人だけを数えます (匿名は含みません)。同じ人が同一セッション中に何度開いても1回です。訪れたアカウントはアカウントごとに集計。</div>';
 
       body.innerHTML = h;
     } catch(e){

@@ -162,6 +162,20 @@
 
     "site_visits": {
       ".read": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.token.email === 'nsa310754@gmail.com' )",
+      "login": {
+        "total": { ".write": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email != null )", ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1" },
+        "daily": {
+          "$date": { ".write": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email != null )", ".validate": "$date.length === 10 && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1" }
+        },
+        "unique_visitors": {
+          "$uid": {
+            ".write": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email != null && auth.uid === $uid && !data.exists() )",
+            ".validate": "newData.hasChildren(['firstSeen'])",
+            "firstSeen": { ".validate": "newData.isNumber()" },
+            "$other":    { ".validate": false }
+          }
+        }
+      },
       "total":        { ".read": "root.child('maintenance').child('on').val() !== true", ".write": "root.child('maintenance').child('on').val() !== true && ( auth != null )", ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1" },
       "unique_total": { ".read": "root.child('maintenance').child('on').val() !== true", ".write": "root.child('maintenance').child('on').val() !== true && ( auth != null )", ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1" },
       "daily": {
