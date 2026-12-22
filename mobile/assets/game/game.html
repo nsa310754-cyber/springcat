@@ -9791,6 +9791,14 @@ const ACHIEVEMENTS = [
   { id:'tsprout_te_max',       tier:'extreme', icon:'🌿', check: ()=> (typeof _tsproutTE!=='undefined' && typeof TSPROUT_TE_CAP!=='undefined') && _tsproutTE >= TSPROUT_TE_CAP },
   { id:'tsprout_node4',        tier:'hard',    icon:'💠', check: ()=> (typeof isTsproutOwned==='function') && isTsproutOwned(4) },
   { id:'credits_seen',         tier:'ultra',   icon:'🎬', check: ()=> (typeof _creditsSeen!=='undefined') && !!_creditsSeen },
+  // ===== 🔢 得点2 (チャレンジ15の報酬) =====
+  { id:'d2_unlock',            tier:'ultra',    icon:'🔢', check: ()=> (function(){ try { return (typeof isDigit2Unlocked==='function') && isDigit2Unlocked() } catch(e){ return false } })() },
+  { id:'d2_best_100',          tier:'normal',   icon:'🔢', check: ()=> (function(){ try { return _digit2Best >= 100 } catch(e){ return false } })() },
+  { id:'d2_best_1000',         tier:'hard',     icon:'🔢', check: ()=> (function(){ try { return _digit2Best >= 1000 } catch(e){ return false } })() },
+  { id:'d2_best_1e4',          tier:'extreme',  icon:'🔢', check: ()=> (function(){ try { return _digit2Best >= 10000 } catch(e){ return false } })() },
+  { id:'d2_best_1e5',          tier:'ultra',    icon:'🔢', check: ()=> (function(){ try { return _digit2Best >= 100000 } catch(e){ return false } })() },
+  { id:'d2_one_50',            tier:'hard',     icon:'💥', check: ()=> (function(){ try { return _d2BestGain >= 50 } catch(e){ return false } })() },
+  { id:'d2_3x3_100',           tier:'hard',     icon:'🔳', check: ()=> (function(){ try { return _d2Best3x3 >= 100 } catch(e){ return false } })() },
   { id:'tsprout_all',          tier:'extreme', icon:'🌳', check: ()=> (typeof isTsproutOwned==='function') && isTsproutOwned(1)&&isTsproutOwned(2)&&isTsproutOwned(3)&&isTsproutOwned(4) },
 
   // ===== 🎮 ミニゲームモード =====
@@ -15203,6 +15211,10 @@ let _d2Ctx = null
 let _d2LastScore = 0
 let _d2LastMode = ''
 const DIGIT2_CUR_KEY = 'blockdestory_digit2Cur'
+const DIGIT2_GAIN_KEY = 'blockdestory_digit2BestGain'   // 1回の消去で増えた最高 (実績用)
+const DIGIT2_3X3_KEY = 'blockdestory_digit2Best3x3'     // 3×3 の1ゲーム最高 (実績用)
+let _d2BestGain = 0, _d2Best3x3 = 0
+try { _d2BestGain = Number(localStorage.getItem(DIGIT2_GAIN_KEY)) || 0; _d2Best3x3 = Number(localStorage.getItem(DIGIT2_3X3_KEY)) || 0 } catch(e){}
 try { _digit2Best = Number(localStorage.getItem(DIGIT2_BEST_KEY)) || 0 } catch(e){}
 // 🔁 再起動しても遊んでいる途中の得点2を残す (盤面維持で同じゲームが戻ったときだけ続きになる)
 try {
@@ -15346,6 +15358,8 @@ function _d2End(){
       _digit2Best = digit2Score
       try { localStorage.setItem(DIGIT2_BEST_KEY, String(_digit2Best)) } catch(e){}
     }
+    if(g > _d2BestGain){ _d2BestGain = g; try { localStorage.setItem(DIGIT2_GAIN_KEY, String(_d2BestGain)) } catch(e){} }
+    if(currentMode === 'g3x3' && digit2Score > _d2Best3x3){ _d2Best3x3 = digit2Score; try { localStorage.setItem(DIGIT2_3X3_KEY, String(_d2Best3x3)) } catch(e){} }
   }
   _d2LastScore = Number(score) || 0
   _d2LastMode = currentMode
@@ -47817,7 +47831,7 @@ function exportSaveData(){
     // 🌱 木の芽ノード (TE残高・ノード購入状態)
     'blockdestory_tsproutTE', 'blockdestory_tsproutPurchased', 'blockdestory_tsproutStats',
     // 🎬 クレジットを見たか (実績用) / 最後まで見たか (報酬)
-    'blockdestory_creditsSeen', 'blockdestory_creditsFinished', 'blockdestory_digit2Best', 'blockdestory_d2Notified', 'blockdestory_digit2Cur',
+    'blockdestory_creditsSeen', 'blockdestory_creditsFinished', 'blockdestory_digit2Best', 'blockdestory_d2Notified', 'blockdestory_digit2Cur', 'blockdestory_digit2BestGain', 'blockdestory_digit2Best3x3',
     // 🔞 年齢確認: 初回起動日時 / 強制オフの期限 (引き継いでも解除されないように)
     'blockdestory_firstSeenAt', 'blockdestory_ageLockUntil',
     // 🔄 逆ランダムマッチ 解禁フラグ (エクスポート/クラウド同期漏れ修正)
@@ -50798,6 +50812,20 @@ const I18N = {
     ach_name_tsprout_all:     '🌳 若木',
     ach_name_credits_seen:    '🎬 エンドロール',
     ach_desc_credits_seen:    '木ノード61 (終着点) で解禁したクレジットを見る',
+    ach_name_d2_unlock: '🔢 得点2',
+    ach_desc_d2_unlock: '得点2を解禁する (チャレンジ1〜15をすべてクリア)',
+    ach_name_d2_best_100: '🔢 得点2 100',
+    ach_desc_d2_best_100: '1ゲームで得点2を100にする',
+    ach_name_d2_best_1000: '🔢 得点2 1,000',
+    ach_desc_d2_best_1000: '1ゲームで得点2を1,000にする',
+    ach_name_d2_best_1e4: '🔢 得点2 1万',
+    ach_desc_d2_best_1e4: '1ゲームで得点2を10,000にする',
+    ach_name_d2_best_1e5: '🔢 得点2 10万',
+    ach_desc_d2_best_1e5: '1ゲームで得点2を100,000にする',
+    ach_name_d2_one_50: '💥 大きな一撃',
+    ach_desc_d2_one_50: '1回の消去で得点2を50以上増やす',
+    ach_name_d2_3x3_100: '🔳 3×3の得点2',
+    ach_desc_d2_3x3_100: '3×3モードの1ゲームで得点2を100にする',
     ach_desc_tsprout_all:     '木の芽ノード1〜4を全て取得する',
     ach_name_gem_streak_7:    '📅 1週間皆勤',
     ach_desc_gem_streak_7:    'デイリーボーナスを7日連続で受け取る',
@@ -53294,6 +53322,20 @@ const I18N = {
     ach_name_tsprout_all:     '🌳 Sapling',
     ach_name_credits_seen:    '🎬 End Credits',
     ach_desc_credits_seen:    'View the credits unlocked by Tree Node 61 (The End)',
+    ach_name_d2_unlock: '🔢 Score 2',
+    ach_desc_d2_unlock: 'Unlock Score 2 (clear all of Challenges 1-15)',
+    ach_name_d2_best_100: '🔢 Score 2: 100',
+    ach_desc_d2_best_100: 'Reach 100 Score 2 in one game',
+    ach_name_d2_best_1000: '🔢 Score 2: 1,000',
+    ach_desc_d2_best_1000: 'Reach 1,000 Score 2 in one game',
+    ach_name_d2_best_1e4: '🔢 Score 2: 10K',
+    ach_desc_d2_best_1e4: 'Reach 10,000 Score 2 in one game',
+    ach_name_d2_best_1e5: '🔢 Score 2: 100K',
+    ach_desc_d2_best_1e5: 'Reach 100,000 Score 2 in one game',
+    ach_name_d2_one_50: '💥 Big Hit',
+    ach_desc_d2_one_50: 'Gain 50 or more Score 2 from a single clear',
+    ach_name_d2_3x3_100: '🔳 3×3 Score 2',
+    ach_desc_d2_3x3_100: 'Reach 100 Score 2 in one 3×3 game',
     ach_desc_tsprout_all:     'Acquire all Tree Sprout nodes 1-4',
     ach_name_gem_streak_7:    '📅 Perfect Week',
     ach_desc_gem_streak_7:    'Claim daily bonus 7 days in a row',
@@ -55318,6 +55360,20 @@ const I18N = {
     ach_name_tsprout_all:     '🌳 어린나무',
     ach_name_credits_seen:    '🎬 엔딩 크레딧',
     ach_desc_credits_seen:    '나무 노드 61(종착점)로 해금한 크레딧을 본다',
+    ach_name_d2_unlock: '🔢 점수2',
+    ach_desc_d2_unlock: '점수2를 해금한다 (챌린지 1~15 모두 클리어)',
+    ach_name_d2_best_100: '🔢 점수2 100',
+    ach_desc_d2_best_100: '한 게임에서 점수2를 100으로 만든다',
+    ach_name_d2_best_1000: '🔢 점수2 1,000',
+    ach_desc_d2_best_1000: '한 게임에서 점수2를 1,000으로 만든다',
+    ach_name_d2_best_1e4: '🔢 점수2 1만',
+    ach_desc_d2_best_1e4: '한 게임에서 점수2를 10,000으로 만든다',
+    ach_name_d2_best_1e5: '🔢 점수2 10만',
+    ach_desc_d2_best_1e5: '한 게임에서 점수2를 100,000으로 만든다',
+    ach_name_d2_one_50: '💥 큰 한 방',
+    ach_desc_d2_one_50: '한 번 지워서 점수2를 50 이상 늘린다',
+    ach_name_d2_3x3_100: '🔳 3×3 점수2',
+    ach_desc_d2_3x3_100: '3×3 모드 한 게임에서 점수2를 100으로 만든다',
     ach_desc_tsprout_all:     '나무 새싹 노드1~4를 모두 획득',
     ach_name_gem_streak_7:    '📅 개근 1주',
     ach_desc_gem_streak_7:    '데일리 보너스를 7일 연속 받기',
@@ -57807,6 +57863,20 @@ const I18N = {
     ach_name_tsprout_all:     '🌳 幼树',
     ach_name_credits_seen:    '🎬 片尾字幕',
     ach_desc_credits_seen:    '观看由树节点61（终点）解锁的制作人员名单',
+    ach_name_d2_unlock: '🔢 得分2',
+    ach_desc_d2_unlock: '解锁得分2（通关全部挑战1〜15）',
+    ach_name_d2_best_100: '🔢 得分2 100',
+    ach_desc_d2_best_100: '一局中得分2达到100',
+    ach_name_d2_best_1000: '🔢 得分2 1,000',
+    ach_desc_d2_best_1000: '一局中得分2达到1,000',
+    ach_name_d2_best_1e4: '🔢 得分2 1万',
+    ach_desc_d2_best_1e4: '一局中得分2达到10,000',
+    ach_name_d2_best_1e5: '🔢 得分2 10万',
+    ach_desc_d2_best_1e5: '一局中得分2达到100,000',
+    ach_name_d2_one_50: '💥 一击重创',
+    ach_desc_d2_one_50: '一次消除让得分2增加50以上',
+    ach_name_d2_3x3_100: '🔳 3×3的得分2',
+    ach_desc_d2_3x3_100: '在3×3模式的一局中得分2达到100',
     ach_desc_tsprout_all:     '获得全部树芽节点1~4',
     ach_name_gem_streak_7:    '📅 一周全勤',
     ach_desc_gem_streak_7:    '连续7天领取每日奖励',
