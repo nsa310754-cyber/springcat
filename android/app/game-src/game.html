@@ -15202,7 +15202,20 @@ let _digit2Best = 0
 let _d2Ctx = null
 let _d2LastScore = 0
 let _d2LastMode = ''
+const DIGIT2_CUR_KEY = 'blockdestory_digit2Cur'
 try { _digit2Best = Number(localStorage.getItem(DIGIT2_BEST_KEY)) || 0 } catch(e){}
+// 🔁 再起動しても遊んでいる途中の得点2を残す (盤面維持で同じゲームが戻ったときだけ続きになる)
+try {
+  const _d2c = JSON.parse(localStorage.getItem(DIGIT2_CUR_KEY) || 'null')
+  if(_d2c && typeof _d2c === 'object'){
+    digit2Score = Number(_d2c.v) || 0
+    _d2LastScore = Number(_d2c.s) || 0
+    _d2LastMode = String(_d2c.m || '')
+  }
+} catch(e){}
+function _d2SaveCur(){
+  try { localStorage.setItem(DIGIT2_CUR_KEY, JSON.stringify({ v: digit2Score, s: _d2LastScore, m: _d2LastMode })) } catch(e){}
+}
 function isAllChallenge1to14Cleared(){
   for(let i = 1; i <= 14; i++){ if(_c2020Lv(i) < CHALLENGE2020_MAX_LV[i]) return false }
   return true
@@ -15210,20 +15223,21 @@ function isAllChallenge1to14Cleared(){
 function isDigit2Unlocked(){ return _c2020Lv(15) >= 1 && isAllChallenge1to14Cleared() }
 function _d2Txt(){
   const L = {
-    ja:{ r15:'得点2 (digit2Score) を解禁', d2:'得点2', best:'最高',
-         unlocked:'🔢 digit2Score が解禁されました！\n\n20×20モードで1回消すごとに加算されます。\n・通常の消去: (破壊数, 最大50)^(1+0.01×数字)　特殊ブロックの数字は1\n・爆弾: 8 (大爆弾は24)^(1+0.01×壊した数字の最高)\n・特殊アイテム(全消し): (破壊数, 最大50)^(1+0.01×壊した数字の最高)' },
-    en:{ r15:'Unlocks Score 2 (digit2Score)', d2:'Score 2', best:'Best',
-         unlocked:'🔢 digit2Score is unlocked!\n\nIn 20×20 mode it goes up each time you clear.\n• Normal clear: (destroyed, max 50)^(1+0.01×number). Special blocks count as 1\n• Bomb: 8 (big bomb 24)^(1+0.01×highest number destroyed)\n• Special item (clear all): (destroyed, max 50)^(1+0.01×highest number destroyed)' },
-    ko:{ r15:'점수2 (digit2Score) 해금', d2:'점수2', best:'최고',
-         unlocked:'🔢 digit2Score가 해금되었습니다!\n\n20×20 모드에서 지울 때마다 더해집니다.\n・일반 지우기: (파괴 수, 최대 50)^(1+0.01×숫자)　특수 블록의 숫자는 1\n・폭탄: 8 (큰 폭탄은 24)^(1+0.01×부순 숫자의 최고)\n・특수 아이템(전부 지우기): (파괴 수, 최대 50)^(1+0.01×부순 숫자의 최고)' },
-    zh:{ r15:'解锁得分2 (digit2Score)', d2:'得分2', best:'最高',
-         unlocked:'🔢 digit2Score 已解锁！\n\n在20×20模式中每次消除都会累加。\n・普通消除：(破坏数，最多50)^(1+0.01×数字)　特殊方块的数字算作1\n・炸弹：8（大炸弹为24）^(1+0.01×破坏的最大数字)\n・特殊道具（全消）：(破坏数，最多50)^(1+0.01×破坏的最大数字)' },
+    ja:{ r15:'得点2を解禁', d2:'得点2', best:'最高',
+         unlocked:'🔢 得点2が解禁されました！\n\n20×20モードで1回消すごとに加算されます。\n・通常の消去: (破壊数, 最大50)^(1+0.01×数字)　特殊ブロックの数字は1\n・爆弾: 8 (大爆弾は24)^(1+0.01×壊した数字の最高)\n・アイテム (全消し・色の全消し・爆弾専用・Tブロック専用・シフト): (破壊数, 最大50)^(1+0.01×壊した数字の最高)' },
+    en:{ r15:'Unlocks Score 2', d2:'Score 2', best:'Best',
+         unlocked:'🔢 Score 2 is unlocked!\n\nIn 20×20 mode it goes up each time you clear.\n• Normal clear: (destroyed, max 50)^(1+0.01×number). Special blocks count as 1\n• Bomb: 8 (big bomb 24)^(1+0.01×highest number destroyed)\n• Items (clear all, colour clear, bomb-only, T-block, shift): (destroyed, max 50)^(1+0.01×highest number destroyed)' },
+    ko:{ r15:'점수2 해금', d2:'점수2', best:'최고',
+         unlocked:'🔢 점수2가 해금되었습니다!\n\n20×20 모드에서 지울 때마다 더해집니다.\n・일반 지우기: (파괴 수, 최대 50)^(1+0.01×숫자)　특수 블록의 숫자는 1\n・폭탄: 8 (큰 폭탄은 24)^(1+0.01×부순 숫자의 최고)\n・아이템 (전부 지우기・색 지우기・폭탄 전용・T블록 전용・시프트): (파괴 수, 최대 50)^(1+0.01×부순 숫자의 최고)' },
+    zh:{ r15:'解锁得分2', d2:'得分2', best:'最高',
+         unlocked:'🔢 得分2 已解锁！\n\n在20×20模式中每次消除都会累加。\n・普通消除：(破坏数，最多50)^(1+0.01×数字)　特殊方块的数字算作1\n・炸弹：8（大炸弹为24）^(1+0.01×破坏的最大数字)\n・道具（全消・同色全消・炸弹专用・T方块专用・移位）：(破坏数，最多50)^(1+0.01×破坏的最大数字)' },
   }
   const lg = (typeof currentLang !== 'undefined' && L[currentLang]) ? currentLang : 'ja'
   return L[lg]
 }
 function _d2Fmt(v){
   v = Number(v) || 0
+  if(typeof fmtDigitScore === 'function'){ try { return fmtDigitScore(v) } catch(e){} }   // 設定の「1million 表示」に合わせる
   if(!isFinite(v)) return '∞'
   if(v < 1e6) return (Math.floor(v * 100) / 100).toLocaleString('en-US')
   const e = Math.floor(Math.log10(v))
@@ -15245,11 +15259,12 @@ function _d2Active(){
 // ⚠️ 破壊数の処理 (addDestroyedCountForCell) とアイテムの処理は改ざん防止で書き換えできないので、
 //   消した数は「破壊数がいくつ増えたか」、数字は「消す前の盤面」から数える
 function _d2Begin(kind, rad, maxNum){
+  if(_d2Ctx && Date.now() - (_d2Ctx.at || 0) > 3000) _d2Ctx = null   // 途中で止まった古い記録は捨てる
   if(_d2Ctx) return false   // 入れ子 (爆弾の連鎖など) は外側の1回にまとめる
   if(!_d2Active()) return false
   const sc = Number(score) || 0
   if(sc < _d2LastScore || _d2LastMode !== currentMode) digit2Score = 0   // 新しいゲーム
-  _d2Ctx = { kind: kind, rad: rad || 1, score0: sc, count: 0, maxNum: Number(maxNum) || 0 }
+  _d2Ctx = { kind: kind, rad: rad || 1, score0: sc, count: 0, maxNum: Number(maxNum) || 0, at: Date.now() }
   return true
 }
 function _d2CellAt(r, c){
@@ -15272,16 +15287,27 @@ function _d2MaxAround(r, c, rad){
   }
   return m
 }
-// 特殊アイテム(全消し): useSpecialItem の本体から呼ぶ。盤面の数字の最高を先に読む
+// アイテム (全消し・色の全消し・爆弾専用・Tブロック専用・シフト): 各アイテムの本体から呼ぶ。
+//   使う前の盤面を覚えておき、終わったら「消えたマス」の数字の最高を読む
 function _d2BeginItem(){
-  if(_d2Ctx || !_d2Active()) return false
+  if(_d2Ctx && !(Date.now() - (_d2Ctx.at || 0) > 3000)) return false
+  _d2Ctx = null
+  if(!_d2Active()) return false
+  const snap = []
+  try { for(let r = 0; r < numRows; r++){ snap.push((grid && grid[r]) ? grid[r].slice() : []) } } catch(e){}
+  const ok = _d2Begin('item', 1, 0)
+  if(ok) _d2Ctx.snap = snap
+  return ok
+}
+function _d2ItemMaxFromSnap(snap){
   let m = 0
   try {
-    for(let r = 0; r < numRows; r++) for(let c = 0; c < numCols; c++){
-      const cell = _d2CellAt(r, c); if(cell){ const v = _d2CellNum(cell); if(v > m) m = v }
+    for(let r = 0; r < snap.length; r++) for(let c = 0; c < snap[r].length; c++){
+      const before = snap[r][c]; if(!before) continue
+      if(_d2CellAt(r, c) !== before){ const v = _d2CellNum(before); if(v > m) m = v }
     }
   } catch(e){}
-  return _d2Begin('item', 1, m)
+  return m
 }
 function _d2Gain(ctx){
   if(!ctx || ctx.count <= 0) return 0
@@ -15295,6 +15321,7 @@ function _d2End(){
   _d2Ctx = null
   if(!ctx) return 0
   ctx.count = Math.max(0, (Number(score) || 0) - ctx.score0)
+  if(ctx.snap){ ctx.maxNum = _d2ItemMaxFromSnap(ctx.snap); ctx.snap = null }
   const g = _d2Gain(ctx)
   if(g > 0 && isFinite(g)){
     digit2Score = Math.floor((digit2Score + g) * 100) / 100
@@ -15305,6 +15332,7 @@ function _d2End(){
   }
   _d2LastScore = Number(score) || 0
   _d2LastMode = currentMode
+  _d2SaveCur()
   return g
 }
 function _d2Wrap(name, kindFn){
@@ -15342,7 +15370,7 @@ function _d2NoticeIfUnlocked(){
   try { seen = localStorage.getItem(DIGIT2_NOTICE_KEY) === '1' } catch(e){}
   if(seen) return
   try { localStorage.setItem(DIGIT2_NOTICE_KEY, '1') } catch(e){}
-  const show = function(){ if(typeof appAlert === 'function') appAlert(_d2Txt().unlocked, { icon:'🔢', title:'digit2Score' }) }
+  const show = function(){ if(typeof appAlert === 'function') appAlert(_d2Txt().unlocked, { icon:'🔢', title:_d2Txt().d2 }) }
   const ae = (typeof document !== 'undefined') ? document.getElementById('appAlertOkBtn') : null
   if(ae && ae.offsetParent !== null && typeof ae.onclick === 'function'){
     const prev = ae.onclick
@@ -15355,7 +15383,7 @@ function _d2NoticeIfUnlocked(){
 function _d2ScoreLine(){
   if(currentMode !== 'hardcore' || !isDigit2Unlocked()) return ''
   const sc = Number(score) || 0
-  if(sc < _d2LastScore || _d2LastMode !== currentMode){ if(!_d2Ctx){ digit2Score = 0; _d2LastScore = sc; _d2LastMode = currentMode } }
+  if(sc < _d2LastScore || _d2LastMode !== currentMode){ if(!_d2Ctx){ digit2Score = 0; _d2LastScore = sc; _d2LastMode = currentMode; _d2SaveCur() } }
   const T = _d2Txt()
   return '🔢 ' + T.d2 + ': ' + _d2Fmt(digit2Score) + ' (' + T.best + ' ' + _d2Fmt(_digit2Best) + ')'
 }
@@ -46222,6 +46250,9 @@ function useItem(color){
   if(itemUses<=0) return
   itemUses--
   if(typeof onItemUsed==='function'){ onItemUsed(); updateAchBtn() }
+  // 🔢 得点2: 使う前の盤面を覚えて、終わったら加算する
+  let _d2b = false
+  try { if(typeof _d2BeginItem === 'function') _d2b = _d2BeginItem() } catch(e){}
   for(let r=0; r<numRows; r++){
     for(let c=0; c<numCols; c++){
       if(isObstacleAt(r, c)) continue
@@ -46256,6 +46287,7 @@ function useItem(color){
       }
     }
   }
+  try { if(_d2b && typeof _d2End === 'function') _d2End() } catch(e){}
   updateLevelAndColors()
   drop()
   tickShiftBlocks()
@@ -46389,6 +46421,9 @@ function useBombOnlyItem(){
   if(bombOnlyUses<=0) return
   bombOnlyUses--
   if(typeof onBombOnlyItemUsed==='function'){ onBombOnlyItemUsed(); updateAchBtn() }
+  // 🔢 得点2: 使う前の盤面を覚えて、終わったら加算する
+  let _d2b = false
+  try { if(typeof _d2BeginItem === 'function') _d2b = _d2BeginItem() } catch(e){}
   for(let r=0; r<numRows; r++){
     for(let c=0; c<numCols; c++){
       if(isObstacleAt(r, c)) continue
@@ -46404,6 +46439,7 @@ function useBombOnlyItem(){
       }
     }
   }
+  try { if(_d2b && typeof _d2End === 'function') _d2End() } catch(e){}
   updateLevelAndColors()
   drop()
   tickShiftBlocks()
@@ -46420,6 +46456,9 @@ function useTBlockItem(){
   if(tBlockUses<=0) return
   tBlockUses--
   if(typeof onTBlockItemUsed==='function'){ onTBlockItemUsed(); updateAchBtn() }
+  // 🔢 得点2: 使う前の盤面を覚えて、終わったら加算する
+  let _d2b = false
+  try { if(typeof _d2BeginItem === 'function') _d2b = _d2BeginItem() } catch(e){}
   for(let r=0; r<numRows; r++){
     for(let c=0; c<numCols; c++){
       if(isObstacleAt(r, c)) continue
@@ -46431,6 +46470,7 @@ function useTBlockItem(){
       }
     }
   }
+  try { if(_d2b && typeof _d2End === 'function') _d2End() } catch(e){}
   updateLevelAndColors()
   drop()
   tickShiftBlocks()
@@ -46447,6 +46487,9 @@ function useShiftItem(){
   if(specialUses<=0) return
   specialUses--
   if(typeof onSpecialItemUsed==='function'){ onSpecialItemUsed(); updateAchBtn() }
+  // 🔢 得点2: 使う前の盤面を覚えて、終わったら加算する
+  let _d2b = false
+  try { if(typeof _d2BeginItem === 'function') _d2b = _d2BeginItem() } catch(e){}
   for(let r=0; r<numRows; r++){
     for(let c=0; c<numCols; c++){
       if(isObstacleAt(r, c)) continue
@@ -46458,6 +46501,7 @@ function useShiftItem(){
       }
     }
   }
+  try { if(_d2b && typeof _d2End === 'function') _d2End() } catch(e){}
   updateLevelAndColors()
   drop()
   tickShiftBlocks()
@@ -47746,7 +47790,7 @@ function exportSaveData(){
     // 🌱 木の芽ノード (TE残高・ノード購入状態)
     'blockdestory_tsproutTE', 'blockdestory_tsproutPurchased', 'blockdestory_tsproutStats',
     // 🎬 クレジットを見たか (実績用) / 最後まで見たか (報酬)
-    'blockdestory_creditsSeen', 'blockdestory_creditsFinished', 'blockdestory_digit2Best', 'blockdestory_d2Notified',
+    'blockdestory_creditsSeen', 'blockdestory_creditsFinished', 'blockdestory_digit2Best', 'blockdestory_d2Notified', 'blockdestory_digit2Cur',
     // 🔞 年齢確認: 初回起動日時 / 強制オフの期限 (引き継いでも解除されないように)
     'blockdestory_firstSeenAt', 'blockdestory_ageLockUntil',
     // 🔄 逆ランダムマッチ 解禁フラグ (エクスポート/クラウド同期漏れ修正)
