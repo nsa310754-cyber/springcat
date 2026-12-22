@@ -3924,6 +3924,7 @@ Tブロック専用: 1</div>
   <button id="starShopBtn" onclick="openStarShop()" style="background:linear-gradient(135deg,#fbbf24,#d97706);font-weight:bold;color:white;display:none;"><span data-i18n="btnStarShop">⭐ ☆ショップ</span></button>
   <button id="springShopBtn" onclick="openSpringShop()" style="background:linear-gradient(135deg,#f472b6,#be185d);font-weight:bold;color:white;display:none;"><span data-i18n="btnSpringShop">🌸 Springshop</span></button>
   <button id="natureShopBtn" onclick="openNatureModal()" style="background:linear-gradient(135deg,#22c55e,#166534);font-weight:bold;color:white;display:none;"><span data-i18n="btnNatureShop">🌿 自然系</span></button>
+  <button id="mineralBtn" onclick="openMineralMap()" style="background:linear-gradient(135deg,#a8a29e,#44403c);font-weight:bold;color:white;display:none;">⛏️ 鉱物系</button>
   <button id="selfControlBtn" onclick="openSelfControlModal()" style="background:linear-gradient(135deg,#7c3aed,#4c1d95);font-weight:bold;color:white;display:none;"><span data-i18n="btnSelfControl">🎛️ 自己制御</span></button>
   <!-- 💳キャッシュカード / 💠宝石 の個別ボタンは「📚 ショップ一覧」に集約したため削除 (重複解消) -->
   <button id="milestoneShopBtn" onclick="openMilestoneShop()" style="background:linear-gradient(135deg,#ec4899,#9d174d);font-weight:bold;color:white;display:none;"><span data-i18n="btnMilestoneShop">🎲 マイルストーン</span></button>
@@ -11504,6 +11505,8 @@ function updateShopListBtnVisibility(){
   if(typeof window.updateNatureBtnVisibility === 'function') window.updateNatureBtnVisibility()
   // 🎲 マイルストーンボタンは 7×7 モード時のみ (モード切替のたびに更新)
   if(typeof updateMilestoneBtnVisibility === 'function') updateMilestoneBtnVisibility()
+  // ⛏️ 鉱物系ボタンも 7×7 モード時のみ (得点2の解禁後)
+  if(typeof window.updateMineralBtnVisibility === 'function') window.updateMineralBtnVisibility()
   // 📊 倍率内訳ボタンも同じく20×20モード時のみ表示
   const mbBtn = document.getElementById('multBreakdownBtn')
   if(mbBtn) mbBtn.style.display = (currentMode === 'hardcore') ? 'inline-block' : 'none'
@@ -15420,6 +15423,120 @@ function _d2ScoreLine(){
   return '🔢 ' + T.d2 + ': ' + _d2Fmt(digit2Score) + ' (' + T.best + ' ' + _d2Fmt(_digit2Best) + ')'
 }
 // フックは _c2xBootOnce (DOMContentLoaded) で入れる
+// ============================================================
+// ⛏️ 鉱物系ノード (7×7 モードで得点2を伸ばす)。まずはノードの形だけ (内容は準備中)
+//   ①を中心に、輪ごとに上から反時計回り (上→左→下→右) に番号をふる。
+//   1輪目: ②上 ③左 ④下 ⑤右 / 2輪目: ⑥②の上 ⑦②の左・③の上 … / 4輪目まで (全41個)
+// ============================================================
+const MINERAL_NODE_COUNT = 41
+const MINERAL_SAVE_KEY = 'blockdestory_mineralNodes'   // 購入状態 (内容を決めたら使う)
+let _mineralOwned = {}
+try { const _mo = JSON.parse(localStorage.getItem(MINERAL_SAVE_KEY) || 'null'); if(_mo && typeof _mo === 'object') _mineralOwned = _mo } catch(e){}
+let _mineralSel = 1
+// 番号 → 位置 [x, y] (中心が [0,0]、上が y-)
+const MINERAL_NODE_POS = (function(){
+  const pos = { 1: [0, 0] }
+  let n = 2
+  for(let k = 1; k <= 4; k++){
+    const ring = []
+    for(let i = 0; i < k; i++) ring.push([-i, -k + i])   // 上 → 左
+    for(let i = 0; i < k; i++) ring.push([-k + i, i])    // 左 → 下
+    for(let i = 0; i < k; i++) ring.push([i, k - i])     // 下 → 右
+    for(let i = 0; i < k; i++) ring.push([k - i, -i])    // 右 → 上
+    ring.forEach(function(p){ pos[n++] = p })
+  }
+  return pos
+})()
+// 線: 上下左右にとなり合うノードどうし (中心に近いほう → 遠いほう)
+const MINERAL_NODE_EDGES = (function(){
+  const at = {}
+  for(let n = 1; n <= MINERAL_NODE_COUNT; n++) at[MINERAL_NODE_POS[n].join(',')] = n
+  const edges = []
+  for(let n = 1; n <= MINERAL_NODE_COUNT; n++){
+    const p = MINERAL_NODE_POS[n], d = Math.abs(p[0]) + Math.abs(p[1])
+    ;[[1,0],[-1,0],[0,1],[0,-1]].forEach(function(v){
+      const q = [p[0] + v[0], p[1] + v[1]], m = at[q.join(',')]
+      if(m && Math.abs(q[0]) + Math.abs(q[1]) === d + 1) edges.push([n, m])
+    })
+  }
+  return edges
+})()
+function _mineralRing(n){ const p = MINERAL_NODE_POS[n]; return p ? Math.abs(p[0]) + Math.abs(p[1]) : 0 }
+// 丸数字 (①〜⑳ / ㉑〜㉟ / ㊱〜㊿)
+function _mineralCircled(n){
+  if(n >= 1 && n <= 20) return String.fromCharCode(0x2460 + n - 1)
+  if(n >= 21 && n <= 35) return String.fromCharCode(0x3251 + n - 21)
+  if(n >= 36 && n <= 50) return String.fromCharCode(0x32B1 + n - 36)
+  return String(n)
+}
+function _mineralTxt(){
+  const L = {
+    ja:{ btn:'⛏️ 鉱物系', title:'⛏️ 鉱物系 (7×7)', intro:'7×7モードで得点2を伸ばすノードです。①から外側へ広がります。', node:'鉱物ノード', ring:'輪', effect:'効果', cost:'必要', soon:'準備中', close:'閉じる' },
+    en:{ btn:'⛏️ Minerals', title:'⛏️ Minerals (7×7)', intro:'Nodes that grow Score 2 in 7×7 mode. They spread outward from ①.', node:'Mineral node', ring:'Ring', effect:'Effect', cost:'Cost', soon:'Coming soon', close:'Close' },
+    ko:{ btn:'⛏️ 광물계', title:'⛏️ 광물계 (7×7)', intro:'7×7 모드에서 점수2를 늘리는 노드입니다. ①에서 바깥으로 퍼집니다.', node:'광물 노드', ring:'고리', effect:'효과', cost:'필요', soon:'준비 중', close:'닫기' },
+    zh:{ btn:'⛏️ 矿物系', title:'⛏️ 矿物系 (7×7)', intro:'在7×7模式中提升得分2的节点。从①向外扩展。', node:'矿物节点', ring:'环', effect:'效果', cost:'需要', soon:'准备中', close:'关闭' },
+  }
+  const lg = (typeof currentLang !== 'undefined' && L[currentLang]) ? currentLang : 'ja'
+  return L[lg]
+}
+// 7×7 モードで、得点2を解禁していればボタンを出す
+window.updateMineralBtnVisibility = function(){
+  const b = document.getElementById('mineralBtn'); if(!b) return
+  const show = (typeof currentMode !== 'undefined' && currentMode === 'seven') && (typeof isDigit2Unlocked === 'function' && isDigit2Unlocked())
+  b.style.display = show ? '' : 'none'
+  b.textContent = _mineralTxt().btn
+}
+window.selectMineralNode = function(n){ _mineralSel = n; renderMineralMap() }
+function renderMineralMap(){
+  const T = _mineralTxt()
+  const body = document.getElementById('mineralBody'); if(!body) return
+  const cell = 38, size = cell * 9, off = cell * 4.5
+  const xy = function(n){ const p = MINERAL_NODE_POS[n]; return [off + p[0] * cell, off + p[1] * cell] }
+  let svg = '<svg width="' + size + '" height="' + size + '" style="position:absolute;left:0;top:0;pointer-events:none;">'
+  MINERAL_NODE_EDGES.forEach(function(e){
+    const a = xy(e[0]), b = xy(e[1])
+    const on = _mineralOwned[e[0]] && _mineralOwned[e[1]]
+    svg += '<line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '" stroke="' + (on ? '#fbbf24' : 'rgba(203,213,225,0.35)') + '" stroke-width="3"/>'
+  })
+  svg += '</svg>'
+  let btns = ''
+  for(let n = 1; n <= MINERAL_NODE_COUNT; n++){
+    const c = xy(n), own = !!_mineralOwned[n], sel = (n === _mineralSel), d = 30
+    const bg = own ? 'linear-gradient(135deg,#fbbf24,#b45309)' : (n === 1 ? 'linear-gradient(135deg,#a8a29e,#57534e)' : 'linear-gradient(135deg,#64748b,#334155)')
+    btns += '<button onclick="selectMineralNode(' + n + ')" style="position:absolute;left:' + (c[0] - d / 2) + 'px;top:' + (c[1] - d / 2) + 'px;width:' + d + 'px;height:' + d + 'px;border-radius:50%;border:' + (sel ? '3px solid #fde68a' : '1px solid rgba(255,255,255,0.35)') + ';background:' + bg + ';color:#fff;font-weight:bold;font-size:12px;padding:0;cursor:pointer;line-height:1;">' + n + '</button>'
+  }
+  const ring = _mineralRing(_mineralSel)
+  const detail = '<div style="margin-top:10px;background:rgba(255,255,255,0.06);border-radius:10px;padding:10px;font-size:13px;line-height:1.6;">'
+    + '<div style="font-weight:bold;color:#fde68a;">' + T.node + ' ' + _mineralCircled(_mineralSel) + '　<span style="font-size:11px;color:#cbd5e1;">' + T.ring + ' ' + ring + '</span></div>'
+    + '<div>' + T.effect + ': <span style="color:#94a3b8;">' + T.soon + '</span></div>'
+    + '<div>' + T.cost + ': <span style="color:#94a3b8;">' + T.soon + '</span></div></div>'
+  body.innerHTML = '<div style="font-size:12px;color:#d6d3d1;margin-bottom:8px;">' + T.intro + '</div>'
+    + '<div style="position:relative;width:' + size + 'px;height:' + size + 'px;margin:0 auto;">' + svg + btns + '</div>' + detail
+}
+window.openMineralMap = function(){
+  if(typeof currentMode !== 'undefined' && currentMode !== 'seven') return   // 7×7 以外では開かない
+  const T = _mineralTxt()
+  let m = document.getElementById('mineralModal')
+  if(!m){
+    m = document.createElement('div')
+    m.id = 'mineralModal'
+    m.className = 'modal'
+    m.innerHTML = '<div class="modal-content" style="max-width:380px;width:94%;max-height:92vh;overflow-y:auto;background:linear-gradient(145deg,#292524,#0c0a09);color:#eee;border:1px solid rgba(255,255,255,0.12);">'
+      + '<h2 id="mineralTitle" style="color:#e7e5e4;font-size:20px;border-bottom:2px solid rgba(255,255,255,0.15);padding-bottom:10px;margin-bottom:12px;"></h2>'
+      + '<div id="mineralBody"></div>'
+      + '<span class="modal-close" id="mineralCloseBtn" onclick="closeMineralMap()" style="background:rgba(255,255,255,0.1);color:white;border-color:rgba(255,255,255,0.2);margin-top:14px;"></span></div>'
+    document.body.appendChild(m)
+    m.addEventListener('click', function(ev){ if(ev.target === m) closeMineralMap() })
+  }
+  document.getElementById('mineralTitle').textContent = T.title
+  document.getElementById('mineralCloseBtn').textContent = T.close
+  renderMineralMap()
+  m.classList.add('open'); m.setAttribute('aria-hidden', 'false')
+}
+window.closeMineralMap = function(){
+  const m = document.getElementById('mineralModal')
+  if(m){ m.classList.remove('open'); m.setAttribute('aria-hidden', 'true') }
+}
 // 🎬 エンドロールを最後まで見たとき (1回だけ報酬)
 function _onCreditsFinished(){
   if(_creditsFinished) return
@@ -47831,7 +47948,7 @@ function exportSaveData(){
     // 🌱 木の芽ノード (TE残高・ノード購入状態)
     'blockdestory_tsproutTE', 'blockdestory_tsproutPurchased', 'blockdestory_tsproutStats',
     // 🎬 クレジットを見たか (実績用) / 最後まで見たか (報酬)
-    'blockdestory_creditsSeen', 'blockdestory_creditsFinished', 'blockdestory_digit2Best', 'blockdestory_d2Notified', 'blockdestory_digit2Cur', 'blockdestory_digit2BestGain', 'blockdestory_digit2Best3x3',
+    'blockdestory_creditsSeen', 'blockdestory_creditsFinished', 'blockdestory_digit2Best', 'blockdestory_d2Notified', 'blockdestory_digit2Cur', 'blockdestory_digit2BestGain', 'blockdestory_digit2Best3x3', 'blockdestory_mineralNodes',
     // 🔞 年齢確認: 初回起動日時 / 強制オフの期限 (引き継いでも解除されないように)
     'blockdestory_firstSeenAt', 'blockdestory_ageLockUntil',
     // 🔄 逆ランダムマッチ 解禁フラグ (エクスポート/クラウド同期漏れ修正)
