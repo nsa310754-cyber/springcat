@@ -2164,6 +2164,10 @@ public class MainActivity extends Activity {
             note(lang.label + " の処理系は、この端末の CPU 用には入っていません");
             return;
         }
+        if (BigJs.needs(lang) && !BigJs.enabled(this)) {
+            note(BigJs.NOT_INSTALLED);
+            return;
+        }
         // アプリが元のファイルを読めなければ (root でしか読めない場所など)、シェルが作った写しを使う
         File staged = new File(getCacheDir(), "br-run/src");
         String readable = new File(path).canRead() ? path : staged.getAbsolutePath();

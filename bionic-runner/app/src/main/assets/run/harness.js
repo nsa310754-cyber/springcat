@@ -2,7 +2,7 @@
  * Bionic Runner: HTML / JavaScript / TypeScript を動かすページに最初に読み込ませる補助スクリプト。
  *
  * アプリ側 (Java) が window.BR という窓口を用意する:
- *   BR.kind()   "html" / "js" / "ts"
+ *   BR.kind()   "html" / "js" / "ts" / "jsx"、拡張 (とても大きな数。bignum.js) は "bhtml" / "bjs" / "bjsx"
  *   BR.mode()   "run" (実行モード: 出力を文字で返して終わる) / "game" (ゲームモード: 画面で動かす)
  *   BR.source() 実行するファイルの中身      BR.name() ファイル名
  *   BR.out(s) / BR.err(s) 出力を渡す        BR.exit(code) 終わったことを知らせる
@@ -28,6 +28,7 @@
 
   function show(v, depth) {
     if (typeof v === 'string') return depth ? JSON.stringify(v) : v;
+    if (window.__bn && v instanceof window.__bn.Big) return String(v); // 拡張の大きな数
     if (v === undefined) return 'undefined';
     if (v === null) return 'null';
     if (typeof v === 'function') return '[Function' + (v.name ? ': ' + v.name : '') + ']';
@@ -129,6 +130,8 @@
   var lineMap = null; // TypeScript: 変換後の行 → 元の行
   function userLine(n) {
     if (!n) return 0;
+    // 拡張 HTML: スクリプトを書き換えて別の場所で動かしているので、行は分からない
+    if (kind === 'bhtml') return 0;
     if (lineMap) return lineMap[n] || 0;
     return n;
   }
@@ -228,6 +231,58 @@
     };
   }
 
+  // ------------------------------------- ゲームモード: ダウンロード (ページの中で作ったファイル)
+  // a.download で保存するもの (blob: / data: の URL) は、アプリのブラウザ部品だけでは保存できないので、
+  // ここで受け取ってアプリ (window.BRFILES) へ渡す。アプリが「ダウンロード」フォルダに書く
+  if (window.BRFILES) (function () {
+    var F = window.BRFILES, blobs = {};
+    var realCreate = URL.createObjectURL, realRevoke = URL.revokeObjectURL;
+    // 作ってすぐ消す (revokeObjectURL) 書き方が多いので、中身を少しのあいだ覚えておく
+    URL.createObjectURL = function (o) {
+      var u = realCreate.call(URL, o);
+      if (o instanceof Blob) blobs[u] = o;
+      return u;
+    };
+    URL.revokeObjectURL = function (u) {
+      realSetTimeout(function () { delete blobs[u]; realRevoke.call(URL, u); }, 60000);
+    };
+    function saveBlob(b, name) {
+      var r = new FileReader();
+      r.onload = function () {
+        var s = String(r.result);
+        F.save(name, b.type || '', s.slice(s.indexOf(',') + 1));
+      };
+      r.readAsDataURL(b);
+    }
+    function nameOf(a, href) {
+      var n = a && a.getAttribute('download');
+      if (n) return n;
+      var m = /\/([^\/?#]+)(?:[?#]|$)/.exec(href || '');
+      return m && !/^blob:/.test(href) ? decodeURIComponent(m[1]) : 'download';
+    }
+    /** 保存を引き受けたら true */
+    function saveHref(href, name) {
+      if (/^blob:/.test(href)) {
+        if (blobs[href]) saveBlob(blobs[href], name);
+        else fetch(href).then(function (r) { return r.blob(); }).then(function (b) { saveBlob(b, name); });
+        return true;
+      }
+      if (/^data:/.test(href)) { F.saveDataUrl(name, href); return true; }
+      if (/^https?:/.test(href)) { F.download(href, name); return true; }
+      return false;
+    }
+    window.__brSaveBlob = function (url, name) { saveHref(url, name); };
+    var realClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.hasAttribute('download') && saveHref(this.href, nameOf(this, this.href))) return;
+      return realClick.call(this);
+    };
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[download]') : null;
+      if (a && saveHref(a.href, nameOf(a, a.href))) e.preventDefault();
+    }, true);
+  })();
+
   // -------------------------------------------- ゲームモード: キー入力と画面合わせ
 
   /** 画面上のボタンから呼ばれる。type は "keydown" か "keyup" */
@@ -265,18 +320,26 @@
     var s = document.createElement('script');
     s.src = src;
     s.onload = then;
-    s.onerror = function () { fail('TypeScript の変換器を読み込めませんでした', 0); };
+    s.onerror = function () { fail('補助のスクリプト (' + src + ') を読み込めませんでした', 0); };
     document.head.appendChild(s);
   }
 
-  function transpile(source) {
+  /**
+   * TypeScript の変換器で JavaScript に直す。opt.jsx: JSX を書ける (DOM の要素を作る __brJsx の呼び出しにする)、
+   * opt.big: 拡張 (計算を大きな数の計算に書き換える)、opt.file: 変換器に渡すファイル名 (拡張子で文法が決まる)
+   */
+  function transpile(source, opt) {
+    opt = opt || {};
     var ts = window.ts;
     var out = ts.transpileModule(source, {
       reportDiagnostics: true,
-      fileName: B.name() || 'main.ts',
-      compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS,
+      fileName: opt.file || B.name() || 'main.ts',
+      compilerOptions: { target: opt.file ? ts.ScriptTarget.ESNext : ts.ScriptTarget.ES2020,
+        module: ts.ModuleKind.CommonJS,
         sourceMap: true, alwaysStrict: false, removeComments: false,
-        newLine: ts.NewLineKind.LineFeed }
+        jsx: ts.JsxEmit.React, jsxFactory: '__brJsx', jsxFragmentFactory: '__brFragV',
+        newLine: ts.NewLineKind.LineFeed },
+      transformers: opt.big ? { before: [window.__bn.transformer(ts)] } : undefined
     });
     var errors = (out.diagnostics || []).filter(function (d) { return d.category === 1; });
     if (errors.length) {
@@ -294,7 +357,90 @@
     return { code: out.outputText.replace(/\n\/\/# sourceMappingURL=.*$/, ''), map: map };
   }
 
+  // ------------------------------------------------------------ JSX (DOM の要素を作る)
+
+  var SVG = /^(svg|path|circle|rect|g|line|polyline|polygon|ellipse|text|tspan|defs|use|symbol|linearGradient|radialGradient|stop|clipPath|mask|pattern|image|foreignObject)$/;
+  /** JSX の <></> */
+  function Fragment(props) { return props && props.children; }
+
+  function append(el, c) {
+    if (c === null || c === undefined || c === false || c === true) return;
+    if (Array.isArray(c)) { for (var i = 0; i < c.length; i++) append(el, c[i]); return; }
+    el.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+
+  /** JSX の 1 つの要素を、本物の DOM の要素にする (React は使わない) */
+  function h(tag, props) {
+    var kids = Array.prototype.slice.call(arguments, 2);
+    props = props || {};
+    if (tag === Fragment) { var fr = document.createDocumentFragment(); append(fr, kids); return fr; }
+    if (typeof tag === 'function') {
+      var p = {};
+      for (var k0 in props) p[k0] = props[k0];
+      p.children = kids.length <= 1 ? kids[0] : kids;
+      return tag(p);
+    }
+    var el = SVG.test(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
+    for (var k in props) {
+      var v = props[k];
+      if (k === 'children' || k === 'key' || v === undefined || v === null || v === false) continue;
+      if (k === 'ref') { if (typeof v === 'function') v(el); else if (v) v.current = el; continue; }
+      if (k === 'style' && typeof v === 'object') { for (var sk in v) el.style[sk] = v[sk]; continue; }
+      if (k === 'dangerouslySetInnerHTML') { el.innerHTML = v.__html; continue; }
+      if (/^on[A-Z]/.test(k) && typeof v === 'function') { el.addEventListener(k.slice(2).toLowerCase(), v); continue; }
+      var name = k === 'className' ? 'class' : k === 'htmlFor' ? 'for' : k;
+      if ((k === 'value' || k === 'checked' || k === 'selected') && !(el instanceof SVGElement)) { el[k] = v; continue; }
+      el.setAttribute(name, v === true ? '' : String(v));
+    }
+    append(el, props.children !== undefined && !kids.length ? props.children : kids);
+    return el;
+  }
+  window.__brh = h;
+  window.__brF = Fragment;
+  // ページが本物の React を読み込んでいれば (拡張 HTML で <script src="…react…">)、そちらを使う
+  window.__brJsx = function () {
+    var R = window.React;
+    return (R && R.createElement && R.createElement !== h ? R.createElement : h).apply(null, arguments);
+  };
+  Object.defineProperty(window, '__brFragV', {
+    get: function () { var R = window.React; return R && R.Fragment && R.createElement !== h ? R.Fragment : Fragment; }
+  });
+
+  /** 拡張 HTML: 書き換え待ちのスクリプト (アプリが type="text/x-br-big" にしたもの) を、順に書き換えて動かす */
+  function bigHtml() {
+    if (!window.ts || !window.__bn) { fail('拡張 HTML の準備 (変換器の読み込み) に失敗しました', 0); return; }
+    var list = document.querySelectorAll('script[type="text/x-br-big"]');
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      var r;
+      try {
+        r = transpile(el.textContent, { file: el.getAttribute('data-br-jsx') ? 'script.jsx' : 'script.js', big: true });
+      } catch (e) { r = { error: '変換に失敗しました: ' + e.message, line: 0 }; }
+      if (r.error) { fail(r.error + (el.getAttribute('data-br-src') ? ' (' + el.getAttribute('data-br-src') + ')' : ''), 0); continue; }
+      var s = document.createElement('script');
+      if (el.getAttribute('data-br-module')) s.type = 'module';
+      s.textContent = r.code;
+      el.parentNode.insertBefore(s, el.nextSibling); // ここで実行される
+    }
+    // onclick="score *= 2" のような、要素に書いた処理も書き換える
+    var all = document.querySelectorAll('*');
+    for (var j = 0; j < all.length; j++) {
+      var attrs = all[j].attributes;
+      for (var a = 0; a < attrs.length; a++) {
+        var at = attrs[a];
+        if (!/^on/i.test(at.name) || !at.value) continue;
+        try {
+          var t = transpile('function __h(event){\n' + at.value + '\n}', { file: 'attr.js', big: true });
+          if (t.error) continue;
+          var c = t.code, b = c.indexOf('{'), e2 = c.lastIndexOf('}');
+          if (b >= 0 && e2 > b) all[j].setAttribute(at.name, c.slice(b + 1, e2).trim());
+        } catch (x) { /* 書き換えられなければ、そのまま */ }
+      }
+    }
+  }
+
   var api = window.__br = {
+    bigHtml: bigHtml,
     /** JS / TS 用の土台のページ (host.html) から呼ばれる */
     start: function () {
       var source = String(B.source());
@@ -332,10 +478,21 @@
         if (mode === 'game') fitCanvases();
         settle();
       };
-      if (kind !== 'ts') return go(source);
-      loadScript('typescript.js', function () {
+      if (kind === 'js') return go(source);
+      if (kind === 'jsx' || kind === 'bjsx') {
+        // 本物の React は無いので、JSX は DOM の要素を作る。React.createElement・ReactDOM.render も同じにする
+        window.React = window.React || { createElement: h, Fragment: Fragment };
+        window.ReactDOM = window.ReactDOM || {
+          render: function (el, root) { root.replaceChildren(el); },
+          createRoot: function (root) { return { render: function (el) { root.replaceChildren(el); } }; }
+        };
+      }
+      var big = kind === 'bjs' || kind === 'bjsx';
+      var opt = kind === 'ts' ? undefined
+        : { file: kind === 'bjs' ? 'main.js' : 'main.jsx', big: big };
+      var compile = function () {
         var r;
-        try { r = transpile(source); } catch (e) { r = { error: 'TypeScript の変換に失敗しました: ' + e.message, line: 0 }; }
+        try { r = transpile(source, opt); } catch (e) { r = { error: (kind === 'ts' ? 'TypeScript' : 'JSX') + ' の変換に失敗しました: ' + e.message, line: 0 }; }
         if (r.error) {
           started = true;
           fail(r.error, r.line);
@@ -343,12 +500,14 @@
         }
         lineMap = r.map;
         go(r.code);
-      });
+      };
+      if (big) loadScript('bignum.js', function () { loadScript('typescript.js', compile); });
+      else loadScript('typescript.js', compile);
     }
   };
 
   // HTML のファイル: ページの読み込みが済んだら「始まった」とみなす
-  if (kind === 'html') {
+  if (kind === 'html' || kind === 'bhtml') {
     window.addEventListener('load', function () { started = true; settle(); });
   }
 })();

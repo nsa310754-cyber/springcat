@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.76.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.76.0.README.txt`](dist/BionicRunner-1.76.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.77.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.77.0.README.txt`](dist/BionicRunner-1.77.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.76)
+## 最近の主な追加 (1.35〜1.77)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.77 | **拡張 HTML・JS・JSX (とても大きな数)**: 追加機能の「プログラミング言語」に追加。`.bhtml`・`.bjs`・`.bjsx` では `1e200 * 1e200` が `1e+400` になる (Infinity にならない)。`bigFormat`・`big.cost`・`big.buyMax` などクリッカー・放置ゲーム向けの道具付き。ふつうの `.jsx` も動くようにした。ゲームモードでファイルの選択とダウンロードができるようにした |
 | 1.76 | **rundll32**: `rundll32 ファイル.dll,関数名` で Windows の DLL の関数を呼べる (Wine に付いている rundll32.exe を使う。32bit の DLL は追加機能の 32bit 用の部品で動く) |
 | 1.75 | **/tmp の実行禁止 (noexec)**: 設定 → システムでオンにすると、Linux 環境の /tmp を noexec・nosuid・nodev にする (root があれば tmpfs をマウント。無ければ /tmp を使えなくする)。権限の制限を外したアプリも /tmp の中は実行できず、マウントも変えられない |
 | 1.74 | **wget・busybox を同梱**: GNU wget 1.25 (OpenSSL 3.5 で証明書を確かめる) と BusyBox 1.38 (`busybox vi` など 380 のコマンド) をコマンドプロンプトとスクリプトから使える。証明書は端末の CA 証明書から作る (curl は前から同梱) |
@@ -823,7 +824,7 @@ APK もインストールできるアプリ。
   - コマンドプロンプトでは `7z x ファイル`・`7z a 名前.7z 対象`・`7z l ファイル` がそのまま使える。
   - 7-Zip は LGPL (一部 BSD)。RAR の展開部分には unRAR の制限 (RAR 圧縮の再現に使わないこと) が付く。
     ライセンス文は 7-Zip のソース配布物の `DOC/License.txt`・`DOC/unRarLicense.txt` にある。
-- **ソースをそのまま実行 (`/run`)** — HTML・JavaScript・TypeScript・Go・Python・Lua・
+- **ソースをそのまま実行 (`/run`)** — HTML・JavaScript・TypeScript・JSX・Go・Python・Lua・
   シェルスクリプトのファイルを、コンパイルなしで実行する。コマンドプロンプトで `/run game.go`
   と打つか、エクスプローラーでファイルを長押し →「実行」。2 つのモードを選べる
   (`/run game.go game`・`/run game.go run` で指定もできる)。
@@ -842,6 +843,41 @@ APK もインストールできるアプリ。
     「実行ファイル」で選ぶ)。言語は `Lang.java` の表に 1 行足せば増やせる。
   - Go の処理系は 1 個 20MB あるので、32bit の x86 用は入れていない。
   - サンプル: [`samples/run`](samples/run) (落ち物ゲームの Go 版・JS 版と、各言語の hello)。
+  - **ファイルの選択とダウンロード (ゲームモード, 1.77.0〜)** (`WebFiles`): `<input type="file">` で Android の
+    ファイルを選ぶ画面を開く (複数・`accept` の種類にも対応)。ダウンロードは、http / https のものは Android の
+    ダウンロード (通知付き) で「ダウンロード」フォルダへ。ページの中で作ったもの (`a.download` と `blob:`・`data:` の
+    URL。セーブデータの書き出しなど) は、`harness.js` が受け取ってアプリが「ダウンロード」フォルダに書く
+    (Android 10 からは許可なし)。`URL.revokeObjectURL` をすぐ呼ぶ書き方でも保存できる。
+  - **Firebase (調べた結果, 1.77.0)**: ページは `file://` で開くので、Origin は `null` になる。
+    - 使える: Firebase の JavaScript SDK を gstatic から読み込む (`Access-Control-Allow-Origin: *`)、
+      Cloud Firestore・Realtime Database・Cloud Storage・Authentication の REST (`Origin: null` を許す応答を確かめた)。
+      Auth はメールとパスワード・匿名・カスタムトークンのログインが使える。
+    - 使えない: Google などのポップアップ / リダイレクトのログインと電話番号のログイン (SDK が http / https のページかを
+      確かめる。Google はアプリの中のブラウザ部品でのログインも断る)、Analytics (Cookie が使えない)、
+      Cloud Messaging (Service Worker と Push が無い)、App Check (reCAPTCHA は登録したドメインが要る。
+      App Check を「必須」にしたプロジェクトでは Firestore なども断られる)。
+    - API キーに「HTTP リファラーの制限」を付けていると断られる (ファイルのページはリファラーを送らない)。
+    - 拡張 (とても大きな数) の Big は、そのままでは Firestore に入れられない。`String(x)` で入れて `big(値)` で戻す。
+    - Linux 環境の Node.js (追加機能) なら、`firebase-tools`・`firebase-admin` もふつうに使える。
+  - **JSX (`.jsx`, 1.77.0〜)**: TypeScript の変換器で JavaScript に直して動かす。React は無いので、JSX は
+    本物の DOM の要素になる (`document.body.append(<div>…</div>)`)。`React.createElement`・`ReactDOM.render`・
+    `ReactDOM.createRoot(…).render(…)` も同じ働きにしてある (フック (useState など) は無い)。
+  - **拡張 HTML・JS・JSX (とても大きな数, 1.77.0〜)** (`BigJs`・`assets/run/bignum.js`) — 追加機能の
+    「プログラミング言語」で入れる (アプリに入っているのでダウンロードは無く、オンにするだけ)。
+    拡張子 `.bhtml`・`.bjs`・`.bjsx` のファイルは、数が Infinity にならない: `1e200 * 1e200` は `1e+400`。
+    - 1.8e+308 を超えた数 (と 5e-324 より小さい数) は「仮数 × 10^指数」(指数は ±9e15 まで、仮数は約 15 桁) で持つ。
+      ふつうの範囲の数は今までどおりの number。
+    - 動かす前に、ソースの `+ - * / % **`・比べる式・`+=` など・`++ --`・`-x`・`typeof`・`1e400` のような数・
+      `Number()`・`parseFloat()` を、大きな数の計算に書き換える (同梱の TypeScript 5.9 の変換器を使う)。
+      `Math.pow`・`floor`・`log10`・`max` など、`isFinite`、`JSON.parse` (保存した `"1e+400"` を数に戻す) も対応。
+    - 道具: `bigFormat(x)` (1.23K・4.56Qa…)、`bigFormat(x, "ja")` (1.23万・4.56億…無量大数)、
+      `bigFormat(x, "sci")`、`big("1e500")`、`big.cost(基本, 倍率, 持っている数, 買う数)`、
+      `big.buyMax(お金, 基本, 倍率, 持っている数)`、`big.log10`・`big.cmp`・`big.isBig`。
+    - 拡張 HTML: ページの中の `<script>` と、同じ端末の `.js` (`src="logic.js"`) を書き換えてから、ページの最後で
+      順に動かす。`onclick="…"` などの要素に書いた処理も書き換える。`type="text/babel"`・`text/jsx` の中では JSX も
+      書ける。ネットから読み込むスクリプト (CDN) と `data-bignum="off"` を付けたものは、そのまま動く。
+    - 書き換えないもの: `eval`・`new Function`・ビット演算 (`|` `&` `<<` など)。計算はふつうの数倍遅い。
+    - 見本: [`samples/bignum/clicker.bhtml`](samples/bignum/clicker.bhtml) (数が 1e+308 を超えても止まらないクリッカー)。
 - **画面の上への表示と自動操作 (`br` コマンド)** — 実行したプログラムが、ほかのアプリの上に文字を出したり
   (通信速度の常時表示など)、画面に出ているボタンを探して押したり (自動操作の bot) できる。
   `br overlay set 名前 文字`・`br ui click 文字`・`br ui dump`・`br tap X Y`・`br swipe`・`br key back`・

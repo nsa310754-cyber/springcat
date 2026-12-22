@@ -256,6 +256,7 @@ public class LinuxAddonsActivity extends Activity {
                 list.addView(sectionTitle("プログラミング言語",
                         "コマンドプロンプトで「linux コマンド」の形で使います (例: linux python3 hello.py)。"
                                 + "ファイルは /sdcard (端末の内部ストレージ) に置くと、Android 側と受け渡しできます。"));
+                list.addView(bigJsRow());
                 for (LinuxAddons.Addon a : LinuxAddons.ALL) {
                     if (a.language) list.addView(row(a, LinuxAddons.installed(a, pkgs)));
                 }
@@ -274,6 +275,36 @@ public class LinuxAddonsActivity extends Activity {
                 }
             });
         }, "linux-addons-list").start();
+    }
+
+    /** 拡張 HTML・JS・JSX (とても大きな数)。アプリに入っているので、入れる = オンにするだけ */
+    private View bigJsRow() {
+        final boolean on = BigJs.enabled(this);
+        String desc = "数が Infinity にならない HTML・JavaScript・JSX。ふつうは 1e200 * 1e200 が Infinity になりますが、"
+                + "これなら 1e+400 と表示されます (1e+9000000000000000 まで。精度は約 15 桁)。"
+                + "クリッカーや放置 (idle) ゲームづくり向けです。\n"
+                + "拡張子を .bhtml・.bjs・.bjsx にしたファイルが、この拡張で動きます (エクスプローラーなどで開くと、"
+                + "ゲームモードか実行モードを選べます)。ふつうの .html・.js・.jsx は今までどおりです。\n"
+                + "使える道具: bigFormat(x) で 1.23Qa のような表示 (bigFormat(x, \"ja\") なら 1.23億…無量大数)、"
+                + "big.cost(基本, 倍率, 持っている数, 買う数)・big.buyMax(お金, 基本, 倍率, 持っている数) で値段の計算、"
+                + "JSON.stringify / JSON.parse で大きな数のまま保存と読み込み。\n"
+                + "計算はふつうより数倍遅くなるので、重い 3D などには向きません。JSX は React ではなく、本物の DOM の要素になります。";
+        String meta = on ? "✓ 入っています (アプリに入っているので、容量は増えません)"
+                : "ダウンロードはありません (アプリに入っています。押すとオンになります)";
+        return card("拡張 HTML・JS・JSX (とても大きな数)", desc, meta, on, true, v -> {
+            if (on) {
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("拡張 HTML・JS・JSX を外しますか?")
+                        .setMessage(".bhtml・.bjs・.bjsx のファイルは動かせなくなります (ファイルは消えません)")
+                        .setPositiveButton("外す", (d, w) -> { BigJs.setEnabled(this, false); refresh(); })
+                        .setNegativeButton("キャンセル", null)
+                        .show();
+            } else {
+                BigJs.setEnabled(this, true);
+                android.widget.Toast.makeText(this, "拡張 HTML・JS・JSX を入れました", android.widget.Toast.LENGTH_SHORT).show();
+                refresh();
+            }
+        });
     }
 
     /** 一覧の中の見出し */

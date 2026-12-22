@@ -3,7 +3,6 @@ package site.springcat.bionicrunner;
 import android.app.Activity;
 import android.os.Bundle;
 import android.view.ViewGroup;
-import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -31,6 +30,13 @@ public class WebGameActivity extends Activity {
     static final int MAX_SOURCE = 8 * 1024 * 1024;
 
     private WebView web;
+    private WebFiles files;
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        if (files != null && files.onResult(requestCode, resultCode, data)) return;
+        super.onActivityResult(requestCode, resultCode, data);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,6 +62,11 @@ public class WebGameActivity extends Activity {
             finish();
             return;
         }
+        if (BigJs.needs(lang) && !BigJs.enabled(this)) {
+            Toast.makeText(this, BigJs.NOT_INSTALLED, Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -63,7 +74,8 @@ public class WebGameActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(0xFF000000);
         web.setWebViewClient(new WebViewClient());
-        web.setWebChromeClient(new WebChromeClient());
+        // ファイルの選択 (<input type="file">) とダウンロードを使えるようにする
+        files = WebFiles.attach(this, web);
         RunBridge bridge = new RunBridge(lang.id, "game", new File(origin).getName(), source,
                 new RunBridge.Listener() {
                     @Override

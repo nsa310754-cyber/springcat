@@ -20,7 +20,7 @@ final class Lang {
 
     enum Type { WEB, TERM }
 
-    /** 内部の名前。WEB では harness.js に渡す種類 ("html" / "js" / "ts") でもある */
+    /** 内部の名前。WEB では harness.js に渡す種類 ("html" / "js" / "ts" / "jsx" / "bhtml" / "bjs" / "bjsx") でもある */
     final String id;
     /** 画面に出す名前 */
     final String label;
@@ -41,6 +41,11 @@ final class Lang {
             new Lang("html", "HTML", Type.WEB, null, ".html", ".htm", ".xhtml", ".svg"),
             new Lang("js", "JavaScript", Type.WEB, null, ".js", ".mjs", ".cjs"),
             new Lang("ts", "TypeScript", Type.WEB, null, ".ts", ".mts", ".cts"),
+            new Lang("jsx", "JSX", Type.WEB, null, ".jsx"),
+            // 追加機能「拡張 HTML・JS・JSX (とても大きな数)」(BigJs) を入れたときだけ動く
+            new Lang("bhtml", "拡張 HTML (とても大きな数)", Type.WEB, null, ".bhtml"),
+            new Lang("bjs", "拡張 JavaScript (とても大きな数)", Type.WEB, null, ".bjs"),
+            new Lang("bjsx", "拡張 JSX (とても大きな数)", Type.WEB, null, ".bjsx"),
             new Lang("go", "Go", Type.TERM, "libgorun.so", ".go"),
             new Lang("py", "Python (MicroPython)", Type.TERM, "libmpy.so", ".py"),
             new Lang("lua", "Lua", Type.TERM, "liblua.so", ".lua"),
