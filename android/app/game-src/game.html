@@ -15224,13 +15224,13 @@ function isDigit2Unlocked(){ return _c2020Lv(15) >= 1 && isAllChallenge1to14Clea
 function _d2Txt(){
   const L = {
     ja:{ r15:'得点2を解禁', d2:'得点2', best:'最高',
-         unlocked:'🔢 得点2が解禁されました！\n\n20×20モードで1回消すごとに加算されます。\n・通常の消去: (破壊数, 最大50)^(1+0.01×数字)　特殊ブロックの数字は1\n・爆弾: 8 (大爆弾は24)^(1+0.01×壊した数字の最高)\n・アイテム (全消し・色の全消し・爆弾専用・Tブロック専用・シフト): (破壊数, 最大50)^(1+0.01×壊した数字の最高)' },
+         unlocked:'🔢 得点2が解禁されました！\n\nどのモードでも、1回消すごとに加算されます (モードを変えると0から)。\n・通常の消去: (破壊数, 最大50)^(1+0.01×数字)　特殊ブロックの数字は1\n・爆弾: 8 (大爆弾は24)^(1+0.01×壊した数字の最高)\n・アイテム (全消し・色の全消し・爆弾専用・Tブロック専用・シフト): (破壊数, 最大50)^(1+0.01×壊した数字の最高)' },
     en:{ r15:'Unlocks Score 2', d2:'Score 2', best:'Best',
-         unlocked:'🔢 Score 2 is unlocked!\n\nIn 20×20 mode it goes up each time you clear.\n• Normal clear: (destroyed, max 50)^(1+0.01×number). Special blocks count as 1\n• Bomb: 8 (big bomb 24)^(1+0.01×highest number destroyed)\n• Items (clear all, colour clear, bomb-only, T-block, shift): (destroyed, max 50)^(1+0.01×highest number destroyed)' },
+         unlocked:'🔢 Score 2 is unlocked!\n\nIt goes up each time you clear, in any mode (it starts from 0 when you change mode).\n• Normal clear: (destroyed, max 50)^(1+0.01×number). Special blocks count as 1\n• Bomb: 8 (big bomb 24)^(1+0.01×highest number destroyed)\n• Items (clear all, colour clear, bomb-only, T-block, shift): (destroyed, max 50)^(1+0.01×highest number destroyed)' },
     ko:{ r15:'점수2 해금', d2:'점수2', best:'최고',
-         unlocked:'🔢 점수2가 해금되었습니다!\n\n20×20 모드에서 지울 때마다 더해집니다.\n・일반 지우기: (파괴 수, 최대 50)^(1+0.01×숫자)　특수 블록의 숫자는 1\n・폭탄: 8 (큰 폭탄은 24)^(1+0.01×부순 숫자의 최고)\n・아이템 (전부 지우기・색 지우기・폭탄 전용・T블록 전용・시프트): (파괴 수, 최대 50)^(1+0.01×부순 숫자의 최고)' },
+         unlocked:'🔢 점수2가 해금되었습니다!\n\n어느 모드에서든 지울 때마다 더해집니다 (모드를 바꾸면 0부터).\n・일반 지우기: (파괴 수, 최대 50)^(1+0.01×숫자)　특수 블록의 숫자는 1\n・폭탄: 8 (큰 폭탄은 24)^(1+0.01×부순 숫자의 최고)\n・아이템 (전부 지우기・색 지우기・폭탄 전용・T블록 전용・시프트): (파괴 수, 최대 50)^(1+0.01×부순 숫자의 최고)' },
     zh:{ r15:'解锁得分2', d2:'得分2', best:'最高',
-         unlocked:'🔢 得分2 已解锁！\n\n在20×20模式中每次消除都会累加。\n・普通消除：(破坏数，最多50)^(1+0.01×数字)　特殊方块的数字算作1\n・炸弹：8（大炸弹为24）^(1+0.01×破坏的最大数字)\n・道具（全消・同色全消・炸弹专用・T方块专用・移位）：(破坏数，最多50)^(1+0.01×破坏的最大数字)' },
+         unlocked:'🔢 得分2 已解锁！\n\n在任何模式中每次消除都会累加（切换模式后从0开始）。\n・普通消除：(破坏数，最多50)^(1+0.01×数字)　特殊方块的数字算作1\n・炸弹：8（大炸弹为24）^(1+0.01×破坏的最大数字)\n・道具（全消・同色全消・炸弹专用・T方块专用・移位）：(破坏数，最多50)^(1+0.01×破坏的最大数字)' },
   }
   const lg = (typeof currentLang !== 'undefined' && L[currentLang]) ? currentLang : 'ja'
   return L[lg]
@@ -15252,7 +15252,7 @@ function _d2CellNum(cell){
   return 1
 }
 function _d2Active(){
-  if(currentMode !== 'hardcore') return false
+  // 解禁後は、ふつうの盤面で遊ぶどのモードでも数える (モードを変えると0から)
   if(typeof isCheatActive === 'function' && isCheatActive()) return false
   return isDigit2Unlocked()
 }
@@ -15388,7 +15388,7 @@ function _d2NoticeIfUnlocked(){
 }
 // 20×20の得点表示に入れる1行
 function _d2ScoreLine(){
-  if(currentMode !== 'hardcore' || !isDigit2Unlocked()) return ''
+  if(!isDigit2Unlocked()) return ''
   try { if(typeof grid !== 'undefined') _d2VisGrid = grid } catch(e){}
   const sc = Number(score) || 0
   if(sc < _d2LastScore || _d2LastMode !== currentMode){ if(!_d2Ctx){ digit2Score = 0; _d2LastScore = sc; _d2LastMode = currentMode; _d2SaveCur() } }
