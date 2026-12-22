@@ -28,11 +28,11 @@ import jp.springcat.filebridge.core.Channel;
 import jp.springcat.filebridge.core.Core;
 
 public class MainActivity extends Activity {
-    static final int PICK = 1;
+    static final int PICK = 1, PICK_WEB = 2, PICK_MTP = 3;
     Engine eng;
     final Handler h = new Handler(Looper.getMainLooper());
-    TextView me, chans, sendLbl, recvLbl, logv;
-    ProgressBar sendBar, recvBar;
+    TextView me, chans, sendLbl, recvLbl, logv, webLbl, mtpLbl;
+    ProgressBar sendBar, recvBar, mtpBar;
     final Map<Channel, long[]> last = new WeakHashMap<>();
     long lastTick;
     boolean dark;
@@ -157,9 +157,36 @@ public class MainActivity extends Activity {
         c3.addView(recvLbl);
         recvBar = bar(c3);
 
+        LinearLayout c6 = card(root, "相手にアプリがないとき (この端末だけでOK)");
+        TextView webT = text(14, fg(), true); webT.setText("Wi-Fi / テザリング → 相手のブラウザ"); webT.setPadding(0, dp(6), 0, 0);
+        c6.addView(webT);
+        webLbl = text(14, fg(), false);
+        webLbl.setTextIsSelectable(true);
+        c6.addView(webLbl);
+        row(c6,
+            button("ブラウザに公開", true, new View.OnClickListener() { public void onClick(View v) { pick(PICK_WEB); } }),
+            button("公開を解除", false, new View.OnClickListener() { public void onClick(View v) { eng.web.shared.clear(); toast("公開を解除しました"); } }));
+        TextView mtpT = text(14, fg(), true); mtpT.setText("USB → 相手のストレージ (ファイル転送モード)"); mtpT.setPadding(0, dp(16), 0, 0);
+        c6.addView(mtpT);
+        mtpLbl = text(14, fg(), false);
+        c6.addView(mtpLbl);
+        mtpBar = bar(c6);
+        row(c6,
+            button("USBで相手に送る", true, new View.OnClickListener() { public void onClick(View v) {
+                if (!eng.mtp.isOpen()) { toast("USB(ファイル転送)が未接続です"); return; } pick(PICK_MTP); } }),
+            button("相手から取り込む", false, new View.OnClickListener() { public void onClick(View v) {
+                if (!eng.mtp.isOpen()) { toast("USB(ファイル転送)が未接続です"); return; } browse(0, MtpLink.ROOT, new ArrayList<int[]>()); } }));
+        row(c6, button("相手にもアプリがある → アプリ同士で接続", false, new View.OnClickListener() { public void onClick(View v) {
+                eng.usb.useAppLink(); toast("アプリ同士のUSB接続に切り替えます"); } }));
+
         LinearLayout c4 = card(root, "つなぎ方");
         TextView help = text(13, muted(), false);
-        help.setText("両方の端末でこのアプリを開いておきます。\n"
+        help.setText("【相手にアプリがない場合】\n"
+            + "・Wi-Fi: 両端末を同じテザリングにつなぎ、相手のブラウザで上のURLを開く。相手からのアップロードも、こちらが公開したファイルの保存もできます。\n"
+            + "・USB: この端末にOTGで相手をつなぎ、相手のUSB設定を「ファイル転送」にして画面ロックを解除。相手のDownloadフォルダへ直接送れます。\n"
+            + "USBとWi-Fiは別々のファイルなら同時に使えます。\n\n"
+            + "【両方にアプリがある場合(1つのファイルを2経路に分けて高速送信)】\n"
+            + "両方の端末でこのアプリを開いておきます。\n"
             + "① USB: OTGアダプタ等でケーブル接続 → 許可ダイアログで「OK」。相手側に「FileBridge を開きますか」と出たら「OK」。\n"
             + "② テザリング: 片方でWi-Fiテザリング(アクセスポイント)をON、もう片方をそのWi-Fiに接続。\n"
             + "両方つながると、2本の経路を同時に使って送ります(速い経路ほど多く運びます)。片方が切れても残りで送り切ります。\n"
@@ -233,7 +260,80 @@ public class MainActivity extends Activity {
             recvLbl.setText("受信待ち");
             recvBar.setProgress(0);
         }
+        // --- 片方だけモード
+        StringBuilder w = new StringBuilder("相手のブラウザで開く:");
+        List<String> us = eng.web.urls();
+        if (us.isEmpty()) w.append("\n(Wi-Fi/テザリングにつながっていません)");
+        for (String u : us) w.append("\n").append(u);
+        w.append("\n公開中: ").append(eng.web.shared.size()).append("件");
+        for (WebShare.Transfer t : eng.web.active) {
+            w.append("\n").append(t.up ? "↓受信 " : "↑送信 ").append(t.name).append("  ").append(Core.human(t.done));
+            if (t.total > 0) w.append(" / ").append(Core.human(t.total)).append(" (").append(t.done * 100 / t.total).append("%)");
+            w.append("  ").append(Core.speed(t.done, now - t.start));
+        }
+        webLbl.setText(w);
+
+        MtpLink mt = eng.mtp;
+        if (!mt.isOpen()) {
+            mtpLbl.setText("未接続 — OTGで相手をつなぎ、相手のUSB設定を「ファイル転送」に");
+            mtpBar.setIndeterminate(false); mtpBar.setProgress(0);
+        } else if (mt.busy) {
+            long d = mt.jobDone();
+            String extra = mt.queued > 1 ? "\n待ち: " + (mt.queued - 1) + "件" : "";
+            if (d >= 0 && mt.jobTotal > 0) {
+                mtpLbl.setText(mt.jobText + "\n" + Core.human(d) + " / " + Core.human(mt.jobTotal) + "  " + Core.speed(d, now - mt.jobStart) + extra);
+                mtpBar.setIndeterminate(false); mtpBar.setProgress((int) (d * 1000 / mt.jobTotal));
+            } else {
+                mtpLbl.setText(mt.jobText + " (" + Core.human(mt.jobTotal) + ")  経過 " + fmtTime((now - mt.jobStart) / 1000) + extra);
+                mtpBar.setIndeterminate(true);
+            }
+        } else {
+            mtpLbl.setText("接続中: " + mt.label);
+            mtpBar.setIndeterminate(false); mtpBar.setProgress(0);
+        }
         logv.setText(eng.logText());
+    }
+
+    /** 相手のストレージを1階層ずつ表示し、ファイルを選ぶと取り込む */
+    void browse(final int storage, final int parent, final ArrayList<int[]> stack) {
+        Engine.thread("fb-browse", new Runnable() { public void run() {
+            try {
+                final List<MtpLink.Entry> l = eng.mtp.list(storage, parent);
+                h.post(new Runnable() { public void run() { showBrowse(storage, parent, stack, l); } });
+            } catch (final Exception ex) {
+                h.post(new Runnable() { public void run() { toast("読めません: " + ex.getMessage()); } });
+            }
+        }});
+    }
+
+    void showBrowse(final int storage, final int parent, final ArrayList<int[]> stack, final List<MtpLink.Entry> l) {
+        final boolean canUp = !stack.isEmpty();
+        List<String> items = new ArrayList<>();
+        if (canUp) items.add("⬆ 上へ");
+        for (MtpLink.Entry en : l) items.add(en.dir ? "📁 " + en.name : "📄 " + en.name + "  (" + Core.human(en.size) + ")");
+        if (l.isEmpty()) items.add("(空のフォルダ)");
+        new AlertDialog.Builder(this).setTitle(storage == 0 ? "相手のストレージ" : "相手のファイル (タップで取り込み)")
+            .setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface d, int which) {
+                    if (canUp && which == 0) {
+                        ArrayList<int[]> st = new ArrayList<>(stack);
+                        int[] prev = st.remove(st.size() - 1);
+                        browse(prev[0], prev[1], st);
+                        return;
+                    }
+                    int i = which - (canUp ? 1 : 0);
+                    if (i < 0 || i >= l.size()) return;
+                    MtpLink.Entry en = l.get(i);
+                    if (en.dir) {
+                        ArrayList<int[]> st = new ArrayList<>(stack);
+                        st.add(new int[]{storage, parent});
+                        browse(en.storage, en.handle, st);
+                    } else {
+                        eng.mtp.importEntry(en);
+                        toast("取り込みます: " + en.name);
+                    }
+                }
+            }).setNegativeButton("閉じる", null).show();
     }
 
     static String fmtTime(long s) {
@@ -260,23 +360,28 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ files
 
-    void pick() {
+    void pick() { pick(PICK); }
+
+    void pick(int code) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
         i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        startActivityForResult(i, PICK);
+        startActivityForResult(i, code);
     }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req != PICK || res != RESULT_OK || data == null) return;
+        if (res != RESULT_OK || data == null) return;
         List<Uri> l = new ArrayList<>();
         ClipData cd = data.getClipData();
         if (cd != null) for (int i = 0; i < cd.getItemCount(); i++) l.add(cd.getItemAt(i).getUri());
         else if (data.getData() != null) l.add(data.getData());
-        if (!l.isEmpty()) { eng.sendUris(l); toast(l.size() + "件を送信キューに追加"); }
+        if (l.isEmpty()) return;
+        if (req == PICK_WEB) { eng.web.publish(l); toast(l.size() + "件をブラウザに公開"); }
+        else if (req == PICK_MTP) { eng.mtp.sendUris(l); toast(l.size() + "件をUSBで送ります"); }
+        else { eng.sendUris(l); toast(l.size() + "件を送信キューに追加"); }
     }
 
     void handleShare(Intent i) {

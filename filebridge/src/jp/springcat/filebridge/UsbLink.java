@@ -34,6 +34,7 @@ class UsbLink {
     final Set<String> asked = Collections.synchronizedSet(new HashSet<String>());
     volatile Channel hostCh, accCh;
     volatile String hostDevName;
+    volatile boolean forceAoa;
 
     UsbLink(Engine e) {
         this.e = e;
@@ -51,7 +52,7 @@ class UsbLink {
                 String a = i.getAction();
                 if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(a)) {
                     UsbDevice d = i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
-                    if (d != null) { switched.remove(d.getDeviceName()); asked.remove(d.getDeviceName()); }
+                    if (d != null) { switched.remove(d.getDeviceName()); asked.remove(d.getDeviceName()); e.mtp.closeIf(d.getDeviceName()); }
                     Channel h = hostCh;
                     if (h != null && d != null && d.getDeviceName().equals(hostDevName)) { h.close(); hostCh = null; }
                     return;
@@ -86,6 +87,13 @@ class UsbLink {
         scan();
     }
 
+    /** 相手にもアプリがあるのにファイル転送モードでつながったとき、アプリ同士の接続に切り替える */
+    void useAppLink() {
+        forceAoa = true;
+        e.mtp.close();
+        rescan();
+    }
+
     /** UIスレッドで呼ぶ */
     void scan() {
         if (um == null) return;
@@ -106,9 +114,18 @@ class UsbLink {
                 if (c != null && c.alive) continue;
                 if (um.hasPermission(d)) openHost(d);
                 else if (asked.add(key)) um.requestPermission(d, permIntent());
-            } else if (!switched.contains(key) && maybePhone(d)) {
-                if (um.hasPermission(d)) switchToAccessory(d);
-                else if (asked.add(key)) um.requestPermission(d, permIntent());
+            } else if (maybePhone(d)) {
+                // 相手にアプリが無い(どの経路でもFileBridgeが応答しない)ときは、ファイル転送(MTP)で直接読み書き
+                boolean useMtp = !forceAoa && MtpLink.hasMtp(d) && !e.peerHasApp();
+                if (useMtp) {
+                    if (e.mtp.isOpen(key)) continue;
+                    if (um.hasPermission(d)) e.mtp.open(um, d);
+                    else if (asked.add(key)) um.requestPermission(d, permIntent());
+                } else if (!switched.contains(key)) {
+                    if (e.mtp.isOpen(key)) { if (e.mtp.busy || e.mtp.queued > 0) continue; e.mtp.close(); }
+                    if (um.hasPermission(d)) switchToAccessory(d);
+                    else if (asked.add(key)) um.requestPermission(d, permIntent());
+                }
             }
         }
     }

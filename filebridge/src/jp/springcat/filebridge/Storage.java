@@ -21,6 +21,9 @@ import jp.springcat.filebridge.core.Core;
 /** 受信ファイルは「ダウンロード/FileBridge」へチャンク単位で直接書く(全体をメモリに載せない) */
 class Storage implements Core.Storage {
     static final String DIR = "FileBridge";
+
+    /** MTP取り込み用: 書き込み先のファイル記述子 */
+    interface FdSink { ParcelFileDescriptor fd(); }
     final Context ctx;
     Storage(Context ctx) { this.ctx = ctx; }
 
@@ -38,7 +41,7 @@ class Storage implements Core.Storage {
         while (bb.hasRemaining()) fc.write(bb, pos + (bb.position() - off));
     }
 
-    static class MediaSink implements Core.Sink {
+    static class MediaSink implements Core.Sink, FdSink {
         final ContentResolver cr; final Uri uri; final ParcelFileDescriptor pfd; final FileChannel fc;
         MediaSink(ContentResolver cr, String name, String mime) throws IOException {
             this.cr = cr;
@@ -54,6 +57,7 @@ class Storage implements Core.Storage {
             if (pfd == null) throw new IOException("保存先を開けません");
             fc = new FileOutputStream(pfd.getFileDescriptor()).getChannel();
         }
+        public ParcelFileDescriptor fd() { return pfd; }
         public void write(long pos, byte[] b, int off, int len) throws IOException { pwrite(fc, pos, b, off, len); }
         public String finish() throws IOException {
             fc.close(); pfd.close();
@@ -71,7 +75,7 @@ class Storage implements Core.Storage {
         }
     }
 
-    static class FileSink implements Core.Sink {
+    static class FileSink implements Core.Sink, FdSink {
         final Context ctx; final File f; final RandomAccessFile raf; final FileChannel fc;
         FileSink(Context ctx, String name) throws IOException {
             this.ctx = ctx;
@@ -85,8 +89,14 @@ class Storage implements Core.Storage {
             raf = new RandomAccessFile(f, "rw");
             fc = raf.getChannel();
         }
+        ParcelFileDescriptor dup;
+        public ParcelFileDescriptor fd() {
+            try { if (dup == null) dup = ParcelFileDescriptor.dup(raf.getFD()); } catch (IOException ex) { throw new RuntimeException(ex); }
+            return dup;
+        }
         public void write(long pos, byte[] b, int off, int len) throws IOException { pwrite(fc, pos, b, off, len); }
         public String finish() throws IOException {
+            if (dup != null) dup.close();
             fc.close(); raf.close();
             MediaScannerConnection.scanFile(ctx, new String[]{f.getAbsolutePath()}, null, null);
             return f.getAbsolutePath();

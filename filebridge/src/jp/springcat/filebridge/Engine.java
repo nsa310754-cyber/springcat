@@ -26,6 +26,9 @@ class Engine implements Core.Log {
     final Core core;
     final Net net;
     final UsbLink usb;
+    final Storage storage;
+    final MtpLink mtp;
+    final WebShare web;
     final LinkedList<String> logs = new LinkedList<>();
     final ExecutorService sender = Executors.newSingleThreadExecutor();
     final AtomicInteger queued = new AtomicInteger();
@@ -36,9 +39,12 @@ class Engine implements Core.Log {
         SharedPreferences sp = ctx.getSharedPreferences("fb", 0);
         long id = sp.getLong("id", 0);
         if (id == 0) { id = new Random().nextLong() & Long.MAX_VALUE; sp.edit().putLong("id", id).apply(); }
-        core = new Core(id, Build.MODEL, new Storage(ctx), this);
+        storage = new Storage(ctx);
+        core = new Core(id, Build.MODEL, storage, this);
         net = new Net(this);
         usb = new UsbLink(this);
+        mtp = new MtpLink(this);
+        web = new WebShare(this);
         try {
             WifiManager wm = (WifiManager) ctx.getSystemService(Context.WIFI_SERVICE);
             WifiManager.MulticastLock ml = wm.createMulticastLock("fb");
@@ -51,6 +57,7 @@ class Engine implements Core.Log {
         } catch (Throwable ignore) {}
         net.start();
         usb.start();
+        web.start();
         log("起動: " + Build.MODEL);
     }
 
@@ -84,6 +91,12 @@ class Engine implements Core.Log {
         } catch (Throwable ex) {
             log("送信できません: " + nsm[0] + " (" + ex.getMessage() + ")");
         }
+    }
+
+    /** 相手側でもFileBridgeが動いているか(どれかの経路でつながっているか) */
+    boolean peerHasApp() {
+        for (jp.springcat.filebridge.core.Channel c : core.channels) if (c.isReady()) return true;
+        return false;
     }
 
     void cancelAll() {
