@@ -15262,10 +15262,17 @@ function _d2Begin(kind, rad, maxNum){
   if(_d2Ctx && Date.now() - (_d2Ctx.at || 0) > 3000) _d2Ctx = null   // 途中で止まった古い記録は捨てる
   if(_d2Ctx) return false   // 入れ子 (爆弾の連鎖など) は外側の1回にまとめる
   if(!_d2Active()) return false
+  if(_d2IsShadowRun()) return false
   const sc = Number(score) || 0
   if(sc < _d2LastScore || _d2LastMode !== currentMode) digit2Score = 0   // 新しいゲーム
   _d2Ctx = { kind: kind, rad: rad || 1, score0: sc, count: 0, maxNum: Number(maxNum) || 0, at: Date.now() }
   return true
+}
+// 🛡️ 改ざん防止は、同じ操作を「裏盤面」でもう一度動かす (そのとき grid と score は裏側の値)。
+//   裏側の実行では数えない。表の盤面は render のときの grid で見分ける (裏側の実行中は render が動かない)
+let _d2VisGrid = null
+function _d2IsShadowRun(){
+  try { return !!(_d2VisGrid && typeof grid !== 'undefined' && grid !== _d2VisGrid) } catch(e){ return false }
 }
 function _d2CellAt(r, c){
   try { if(typeof grid !== 'undefined' && grid && grid[r]) return grid[r][c] } catch(e){}
@@ -15382,6 +15389,7 @@ function _d2NoticeIfUnlocked(){
 // 20×20の得点表示に入れる1行
 function _d2ScoreLine(){
   if(currentMode !== 'hardcore' || !isDigit2Unlocked()) return ''
+  try { if(typeof grid !== 'undefined') _d2VisGrid = grid } catch(e){}
   const sc = Number(score) || 0
   if(sc < _d2LastScore || _d2LastMode !== currentMode){ if(!_d2Ctx){ digit2Score = 0; _d2LastScore = sc; _d2LastMode = currentMode; _d2SaveCur() } }
   const T = _d2Txt()
