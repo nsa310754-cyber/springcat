@@ -103,7 +103,30 @@ final class LinuxPaths {
         m.put("BR_EMU_ROOT", canonical(emuRoot(c)));
         m.put("LD_PRELOAD", lib.getAbsolutePath());
         if (LinuxFhs.enabled(c)) m.put("BR_FHS_DIR", canonical(LinuxFhs.dir(c)));
+        m.put("BR_NATIVE", c.getApplicationInfo().nativeLibraryDir);
+        File g = glibcLib(c);
+        if (g != null) m.put("BR_GLIBC_LIB", g.getAbsolutePath());
         return m;
+    }
+
+    /**
+     * ./a.out のように直接実行した glibc 用のプログラムを動かすための、この端末の CPU 用の glibc の場所
+     * (補助ライブラリが見る)。まだ展開していなければ、裏で展開しておく
+     */
+    static File glibcLib(Context c) {
+        String abi = android.os.Build.SUPPORTED_ABIS.length > 0 ? android.os.Build.SUPPORTED_ABIS[0] : null;
+        if (Glibc.loaderName(abi) == null) return null;
+        if (!Glibc.loader(c, abi).isFile()) {
+            final Context app = c.getApplicationContext();
+            new Thread(() -> {
+                try {
+                    Glibc.ensureInstalled(app, abi);
+                } catch (java.io.IOException ignored) {
+                    // glibc 用のプログラムを ./ で動かせないだけ
+                }
+            }, "glibc").start();
+        }
+        return Glibc.libDir(c, abi);
     }
 
     /** シェルの環境 (1 行)。オンなら補助ライブラリを読み込ませる。オフなら外す */
@@ -118,6 +141,7 @@ final class LinuxPaths {
                 + "; export BR_OPT_DIR=" + MainActivity.sq(canonical(optDir(c)))
                 + "; export BR_EMU_ROOT=" + MainActivity.sq(canonical(emuRoot(c)))
                 + "; export LD_PRELOAD=" + MainActivity.sq(lib)
+                + (glibcLib(c) != null ? "; export BR_GLIBC_LIB=" + MainActivity.sq(glibcLib(c).getAbsolutePath()) : "")
                 // Linux のフォルダ一式: /usr/bin などをコマンドを探す場所の最後に足す (Android のコマンドが先)
                 + (LinuxFhs.enabled(c) ? "; export BR_FHS_DIR=" + MainActivity.sq(canonical(LinuxFhs.dir(c)))
                 + "; case \":$PATH:\" in *:/usr/bin:*) ;; *) export PATH=\"$PATH:/usr/local/bin:/usr/bin\" ;; esac"

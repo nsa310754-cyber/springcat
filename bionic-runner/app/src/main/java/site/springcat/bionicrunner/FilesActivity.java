@@ -118,6 +118,11 @@ public class FilesActivity extends Activity {
         } catch (IOException e) {
             appFiles = getFilesDir().getAbsolutePath();
         }
+        fhsOn = LinuxFhs.enabled(this);
+        if (fhsOn && !new File(appFiles, "fhs/usr/bin").isDirectory()) {
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> LinuxFhs.ensure(app), "fhs").start();
+        }
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF111827);
         browser = buildBrowser();
@@ -275,6 +280,12 @@ public class FilesActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Tutorial.attach(this); // 使い方の案内中なら、ネコの案内を出す
+        // 追加機能の画面で「Linux のフォルダ一式」を入れた・外したあとに戻ってきたら、一番上を出し直す
+        boolean fhs = LinuxFhs.enabled(this);
+        if (fhs != fhsOn) {
+            fhsOn = fhs;
+            if (listed && "/".equals(current)) reload();
+        }
         // 許可の画面から戻ってきたときなど、開けていなければ開き直す
         if (browser != null && browser.getVisibility() == View.VISIBLE && !listed && started) {
             open(internalStorage());
@@ -292,8 +303,22 @@ public class FilesActivity extends Activity {
      * アプリの中の場所に置き換える: /root = アプリの作業領域 (コマンドプロンプトの HOME)、/opt = files/opt
      */
     private String[][] linuxDirs() {
-        return new String[][]{{"/root", new File(appFiles, "home").getPath()}, {"/opt", new File(appFiles, "opt").getPath()}};
+        java.util.List<String[]> l = new ArrayList<>();
+        l.add(new String[]{"/root", new File(appFiles, "home").getPath()});
+        l.add(new String[]{"/opt", new File(appFiles, "opt").getPath()});
+        // 追加機能「Linux のフォルダ一式」: Android に無いもの (/usr・/home・/var など) だけを足す
+        // (/etc・/bin・/mnt など Android に本物があるものは、本物を見せる)
+        if (fhsOn) {
+            File fhs = new File(appFiles, "fhs");
+            for (String n : LinuxFhs.TOP) {
+                if (!new File("/" + n).exists()) l.add(new String[]{"/" + n, new File(fhs, n).getPath()});
+            }
+        }
+        return l.toArray(new String[0][]);
     }
+
+    /** 追加機能「Linux のフォルダ一式」が入っているか (開いたときに読む) */
+    private boolean fhsOn;
 
     /** /root/… や /opt/… を本当の場所に直す */
     private String realPath(String path) {

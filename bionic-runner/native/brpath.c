@@ -219,7 +219,7 @@ P1(chmod) P2(fchmodat) P1(chown) P1(lchown) P2(fchownat)
 P1(utime) P1(utimes) P1(lutimes) P2(utimensat) P2(futimesat)
 P12(rename) P24(renameat) P24(renameat2) P12(link) P24(linkat)
 /* 場所を移る・動かす */
-P1(chdir) P1(execv) P1(execvp) P1(execvpe) P2(posix_spawn) P2(posix_spawnp)
+P1(chdir) P1(execvpe) P2(posix_spawn) P2(posix_spawnp)
 
 /* symlink は、リンクの中身 (1 番目) はそのまま書き、リンクを作る場所だけ直す */
 L symlink(const char *target, const char *p, L c, L d, L e, L f) {
@@ -280,58 +280,213 @@ char *get_current_dir_name(void) {
     return r;
 }
 
+/* errno の場所 (bionic と glibc・musl で関数の名前が違う) */
+static int *errno_ptr(void) {
+    if (__errno) return __errno();
+    if (__errno_location) return __errno_location();
+    return NULL;
+}
+
+static char native_dir[MAXP], glibc_lib[MAXP];
+static size_t native_len, glibc_len;
+static int run_ready;
+
+static void run_load(void) {
+    if (run_ready) return;
+    run_ready = 1;
+    native_len = take(native_dir, "BR_NATIVE");
+    glibc_len = take(glibc_lib, "BR_GLIBC_LIB");
+}
+
+static int contains(const char *s, const char *sub) {
+    for (; *s; s++) {
+        const char *a = s, *b = sub;
+        while (*b && *a == *b) { a++; b++; }
+        if (!*b) return 1;
+    }
+    return 0;
+}
+
+static size_t join2(char *out, const char *a, size_t al, const char *b) {
+    size_t bl = slen(b);
+    if (al + bl >= MAXP) return 0;
+    scpy(out, a, al);
+    scpy(out + al, b, bl);
+    return al + bl;
+}
+
+/* ELF の読み込み先 (PT_INTERP) を head から探す。無ければ "" (静的リンク)、ELF でなければ NULL */
+static const char *elf_interp(const unsigned char *h, L n, int *is64, int *machine) {
+    if (n < 52 || h[0] != 0x7f || h[1] != 'E' || h[2] != 'L' || h[3] != 'F' || h[5] != 1) return NULL;
+    *is64 = h[4] == 2;
+    *machine = h[18] | (h[19] << 8);
+    unsigned long phoff, phent, phnum;
+#define U16(o) ((unsigned long) h[o] | ((unsigned long) h[(o) + 1] << 8))
+#define U32(o) (U16(o) | (U16((o) + 2) << 16))
+#define U64(o) ((unsigned long) ((unsigned long long) U32(o) | ((unsigned long long) U32((o) + 4) << 32)))
+    if (*is64) { if (n < 64) return NULL; phoff = U64(32); phent = U16(54); phnum = U16(56); }
+    else { phoff = U32(28); phent = U16(42); phnum = U16(44); }
+    for (unsigned long i = 0; i < phnum && i < 64; i++) {
+        unsigned long o = phoff + i * phent;
+        if (o + (*is64 ? 56 : 32) > (unsigned long) n) break;
+        if (U32(o) != 3 /* PT_INTERP */) continue;
+        unsigned long off = *is64 ? U64(o + 8) : U32(o + 4);
+        unsigned long sz = *is64 ? U64(o + 32) : U32(o + 16);
+        if (off + sz > (unsigned long) n || sz == 0 || sz > 256) return NULL;
+        if (h[off + sz - 1] != 0) return NULL;
+        return (const char *) h + off;
+    }
+#undef U64
+#undef U32
+#undef U16
+    return "";
+}
+
+#if defined(__aarch64__)
+#define MY_MACHINE 183
+#elif defined(__x86_64__)
+#define MY_MACHINE 62
+#elif defined(__arm__)
+#define MY_MACHINE 40
+#elif defined(__i386__)
+#define MY_MACHINE 3
+#endif
+
 /*
- * execve: 場所を直して実行する。失敗したら、スクリプトの 1 行目 (#!) の処理系が Linux の場所
- * (#!/bin/bash・#!/usr/bin/env python3 など。Android の本物には無い) かを見て、直した場所の処理系で動かし直す
- * (カーネルは #! の場所を自分で開くので、ここで直さないと見つからない)
+ * execve: 場所を直して実行する。失敗したら (Android 10 からは、アプリの作業領域のファイルを直接は
+ * 実行できない。./a.out や ./run.sh がそれで断られる)、ファイルの中身を見て、動かせる形で実行し直す:
+ *   - スクリプト (#!): 1 行目の処理系に読み込ませる。処理系が Linux の場所 (#!/bin/bash・#!/usr/bin/env python3 など。
+ *     Android の本物には無い) なら、その場所も直す
+ *   - Android 用 (bionic) の ELF: Android のローダ (/system/bin/linker64) に読み込ませる
+ *   - glibc 用の ELF (この端末の CPU 用): アプリ同梱の glibc のローダ (libbrld.so) に読み込ませる
+ *   - #! の無いテキスト: sh に読ませる
+ * どれも、実行の権限 (chmod +x) があるファイルだけ (Linux と同じ)。だめなら、最初の失敗の理由を返す
  */
 L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
     char buf[MAXP]; NEXT(execve);
     const char *m = map(p, buf);
     L r = real((L) m, (L) argv, (L) envp, d, e, f);
+    int *ep = errno_ptr();
+    int saved = ep ? *ep : 0;
     static L (*ropen)(const char *, L, L);
     static L (*rread)(L, char *, L);
     static L (*rclose)(L);
+    static L (*raccess)(const char *, L);
     if (!ropen) ropen = (L (*)(const char *, L, L)) next("open");
     if (!rread) rread = (L (*)(L, char *, L)) next("read");
     if (!rclose) rclose = (L (*)(L)) next("close");
-    if (!ropen || !rread || !rclose || !m) return r;
-    L fd = ropen(m, 0x80000 /* O_RDONLY | O_CLOEXEC */, 0);
-    if (fd < 0) return r;
-    char head[512];
-    L n = rread(fd, head, (L) sizeof head - 1);
-    rclose(fd);
-    if (n < 4 || head[0] != '#' || head[1] != '!') return r;
-    head[n] = 0;
-    /* #!処理系 [引数1つ] */
-    char *q = head + 2;
-    while (*q == ' ' || *q == '\t') q++;
-    char *interp = q;
-    while (*q && *q != ' ' && *q != '\t' && *q != '\n' && *q != '\r') q++;
-    char *arg = NULL;
-    if (*q == ' ' || *q == '\t') {
-        *q++ = 0;
-        while (*q == ' ' || *q == '\t') q++;
-        if (*q && *q != '\n' && *q != '\r') {
-            arg = q;
-            while (*q && *q != '\n' && *q != '\r') q++;
-            while (q > arg && (q[-1] == ' ' || q[-1] == '\t')) q--;
-        }
+    if (!raccess) raccess = (L (*)(const char *, L)) next("access");
+    if (!ropen || !rread || !rclose || !raccess || !m) return r;
+    /* 実行の権限 (chmod +x) があるか。access(X_OK) は実行を禁じた場所では必ず断るので、印 (st_mode) を見る */
+    {
+        static L (*rstat)(const char *, void *);
+        if (!rstat) rstat = (L (*)(const char *, void *)) next("stat");
+        unsigned long long sb[32];
+        if (!rstat || rstat(m, sb) != 0) goto fail;
+#if defined(__x86_64__)
+        unsigned int mode = *(unsigned int *) ((char *) sb + 24);
+#else
+        unsigned int mode = *(unsigned int *) ((char *) sb + 16);
+#endif
+        if ((mode & 0170000) != 0100000 || !(mode & 0111)) goto fail;
     }
-    *q = 0;
-    char ib[MAXP];
-    const char *mi = map(interp, ib);
-    if (mi == interp) return r; /* 処理系の場所は直すものではなかった */
+    static unsigned char head[4097];
+    L fd = ropen(m, 0x80000 /* O_RDONLY | O_CLOEXEC */, 0);
+    if (fd < 0) goto fail;
+    L n = 0, k;
+    while (n < 4096 && (k = rread(fd, (char *) head + n, 4096 - n)) > 0) n += k;
+    rclose(fd);
+    if (n <= 0) goto fail;
+    head[n] = 0;
+
     int argc = 0;
     while (argv && argv[argc] && argc < 4000) argc++;
-    if (argc >= 4000) return r;
-    const char *nv[argc + 4];
-    int k = 0;
-    nv[k++] = interp;
-    if (arg) nv[k++] = arg;
-    nv[k++] = p;
-    for (int i = 1; i < argc; i++) nv[k++] = argv[i];
-    nv[k] = NULL;
-    real((L) mi, (L) nv, (L) envp, 0, 0, 0);
+    if (argc >= 4000) goto fail;
+    const char *nv[4008];
+    int j = 0;
+    char ib[MAXP], lb[MAXP], pb[MAXP];
+    run_load();
+
+    if (head[0] == '#' && head[1] == '!') {
+        char line[512];
+        L ln = 0;
+        while (ln < n && ln < 511 && head[2 + ln] && head[2 + ln] != '\n') { line[ln] = (char) head[2 + ln]; ln++; }
+        line[ln] = 0;
+        char *q = line;
+        while (*q == ' ' || *q == '\t') q++;
+        char *interp = q;
+        while (*q && *q != ' ' && *q != '\t' && *q != '\r') q++;
+        char *arg = NULL;
+        if (*q == ' ' || *q == '\t') {
+            *q++ = 0;
+            while (*q == ' ' || *q == '\t') q++;
+            if (*q && *q != '\r') {
+                arg = q;
+                while (*q && *q != '\r') q++;
+                while (q > arg && (q[-1] == ' ' || q[-1] == '\t')) q--;
+            }
+        }
+        *q = 0;
+        if (!interp[0]) goto fail;
+        const char *mi = map(interp, ib);
+        nv[j++] = interp;
+        if (arg) nv[j++] = arg;
+        nv[j++] = p;
+        for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+        nv[j] = NULL;
+        execve(mi, (char *const *) nv, envp, 0, 0, 0); /* 処理系もアプリの中にあれば、もう一段ここを通る */
+        goto fail;
+    }
+
+    int is64 = 0, machine = 0;
+    const char *in = elf_interp(head, n, &is64, &machine);
+    if (in && in[0] && machine == MY_MACHINE) {
+        if (contains(in, "/linker")) {
+            /* Android 用: Android のローダに読み込ませる (argv[0] は、ローダが本体の場所にする) */
+            nv[j++] = in;
+            nv[j++] = m;
+            for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+            nv[j] = NULL;
+            real((L) in, (L) nv, (L) envp, 0, 0, 0);
+        } else if (contains(in, "/ld-linux") && native_len && glibc_len) {
+            /* glibc 用: 同梱の glibc のローダ。禁止されたシステムコールで落ちないよう、補助ライブラリも読ませる */
+            if (!join2(lb, native_dir, native_len, "/libbrld.so") || !join2(pb, glibc_lib, glibc_len, "/libbrshim.so"))
+                goto fail;
+            if (raccess(pb, 0) != 0) goto fail;
+            nv[j++] = lb;
+            nv[j++] = "--preload";
+            nv[j++] = pb;
+            nv[j++] = "--library-path";
+            nv[j++] = glibc_lib;
+            nv[j++] = m;
+            for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+            nv[j] = NULL;
+            real((L) lb, (L) nv, (L) envp, 0, 0, 0);
+        }
+        goto fail;
+    }
+    if (!in) {
+        /* #! の無いテキスト (NUL を含まない) は sh のスクリプト */
+        for (L i = 0; i < n; i++) if (head[i] == 0) goto fail;
+        nv[j++] = "sh";
+        nv[j++] = p;
+        for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+        nv[j] = NULL;
+        real((L) "/system/bin/sh", (L) nv, (L) envp, 0, 0, 0);
+    }
+fail:
+    if (ep) *ep = saved;
     return r;
+}
+
+extern char **environ;
+
+/* execv・execvp (/ を含む場所のとき) も、上の execve を通す */
+L execv(const char *p, char *const argv[], L c, L d, L e, L f) {
+    return execve(p, argv, environ, 0, 0, 0);
+}
+L execvp(const char *file, char *const argv[], L c, L d, L e, L f) {
+    if (file && contains(file, "/")) return execve(file, argv, environ, 0, 0, 0);
+    NEXT(execvp);
+    return real((L) file, (L) argv, c, d, e, f);
 }
