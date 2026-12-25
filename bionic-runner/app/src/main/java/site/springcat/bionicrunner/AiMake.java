@@ -34,6 +34,7 @@ import java.util.regex.Pattern;
  * - Gelf: Linux (glibc) 用の ELF。同じく mkexe -t glibc で作る
  * - EXE: Windows 用 (x86_64)。C のソースを amd64 の環境の mingw-w64 の gcc で作る (Wine で動かす)
  * - FApp: Mac に似せた Bionic Runner 独自のアプリ (.fapp)。HTML を 1 つ、FApp の形にまとめる ({@link FApp})
+ * - MS-DOS: 16bit の .com。アセンブリ (NASM) のソースを Linux の環境の nasm で作る (DOSBox で動かす)
  * - FApp (Swift): Swift で書いて Android 用にビルドした実行ファイルを入れた FApp。端末の上ではビルドできないので、
  *   AI にビルドしてもらう
  *
@@ -47,7 +48,8 @@ final class AiMake {
         GELF("Gelf", "Gelf (Linux・glibc 用の実行ファイル)", "main.c"),
         EXE("exe", "EXE (Windows のプログラム)", "main.c"),
         FAPP("fapp", "FApp (Mac 風のアプリ・HTML)", "index.html"),
-        SWIFT("swift", "FApp (Swift で書いた Mac 風のアプリ)", "main.swift");
+        SWIFT("swift", "FApp (Swift で書いた Mac 風のアプリ)", "main.swift"),
+        DOS("com", "MS-DOS のプログラム (.com)", "main.asm");
 
         final String ext, label, source;
 
@@ -127,6 +129,9 @@ final class AiMake {
                 return null;
             case SWIFT:
                 return "Swift は、この端末の上ではビルドできません。AI に、ビルドした .fapp を作ってもらってください";
+            case DOS:
+                return Linux.ready(c) ? null
+                        : "Linux の環境がありません (設定 → 追加機能 → Linux を入れてください。ソースは環境の中の nasm で作ります)";
             case BELF:
             case GELF:
                 return Mkexe.available(c) ? null : "この端末では作れません (64bit の ARM 端末だけ)";
@@ -285,6 +290,24 @@ final class AiMake {
                         + "(下に ↑↓←→・Enter・Space などのボタンがあり、矢印は ESC [ A などで来る)\n"
                         + "- 書き込める場所は環境変数 HOME (FApp ごとに分かれている)。インターネットは使わない\n"
                         + "- 説明・画面の文字・コメントは日本語にする\n";
+            case DOS:
+                return intro + "MS-DOS のプログラム (.com) を作って、ファイルで渡してください。Android の端末の上で、"
+                        + "アプリ「Bionic Runner」が DOSBox で動かします。\n\n" + head + how
+                        + "# 条件\n"
+                        + "- ファイル名: " + n + ".com。16bit の MS-DOS の .com 形式 (見出しの無い機械語。"
+                        + "0100h から読み込まれる。MZ の .exe にはしない)。大きさは 65280 バイトまで\n"
+                        + "- 作り方の例: NASM のアセンブリで org 100h・bits 16 と書き、nasm -f bin -o " + n + ".com main.asm "
+                        + "(apt install nasm か pip install nasm などで入れる)。C で書くなら OpenWatcom (wcl -mt) や "
+                        + "gcc-ia16 (-mcmodel=tiny) でもよい。どうしても道具が無ければ、Python で機械語のバイトを直接書いてもよい "
+                        + "(そのときは各命令の意味をコメントで示す)\n"
+                        + "- CPU は 8086〜386 の実モード。使えるのは DOS の割り込み (int 21h)、BIOS の割り込み (int 10h の画面・"
+                        + "int 16h のキー・int 1Ah の時計) と、画面のメモリへの直接書き込み (テキストは B800h、"
+                        + "VGA の 320x200・256 色 (mode 13h) は A000h)。音は PC スピーカー (ポート 61h・43h・42h)\n"
+                        + "- Windows の API・DOS の拡張 (DPMI・DOS/4GW)・ネットワークは使わない\n"
+                        + "- DOSBox には日本語の文字 (シフト JIS の字形) が無いので、**画面に出す文字は英語かローマ字** にする "
+                        + "(説明とソースのコメントは日本語でよい)\n"
+                        + "- 終わるときは int 21h の 4Ch で DOS に戻る。キーを待つなら int 16h を使う。"
+                        + "Esc キーで終われるようにする\n";
             default:
                 return intro + "Windows のプログラム (.exe) を作って、ファイルで渡してください。Android の端末の上で、"
                         + "アプリ「Bionic Runner」が Wine で動かします。\n\n" + head + how
@@ -404,6 +427,13 @@ final class AiMake {
                         {"kazuate", "1 から 100 の数あてゲーム。大きい・小さいを教えてくれる。回数も出す"},
                         {"tetris", "色付きの文字で描くテトリス。←→で動かし、↑で回し、↓で落とす"},
                 };
+            case DOS:
+                return new String[][]{
+                        {"hello", "画面を青くして、真ん中に色付きの文字で Hello と出す。キーを押すと終わる"},
+                        {"starfield", "VGA (mode 13h) で、星が奥から手前に飛んでくる画面。Esc で終わる"},
+                        {"snake", "テキスト画面 (80x25) のヘビのゲーム。矢印キーで動かし、エサを食べると伸びる。点数も出す"},
+                        {"piano", "キーボードの A〜K を押すと、PC スピーカーからドレミが鳴るピアノ"},
+                };
             default:
                 return new String[][]{
                         {"hello", "ボタンを押すと「こんにちは」とメッセージを出すウィンドウ"},
@@ -471,6 +501,18 @@ final class AiMake {
                         + "[{\"title\":\"新規\",\"action\":\"new\",\"key\":\"N\"}]}]'> のように書く (JSON)。"
                         + "Dock のアイコンは <meta name=\"fapp-icon\" content=\"📝\"> (絵文字 1 つ)\n"
                         + FAPP_RULES + "\n" + answer;
+            case DOS:
+                return "MS-DOS のプログラム (.com) を、NASM のアセンブリで作ってください。アプリ「Bionic Runner」が、"
+                        + "Android 端末の上の nasm で .com にし、DOSBox で動かします。\n\n" + common
+                        + "# 条件\n"
+                        + "- NASM のソース main.asm 1 つ。先頭に bits 16 と org 100h を書く。"
+                        + "ビルドは nasm -f bin -o " + n + ".com main.asm と同じ (ほかのファイルを %include しない)\n"
+                        + "- できる .com は 65280 バイトまで。CPU は 8086〜386 の実モード\n"
+                        + "- 使えるのは DOS の割り込み (int 21h)、BIOS の割り込み (int 10h・int 16h・int 1Ah) と、"
+                        + "画面のメモリへの直接書き込み (テキストは B800h、VGA の mode 13h は A000h)。音は PC スピーカー\n"
+                        + "- DOSBox には日本語の字形が無いので、画面に出す文字は英語かローマ字にする (コメントは日本語)\n"
+                        + "- 終わるときは int 21h の 4Ch。Esc キーで終われるようにする\n\n"
+                        + answer;
             default:
                 return "C 言語で Windows のプログラム (x86_64 の .exe) を作ってください。アプリ「Bionic Runner」が、"
                         + "mingw-w64 の gcc でビルドし、Android の上の Wine で動かします。\n\n" + common
@@ -501,7 +543,9 @@ final class AiMake {
             String lang = m.group(1).toLowerCase(Locale.ROOT);
             String body = m.group(2);
             boolean fits = k == Kind.APK || k == Kind.FAPP || k == Kind.SWIFT ? lang.equals("html") || body.contains("<html") || body.contains("<!DOCTYPE")
-                    || body.contains("<!doctype") : lang.equals("c") || lang.equals("h") || body.contains("#include");
+                    || body.contains("<!doctype")
+                    : k == Kind.DOS ? lang.equals("asm") || lang.equals("nasm") || lang.equals("x86asm") || isAsm(body)
+                    : lang.equals("c") || lang.equals("h") || body.contains("#include");
             if (best == null || (fits && !bestFits) || (fits == bestFits && body.length() > best.length())) {
                 best = body;
                 bestFits = fits;
@@ -550,9 +594,63 @@ final class AiMake {
                 log.line("できました: ~/ai/" + n + "/" + out.getName() + " (" + out.length() / 1024 + " KB)");
                 return out;
             }
+            case DOS:
+                return makeCom(c, n, d, source, log);
             default:
                 return makeExe(c, n, d, source, log);
         }
+    }
+
+    /** NASM のソースらしいか (org 100h と、16bit の印) */
+    static boolean isAsm(String s) {
+        String l = s.toLowerCase(Locale.ROOT);
+        return l.matches("(?s).*\\borg\\s+(100h|0x100|256)\\b.*")
+                || (l.contains("bits 16") && (l.contains("int 21h") || l.contains("int 0x21")));
+    }
+
+    /** .com の一番大きな大きさ (64KB から PSP の 256 バイトと、スタックの分を引いたもの) */
+    static final int MAX_COM = 65280;
+
+    private static File makeCom(Context c, String n, File d, String source, Log log) throws IOException {
+        // Linux の環境の中へソースを写して nasm で作り、できたものを持って帰る
+        File work = new File(Linux.rootfs(c), "root/ai-build/" + n);
+        if (!work.isDirectory() && !work.mkdirs()) throw new IOException("作業場所を作れません");
+        write(new File(work, "main.asm"), source.getBytes(StandardCharsets.UTF_8));
+        File com = new File(work, n + ".com");
+        com.delete();
+        String script = "cd /root/ai-build/" + n + " && { command -v nasm >/dev/null 2>&1 || "
+                + "{ echo 'nasm (アセンブラ) を入れています…'; apk add -q nasm; }; } && nasm -f bin -o " + n + ".com main.asm";
+        log.line("nasm で .com を作っています…");
+        ProcessBuilder pb = new ProcessBuilder(Linux.argv(c, Arrays.asList("/bin/sh", "-c", script)))
+                .redirectErrorStream(true).directory(Linux.dir(c));
+        Linux.env(c, pb.environment());
+        Process p = pb.start();
+        p.getOutputStream().close();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(
+                new java.io.InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) log.line(line);
+        }
+        int code;
+        try {
+            if (!p.waitFor(600, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                code = 124;
+            } else code = p.exitValue();
+        } catch (InterruptedException e) {
+            p.destroyForcibly();
+            code = 130;
+        }
+        if (code != 0 || !com.isFile()) {
+            throw new IOException("作れませんでした (上のエラーを AI に見せて直してもらってください)");
+        }
+        if (com.length() == 0 || com.length() > MAX_COM) {
+            throw new IOException(".com の大きさが " + com.length() + " バイトでした (1〜" + MAX_COM + " バイトにしてほしい)");
+        }
+        File out = new File(d, n + ".com");
+        write(out, java.nio.file.Files.readAllBytes(com.toPath()));
+        log.line("できました: ~/ai/" + n + "/" + out.getName() + " (" + out.length() + " バイト)");
+        return out;
     }
 
     private static File makeApk(Context c, String n, String label, String html, File d, Log log) throws Exception {

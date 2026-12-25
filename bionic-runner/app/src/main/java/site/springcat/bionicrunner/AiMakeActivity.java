@@ -78,7 +78,8 @@ public class AiMakeActivity extends Activity {
         LinearLayout kinds = new LinearLayout(this);
         for (AiMake.Kind k : AiMake.Kind.values()) {
             Button b = small(k == AiMake.Kind.APK ? "APK" : k == AiMake.Kind.BELF ? "Belf" : k == AiMake.Kind.GELF ? "Gelf"
-                            : k == AiMake.Kind.FAPP ? "FApp" : k == AiMake.Kind.SWIFT ? "FApp (Swift)" : "EXE",
+                            : k == AiMake.Kind.FAPP ? "FApp" : k == AiMake.Kind.SWIFT ? "FApp (Swift)"
+                            : k == AiMake.Kind.DOS ? "MS-DOS" : "EXE",
                     v -> {
                         chosen = true;
                         select(k);
@@ -287,6 +288,11 @@ public class AiMakeActivity extends Activity {
                         + "Contents/MacOS/ に入れます。Mac 風の画面の窓の中の文字端末 (ゲームモードと同じ) で動きます。"
                         + "AI が Swift の Android 用の道具 (Swift SDK for Android) を使える必要があります。";
                 break;
+            case DOS:
+                what = "MS-DOS のプログラム (.com)。DOSBox で動かします (Linux の追加機能の「DOSBox」が要ります)。"
+                        + "AI が作れないときは、アセンブリ (NASM) のソースをもらえば、この端末の Linux の環境で作れます。"
+                        + "DOSBox は日本語を出せないので、画面の文字は英語になります。";
+                break;
             default:
                 what = "Windows のプログラム (x86_64)。Wine で動かします。";
         }
@@ -307,6 +313,7 @@ public class AiMakeActivity extends Activity {
     private void updateNameHint() {
         String n = AiMake.safeName(nameField.getText().toString());
         String file = kind == AiMake.Kind.APK ? n + ".apk" : kind == AiMake.Kind.EXE ? n + ".exe"
+                : kind == AiMake.Kind.DOS ? n + ".com"
                 : kind == AiMake.Kind.FAPP || kind == AiMake.Kind.SWIFT ? n + ".fapp" : n;
         nameHint.setText("ファイル名: " + file + (kind == AiMake.Kind.APK ? "  ・  パッケージ名: " + AiMake.packageName(n) : ""));
     }
@@ -468,6 +475,12 @@ public class AiMakeActivity extends Activity {
 
     /** 開く。APK はこの端末の鍵で署名し直してから */
     private void proceed(File f, AiCheck.Result r, String name) {
+        if (r.type == AiCheck.Type.DOS && !f.getName().toLowerCase(java.util.Locale.ROOT).matches(".*\\.(com|exe)")) {
+            // DOSBox で動かすのは名前で決まるので、.com を付ける
+            File named = new File(f.getParentFile(), AiMake.safeName(name) + (r.what.contains(".exe") ? ".exe" : ".com"));
+            open(f.renameTo(named) ? named : f);
+            return;
+        }
         if (r.type != AiCheck.Type.APK) {
             open(f);
             return;
@@ -511,6 +524,7 @@ public class AiMakeActivity extends Activity {
     private void buildFromSource(AiCheck.Result r, String name, AiMake.Kind expected) {
         final AiMake.Kind k = r.type == AiCheck.Type.HTML
                 ? (expected == AiMake.Kind.FAPP || expected == AiMake.Kind.SWIFT ? AiMake.Kind.FAPP : AiMake.Kind.APK)
+                : r.type == AiCheck.Type.ASM_SOURCE ? AiMake.Kind.DOS
                 : expected == AiMake.Kind.GELF || expected == AiMake.Kind.EXE ? expected : AiMake.Kind.BELF;
         String why = AiMake.unavailable(this, k);
         if (why != null) {

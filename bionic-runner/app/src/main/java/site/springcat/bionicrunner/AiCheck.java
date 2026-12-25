@@ -34,7 +34,7 @@ import java.util.zip.ZipFile;
  */
 final class AiCheck {
 
-    enum Type { APK, ZIP, ELF, EXE, SCRIPT, HTML, C_SOURCE, TEXT, UNKNOWN, FAPP }
+    enum Type { APK, ZIP, ELF, EXE, SCRIPT, HTML, C_SOURCE, TEXT, UNKNOWN, FAPP, DOS, ASM_SOURCE }
 
     /** ソースとして読み込む大きさの上限 */
     static final int MAX_TEXT = 4 * 1024 * 1024;
@@ -64,7 +64,7 @@ final class AiCheck {
 
         /** 端末の上で作れるソースか */
         boolean source() {
-            return type == Type.HTML || type == Type.C_SOURCE;
+            return type == Type.HTML || type == Type.C_SOURCE || type == Type.ASM_SOURCE;
         }
 
         /** 確認の画面に出す文 */
@@ -113,6 +113,11 @@ final class AiCheck {
             zip(f, r, abis);
         } else if (h.length >= 4 && h[0] == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F') {
             elf(f, r, abis, pageSize, root);
+        } else if (h.length >= 2 && (h[0] == 'M' && h[1] == 'Z' || h[0] == 'Z' && h[1] == 'M') && ExtraRunners.isDosExe(f)) {
+            r.type = Type.DOS;
+            r.kind = AiMake.Kind.DOS;
+            r.what = "MS-DOS のプログラム (16bit の .exe)";
+            r.notes.add("頼んだ .com ではなく .exe の形でしたが、DOSBox で同じように動きます");
         } else if (h.length >= 2 && h[0] == 'M' && h[1] == 'Z') {
             pe(f, r);
         } else if (h.length >= 2 && h[0] == '#' && h[1] == '!') {
@@ -120,6 +125,14 @@ final class AiCheck {
             int nl = line.indexOf('\n');
             r.type = Type.SCRIPT;
             r.what = "スクリプト (" + (nl > 0 ? line.substring(0, nl) : line).trim() + ")";
+        } else if (expected == AiMake.Kind.DOS && !looksText(h)) {
+            // .com には見出しが無い (機械語がそのまま並ぶ) ので、頼んだのが MS-DOS のときだけ、大きさで確かめる
+            r.type = Type.DOS;
+            r.kind = AiMake.Kind.DOS;
+            r.what = "MS-DOS のプログラム (.com・" + r.size + " バイト)";
+            if (r.size > AiMake.MAX_COM) {
+                r.problems.add(".com が " + r.size + " バイトでした。.com は " + AiMake.MAX_COM + " バイトまでです (小さくするか、.exe の形にしてほしい)");
+            }
         } else if (looksText(h)) {
             text(f, r);
         } else {
@@ -140,7 +153,7 @@ final class AiCheck {
         }
         if (r.source()) {
             r.problems.add("頼んだのは " + expected.label + " ですが、ビルドしたファイルではなくソース ("
-                    + (r.type == Type.HTML ? "HTML" : "C") + ") が来ました。ビルドして、できたファイルを渡してほしい");
+                    + (r.type == Type.HTML ? "HTML" : r.type == Type.ASM_SOURCE ? "アセンブリ" : "C") + ") が来ました。ビルドして、できたファイルを渡してほしい");
             return;
         }
         if (r.type == Type.TEXT) {
@@ -458,6 +471,13 @@ final class AiCheck {
             r.type = Type.HTML;
             r.what = "HTML (画面のソース)";
             r.text = html;
+            return;
+        }
+        String asm = AiMake.extract(AiMake.Kind.DOS, s);
+        if (AiMake.isAsm(asm)) {
+            r.type = Type.ASM_SOURCE;
+            r.what = "アセンブリ (NASM) のソース";
+            r.text = asm;
             return;
         }
         String c = AiMake.extract(AiMake.Kind.BELF, s);
