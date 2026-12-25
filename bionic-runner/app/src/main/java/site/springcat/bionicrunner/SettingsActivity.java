@@ -330,6 +330,29 @@ public class SettingsActivity extends Activity {
                 + "Magisk のように、アプリごとに許可します"));
         col.addView(boxButton("作業領域へのアクセスを開く", v -> startActivity(new Intent(this, WorkspaceAccessActivity.class))));
 
+        col.addView(heading("/root と /opt (Linux の場所)"));
+        Switch lp = new Switch(this);
+        lp.setText("プログラムからも /root と /opt を使う");
+        lp.setTextColor(0xFFE5E7EB);
+        lp.setTextSize(14);
+        lp.setChecked(LinuxPaths.on(this));
+        col.addView(lp);
+        TextView lpNote = body("Android には無い /root と /opt を、Linux のように使えるようにします。"
+                + "/root はアプリの作業領域 (コマンドプロンプトの HOME)、/opt はアプリの中の files/opt です。"
+                + "エクスプローラーの一番上 (/) に出ているものと同じです。\n"
+                + "オンにすると、コマンドプロンプトで動かすプログラム (Android 用・glibc 用・Box64・CPU エミュレータの QEMU) も、"
+                + "cd /root や cat /opt/… のように使えます (補助ライブラリ libbrpath.so が場所を書き換えます)。"
+                + "静的リンクのプログラム (busybox など) と Go のプログラムには効きません。Linux 環境 (linux・amd64) の中の "
+                + "/root・/opt は、Linux 環境の中のものです。\n"
+                + "コマンドプロンプトの動きがおかしくなったときは、オフにしてください。次に開いたコマンドプロンプトから効きます");
+        lpNote.setTextSize(12);
+        lpNote.setTextColor(0x99FFFFFF);
+        col.addView(lpNote);
+        lp.setOnCheckedChangeListener((v, on) -> {
+            LinuxPaths.set(this, on);
+            toast(on ? "次に開いたコマンドプロンプトから、/root と /opt が使えます" : "次に開いたコマンドプロンプトから外れます");
+        });
+
         col.addView(heading("/tmp の実行禁止 (noexec)"));
         Switch noexec = new Switch(this);
         noexec.setText("/tmp を実行禁止にする (noexec・nosuid・nodev)");

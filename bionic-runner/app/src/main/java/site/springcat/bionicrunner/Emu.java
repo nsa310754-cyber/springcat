@@ -28,6 +28,12 @@ import java.io.IOException;
  */
 final class Emu {
 
+    /**
+     * /root と /opt を中のプログラムからも使えるようにする QEMU の引数 ({@link LinuxPaths})。
+     * 補助ライブラリ (LD_PRELOAD) は QEMU 自身にだけ効かせ、中のプログラム (別の CPU 用) には渡さない
+     */
+    static final String QEMU_PATHS = "-U LD_PRELOAD ${BR_EMU_ROOT:+-L \"$BR_EMU_ROOT\"} ";
+
     /** エミュレータ本体は 64bit の ARM 用だけを同梱している */
     private static final String HOST_ABI = "arm64-v8a";
 
@@ -183,7 +189,7 @@ final class Emu {
                 .append("export LD_LIBRARY_PATH=").append(MainActivity.sq(libDir(c).getAbsolutePath()))
                 .append("\n");
         if (!Glibc.supports(info)) {
-            sb.append("exec \"$Q\" -U LD_LIBRARY_PATH ").append(real).append(" \"$@\"\n");
+            sb.append("exec \"$Q\" -U LD_LIBRARY_PATH ").append(QEMU_PATHS).append(real).append(" \"$@\"\n");
             return sb.toString();
         }
         // glibc 用: 32bit 用の glibc のローダに本体を読み込ませる (Glibc.launchLines と同じ形)。
@@ -192,10 +198,10 @@ final class Emu {
         String loader = "\"$L/" + Glibc.loaderName(abi) + "\"";
         sb.append("L=").append(MainActivity.sq(Glibc.libDir(c, abi).getAbsolutePath())).append("\n")
                 .append("if [ \"$(id -u)\" = 0 ]; then\n")
-                .append("  exec \"$Q\" -U LD_LIBRARY_PATH ").append(loader)
+                .append("  exec \"$Q\" -U LD_LIBRARY_PATH ").append(QEMU_PATHS).append(loader)
                 .append(" --library-path \"$L\" ").append(real).append(" \"$@\"\n")
                 .append("fi\n")
-                .append("exec \"$Q\" -U LD_LIBRARY_PATH ").append(loader)
+                .append("exec \"$Q\" -U LD_LIBRARY_PATH ").append(QEMU_PATHS).append(loader)
                 .append(" --preload \"$L/libbrshim.so\" --library-path \"$L\" ").append(real)
                 .append(" \"$@\"\n");
         return sb.toString();

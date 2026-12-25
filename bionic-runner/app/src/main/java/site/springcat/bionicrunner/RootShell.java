@@ -110,6 +110,13 @@ public final class RootShell {
      * 「編集できる 1 行」として受け取り、長い行だと描き直しの出力が元の何倍にも膨らむ。それが合図の
      * 前に積もって、合図を見つける前に読み取りをあきらめてしまう (実際に起きた不具合)。
      */
+    /** root でないシェルを起動するときに足す環境変数 (/root・/opt の補助ライブラリなど)。シェル自身にも効かせるため */
+    private java.util.Map<String, String> extraEnv = java.util.Collections.emptyMap();
+
+    public void setExtraEnv(java.util.Map<String, String> env) {
+        extraEnv = env == null ? java.util.Collections.emptyMap() : env;
+    }
+
     public void start(java.util.List<String> setup, String initScript) throws IOException {
         root = !noRoot && probeRoot();
         String sh = root ? RootCheck.su() : "sh";
@@ -119,14 +126,18 @@ public final class RootShell {
         // その経路の root シェルがアプリの作業領域に入れなくなる端末があったため。
         if (ptyHelper != null && !root) {
             try {
-                started = new ProcessBuilder(ptyHelper, sh).redirectErrorStream(true).start();
+                ProcessBuilder pb = new ProcessBuilder(ptyHelper, sh).redirectErrorStream(true);
+                pb.environment().putAll(extraEnv);
+                started = pb.start();
             } catch (IOException e) {
                 // アプリ側からは起動できなかった。下でシェルの中から起動し直してみる
                 ptyError = e.getMessage();
             }
         }
         if (started == null) {
-            started = new ProcessBuilder(sh).redirectErrorStream(true).start();
+            ProcessBuilder pb = new ProcessBuilder(sh).redirectErrorStream(true);
+            if (!root) pb.environment().putAll(extraEnv);
+            started = pb.start();
         }
         process = started;
         synchronized (LIVE) {

@@ -931,6 +931,8 @@ public class MainActivity extends Activity {
         final String init = rc == null ? "" : "if [ -r " + sq(rc.getAbsolutePath()) + " ]; then . "
                 + sq(rc.getAbsolutePath()) + "; else __br_diag; fi";
         if (rc != null) s.setAccessProbe(rc.getAbsolutePath(), android.os.Process.myPid());
+        // シェル自身 (cd・> などの組み込みの命令) にも /root・/opt が効くよう、最初から補助ライブラリを読み込ませる
+        s.setExtraEnv(LinuxPaths.env(this));
         new Thread(() -> {
             try {
                 s.start(setup, init);
@@ -1067,6 +1069,8 @@ public class MainActivity extends Activity {
                 // Linux 環境 (linux・x11 の命令) の場所と、proot が使う設定。root のシェルから
                 // アプリの権限に戻すときのために、アプリの利用者番号も渡す
                 + "; " + Linux.shellExports(c)
+                // /root と /opt を、コマンドプロンプトで動かすプログラムからも使えるようにする (設定でオフにできる)
+                + "; " + LinuxPaths.shellExports(c)
                 // C のソースから実行ファイルを作るコマンド mkexe の本体と、コンパイラの補助一式
                 + (Mkexe.install(c) ? "; export BR_MKEXE=" + sq(Mkexe.script(c).getAbsolutePath())
                         + "; export BR_MKEXE_SUPPORT=" + sq(Mkexe.support(c).getAbsolutePath()) : "")
