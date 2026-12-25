@@ -1,0 +1,21 @@
+{
+  "format": "fapp-1",
+  "id": "site.springcat.fapp.memo",
+  "name": "メモ",
+  "version": "1.0",
+  "description": "FApp の見本。文を書いて、保存・読み込みができます。",
+  "main": "index.html",
+  "icon": "📝",
+  "window": { "width": 460, "height": 380 },
+  "menus": [
+    { "title": "ファイル", "items": [
+      { "title": "新規", "action": "new", "key": "N" },
+      { "title": "開く…", "action": "open", "key": "O" },
+      { "title": "保存…", "action": "save", "key": "S" }
+    ] },
+    { "title": "表示", "items": [
+      { "title": "文字を大きく", "action": "bigger", "key": "+" },
+      { "title": "文字を小さく", "action": "smaller", "key": "-" }
+    ] }
+  ]
+}

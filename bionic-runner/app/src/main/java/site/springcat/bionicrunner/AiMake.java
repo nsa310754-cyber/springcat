@@ -33,6 +33,9 @@ import java.util.regex.Pattern;
  * - Belf: Android (bionic) 用の ELF。C のソースを 1 つ、同梱の mkexe (TCC) で作る
  * - Gelf: Linux (glibc) 用の ELF。同じく mkexe -t glibc で作る
  * - EXE: Windows 用 (x86_64)。C のソースを amd64 の環境の mingw-w64 の gcc で作る (Wine で動かす)
+ * - FApp: Mac に似せた Bionic Runner 独自のアプリ (.fapp)。HTML を 1 つ、FApp の形にまとめる ({@link FApp})
+ * - FApp (Swift): Swift で書いて Android 用にビルドした実行ファイルを入れた FApp。端末の上ではビルドできないので、
+ *   AI にビルドしてもらう
  *
  * AI そのものはこのアプリに入っていない (API キーは使わない)。できたもの・受け取ったものは作業領域の ai/名前/ に置く。
  */
@@ -42,7 +45,9 @@ final class AiMake {
         APK("apk", "APK (Android アプリ)", "index.html"),
         BELF("Belf", "Belf (Android 用の実行ファイル)", "main.c"),
         GELF("Gelf", "Gelf (Linux・glibc 用の実行ファイル)", "main.c"),
-        EXE("exe", "EXE (Windows のプログラム)", "main.c");
+        EXE("exe", "EXE (Windows のプログラム)", "main.c"),
+        FAPP("fapp", "FApp (Mac 風のアプリ・HTML)", "index.html"),
+        SWIFT("swift", "FApp (Swift で書いた Mac 風のアプリ)", "main.swift");
 
         final String ext, label, source;
 
@@ -118,7 +123,10 @@ final class AiMake {
     static String unavailable(Context c, Kind k) {
         switch (k) {
             case APK:
+            case FAPP:
                 return null;
+            case SWIFT:
+                return "Swift は、この端末の上ではビルドできません。AI に、ビルドした .fapp を作ってもらってください";
             case BELF:
             case GELF:
                 return Mkexe.available(c) ? null : "この端末では作れません (64bit の ARM 端末だけ)";
@@ -238,6 +246,45 @@ final class AiMake {
                         + "glibc 2.41 より新しい関数は使わない\n"
                         + pageRule + term
                         + "- /etc/resolv.conf が無いので、名前解決 (DNS) はできない\n";
+            case FAPP:
+                return intro + "「FApp」(.fapp) というアプリを作って、ファイルで渡してください。FApp は、Android のアプリ「Bionic Runner」"
+                        + "独自の、Mac のアプリ (.app) に似せた形のアプリで、Mac 風の専用の画面 (メニューバー・窓・Dock) の窓の中で動きます。"
+                        + "中身は HTML・CSS・JavaScript です。\n\n" + head + how + FAPP_FORMAT
+                        + "# 条件\n"
+                        + "- ファイル名: " + n + ".fapp。名前 (name): " + shown + "。識別子 (id): " + fappId(n) + "\n"
+                        + "- zip で作る (例: Python の zipfile)。mimetype をいちばん最初に、圧縮しないで (ZIP_STORED) 入れる。"
+                        + "ほかは圧縮してよい\n"
+                        + FAPP_RULES;
+            case SWIFT:
+                return intro + "「FApp」(.fapp) というアプリを、Swift で書いて作り、ファイルで渡してください。FApp は、Android のアプリ"
+                        + "「Bionic Runner」独自の、Mac のアプリ (.app) に似せた形のアプリです。Mac の .app と同じように、"
+                        + "Contents/MacOS/ に実行ファイルを入れます。Bionic Runner の Mac 風の画面の窓の中の、文字端末 (ゲームモードと同じ) "
+                        + "で動きます。\n\n" + head + how
+                        + "# FApp の形 (zip)\n"
+                        + "```\nmimetype                  … 中身は application/x-fapp (改行なし)。いちばん最初に、圧縮しないで入れる\n"
+                        + "Contents/Info.json        … 下の JSON\n"
+                        + "Contents/MacOS/" + n + "        … Swift でビルドした実行ファイル\n"
+                        + "Contents/Frameworks/*.so  … (要るときだけ) 実行ファイルが使う共有ライブラリ\n```\n"
+                        + "Info.json の例:\n```json\n{\"format\": \"fapp-1\", \"id\": \"" + fappId(n) + "\", \"name\": \"" + shown
+                        + "\", \"version\": \"1.0\", \"icon\": \"🐱\", \"executable\": \"" + n + "\",\n"
+                        + " \"window\": {\"width\": 640, \"height\": 420},\n"
+                        + " \"menus\": [{\"title\": \"ゲーム\", \"items\": [{\"title\": \"はじめから\", \"action\": \"restart\"}]}]}\n```\n"
+                        + "icon は絵文字 1 つ。menus は無くてもよい。メニューの項目が押されると、action の文字と改行が、"
+                        + "プログラムの標準入力に送られる\n\n"
+                        + "# 条件\n"
+                        + "- ファイル名: " + n + ".fapp\n"
+                        + "- 言語は Swift。Swift の公式の「Swift SDK for Android」で、Android (" + arch + "、API 24 以上) 用にビルドする "
+                        + "(例: swift build -c release --swift-sdk " + arch + "-unknown-linux-android28 --static-swift-stdlib)。"
+                        + "Swift の標準ライブラリは静的リンクして、1 つの実行ファイルで動くようにする。"
+                        + "どうしても共有ライブラリ (libswiftCore.so・libc++_shared.so など) が要るなら、Contents/Frameworks/ に入れる\n"
+                        + "- できた実行ファイルは ELF (" + arch + "、インタープリタは /system/bin/linker64)\n"
+                        + "- リンクのときに -Xlinker -z -Xlinker max-page-size=16384 を付ける (16KB のページの端末でも読み込めるように)\n"
+                        + "- Foundation は使ってよい (静的リンクできるなら)。UIKit・AppKit・SwiftUI は無い (Mac・iPhone の画面の部品は使えない)\n"
+                        + "- 画面は文字端末 (TERM=xterm-256color)。print で文字を出す。ANSI のエスケープ (色・カーソル移動・画面の消去) が使える。"
+                        + "大きさ (文字の数) は環境変数 COLUMNS と LINES。入力は readLine() で 1 行ずつ読む "
+                        + "(下に ↑↓←→・Enter・Space などのボタンがあり、矢印は ESC [ A などで来る)\n"
+                        + "- 書き込める場所は環境変数 HOME (FApp ごとに分かれている)。インターネットは使わない\n"
+                        + "- 説明・画面の文字・コメントは日本語にする\n";
             default:
                 return intro + "Windows のプログラム (.exe) を作って、ファイルで渡してください。Android の端末の上で、"
                         + "アプリ「Bionic Runner」が Wine で動かします。\n\n" + head + how
@@ -251,6 +298,40 @@ final class AiMake {
                         + "- 日本語の文字は、W の付く関数 (MessageBoxW など) と L\"文字\" で扱う\n";
         }
     }
+
+    /** FApp の識別子 (名前から作る) */
+    static String fappId(String n) {
+        String id = safeName(n).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
+        if (!Character.isLetter(id.charAt(0))) id = "a" + id;
+        return "site.springcat.aifapp." + id;
+    }
+
+    /** FApp (HTML) の形の説明 (AI に渡す) */
+    private static final String FAPP_FORMAT = "# FApp の形 (zip)\n"
+            + "```\nmimetype                       … 中身は application/x-fapp (改行なし)。いちばん最初に、圧縮しないで入れる\n"
+            + "Contents/Info.json             … 下の JSON\n"
+            + "Contents/Resources/index.html  … 画面。ほかの部品 (画像・JS・CSS) も Contents/Resources/ に置ける\n```\n"
+            + "Info.json の例:\n```json\n{\"format\": \"fapp-1\", \"id\": \"site.example.memo\", \"name\": \"メモ\", \"version\": \"1.0\",\n"
+            + " \"main\": \"index.html\", \"icon\": \"📝\", \"description\": \"短い説明\",\n"
+            + " \"window\": {\"width\": 480, \"height\": 360},\n"
+            + " \"menus\": [{\"title\": \"ファイル\", \"items\": [{\"title\": \"新規\", \"action\": \"new\", \"key\": \"N\"},\n"
+            + "   {\"title\": \"保存…\", \"action\": \"save\", \"key\": \"S\"}]}]}\n```\n"
+            + "icon は絵文字 1 つか、Resources の中の画像の名前 (icon.png など)。window は窓の大きさ (CSS の px)。"
+            + "menus はメニューバーに出すメニュー (「ウインドウ」などは画面が自分で付ける)\n\n";
+
+    /** FApp の HTML の決まりごと */
+    private static final String FAPP_RULES =
+            "- 窓の中いっぱいに表示される (窓は大きさを変えられる)。Mac のアプリらしい、落ち着いた見た目にする "
+            + "(白・薄い灰色・角の丸いボタン・-apple-system のフォントなど)。スマホでも押しやすい大きさ\n"
+            + "- JavaScript で使える命令 (Bionic Runner が自動で入れる。<script> で読み込まなくてよい):\n"
+            + "  fapp.onMenu(action => { … })  メニューの項目が押されたとき (action は Info.json の action)\n"
+            + "  fapp.setTitle(\"題名\")  /  await fapp.alert(\"文\")  /  await fapp.confirm(\"文\") → true・false  /  "
+            + "await fapp.prompt(\"文\", \"初め\") → 文か null  /  fapp.toast(\"文\")\n"
+            + "  await fapp.saveFile(\"名前.txt\", 文) → {ok, name}  /  await fapp.openFile() → {ok, name, text}  /  fapp.quit()\n"
+            + "  (alert・confirm・prompt は、ブラウザのものではなく fapp. のものを使う)\n"
+            + "- 保存は localStorage を使う (FApp ごとに分かれていて、閉じても残る)\n"
+            + "- インターネットにはつながらない (外部のライブラリ・フォント・CDN・fetch は使えない)。全部ファイルの中に入れる\n"
+            + "- 説明・画面の文字・コメントは日本語にする\n";
 
     /** Android の ABI 名を、コンパイラの CPU 名 (aarch64 など) に直す。分からなければ null */
     static String arch(String abi) {
@@ -311,6 +392,18 @@ final class AiMake {
                         {"sysinfo", "CPU の数・メモリの量・動いている時間 (/proc から読む) を見やすく出すコマンド"},
                         {"keisan", "1 行ずつ式 (例: (1+2)*3) を読んで計算するコマンド。exit で終わる"},
                 };
+            case FAPP:
+                return new String[][]{
+                        {"電卓", "Mac の電卓のような見た目の電卓。メニューの「表示」で、ふつうと関数電卓を切り替えられる"},
+                        {"付箋", "デスクトップに貼る付箋のメモ。色を選べて、閉じても残る。メニューの「ファイル」で書き出せる"},
+                        {"時計", "針のあるアナログ時計と、下にデジタルの日時。メニューで 12 時間・24 時間を切り替える"},
+                };
+            case SWIFT:
+                return new String[][]{
+                        {"snake", "文字で描くヘビのゲーム。矢印で動かし、エサを食べると伸びる。メニューの「はじめから」でやり直し"},
+                        {"kazuate", "1 から 100 の数あてゲーム。大きい・小さいを教えてくれる。回数も出す"},
+                        {"tetris", "色付きの文字で描くテトリス。←→で動かし、↑で回し、↓で落とす"},
+                };
             default:
                 return new String[][]{
                         {"hello", "ボタンを押すと「こんにちは」とメッセージを出すウィンドウ"},
@@ -367,6 +460,17 @@ final class AiMake {
                         : "- 通信 (socket・getaddrinfo) は Android の DNS で使える\n")
                         + "\n" + answer;
             }
+            case FAPP:
+            case SWIFT:
+                return "「FApp」(Mac に似せた形のアプリ) を作ってください。アプリ「Bionic Runner」が、あなたの書いた 1 つの HTML "
+                        + "ファイルを FApp (.fapp) にして、Mac 風の画面 (メニューバー・窓・Dock) の窓の中で動かします。\n\n" + common
+                        + "# 条件\n"
+                        + "- アプリの名前: " + (name == null || name.trim().isEmpty() ? n : name.trim()) + "\n"
+                        + "- index.html 1 つで完結させる (CSS は <style>、JavaScript は <script>)。画像は SVG・Canvas・絵文字・data: URL\n"
+                        + "- メニューバーのメニューは、<head> に <meta name=\"fapp-menus\" content='[{\"title\":\"ファイル\",\"items\":"
+                        + "[{\"title\":\"新規\",\"action\":\"new\",\"key\":\"N\"}]}]'> のように書く (JSON)。"
+                        + "Dock のアイコンは <meta name=\"fapp-icon\" content=\"📝\"> (絵文字 1 つ)\n"
+                        + FAPP_RULES + "\n" + answer;
             default:
                 return "C 言語で Windows のプログラム (x86_64 の .exe) を作ってください。アプリ「Bionic Runner」が、"
                         + "mingw-w64 の gcc でビルドし、Android の上の Wine で動かします。\n\n" + common
@@ -396,7 +500,7 @@ final class AiMake {
         while (m.find()) {
             String lang = m.group(1).toLowerCase(Locale.ROOT);
             String body = m.group(2);
-            boolean fits = k == Kind.APK ? lang.equals("html") || body.contains("<html") || body.contains("<!DOCTYPE")
+            boolean fits = k == Kind.APK || k == Kind.FAPP || k == Kind.SWIFT ? lang.equals("html") || body.contains("<html") || body.contains("<!DOCTYPE")
                     || body.contains("<!doctype") : lang.equals("c") || lang.equals("h") || body.contains("#include");
             if (best == null || (fits && !bestFits) || (fits == bestFits && body.length() > best.length())) {
                 best = body;
@@ -439,6 +543,13 @@ final class AiMake {
             case BELF:
             case GELF:
                 return makeElf(c, k, n, d, log);
+            case FAPP:
+            case SWIFT: {
+                File out = new File(d, n + ".fapp");
+                FApp.make(out, fappId(n), label == null || label.trim().isEmpty() ? name : label.trim(), source);
+                log.line("できました: ~/ai/" + n + "/" + out.getName() + " (" + out.length() / 1024 + " KB)");
+                return out;
+            }
             default:
                 return makeExe(c, n, d, source, log);
         }

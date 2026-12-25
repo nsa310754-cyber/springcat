@@ -34,7 +34,7 @@ import java.util.zip.ZipFile;
  */
 final class AiCheck {
 
-    enum Type { APK, ZIP, ELF, EXE, SCRIPT, HTML, C_SOURCE, TEXT, UNKNOWN }
+    enum Type { APK, ZIP, ELF, EXE, SCRIPT, HTML, C_SOURCE, TEXT, UNKNOWN, FAPP }
 
     /** ソースとして読み込む大きさの上限 */
     static final int MAX_TEXT = 4 * 1024 * 1024;
@@ -147,8 +147,16 @@ final class AiCheck {
             r.problems.add("頼んだのは " + expected.label + " ですが、文 (テキスト) が来ました。ビルドして、できたファイルを渡してほしい");
             return;
         }
+        if (r.type == Type.FAPP) {
+            if (expected != AiMake.Kind.FAPP && expected != AiMake.Kind.SWIFT) {
+                r.problems.add("頼んだのは " + expected.label + " ですが、" + r.what + " が来ました");
+            } else if (expected == AiMake.Kind.SWIFT && r.kind == AiMake.Kind.FAPP) {
+                r.problems.add("頼んだのは Swift の FApp ですが、HTML の FApp (Contents/MacOS に実行ファイルが無い) が来ました");
+            }
+            return;
+        }
         if (r.type == Type.ZIP) {
-            if (expected == AiMake.Kind.APK) {
+            if (expected == AiMake.Kind.APK || expected == AiMake.Kind.FAPP || expected == AiMake.Kind.SWIFT) {
                 r.problems.add("頼んだのは APK ですが、APK ではない zip (中に AndroidManifest.xml が無い) が来ました");
             } else {
                 r.notes.add("zip (圧縮ファイル) でした。開くと、中の実行ファイルを取り出して登録します");
@@ -192,6 +200,40 @@ final class AiCheck {
             r.type = Type.ZIP;
             r.what = "壊れた zip";
             r.problems.add("zip (APK) として読めませんでした (" + e.getMessage() + ")。ファイルが途中で切れていないか確かめて、作り直してほしい");
+            return;
+        }
+        if (!manifest && FApp.isFApp(f)) {
+            r.type = Type.FAPP;
+            try {
+                FApp.Info i = FApp.read(f);
+                r.kind = i.executable != null ? AiMake.Kind.SWIFT : AiMake.Kind.FAPP;
+                r.what = "FApp「" + i.name + "」(" + (i.executable != null ? "実行ファイル: " + i.executable : "HTML") + ")";
+                if (i.executable != null) {
+                    File tmp = File.createTempFile("fappexe", null);
+                    try (ZipFile z = new ZipFile(f);
+                         java.io.InputStream in = z.getInputStream(z.getEntry(FApp.MACOS + i.executable))) {
+                        java.nio.file.Files.copy(in, tmp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        ElfInfo ei = ElfInfo.read(tmp);
+                        if (!ei.isElf()) {
+                            r.problems.add("Contents/MacOS/" + i.executable + " が ELF ではありません (Android 用の " + abis[0] + " の ELF にしてほしい)");
+                        } else if (!ei.cpuMatches(abis)) {
+                            r.problems.add("Contents/MacOS/" + i.executable + " の CPU (" + ei.machineName() + ") が、この端末 ("
+                                    + abis[0] + ") に合いません");
+                        } else if (ei.kind == ElfInfo.Kind.FOREIGN_LIBC) {
+                            r.problems.add("Contents/MacOS/" + i.executable + " が Android 用ではなく、Linux (glibc など) 用です。"
+                                    + "Swift SDK for Android でビルドしてほしい (インタープリタが /system/bin/linker64 のもの)");
+                        } else if (ei.kind == ElfInfo.Kind.STATIC) {
+                            r.notes.add("実行ファイルが静的リンクでした。root の無い端末では動かないことがあります");
+                        }
+                    } finally {
+                        tmp.delete();
+                    }
+                }
+            } catch (IOException e) {
+                r.kind = AiMake.Kind.FAPP;
+                r.what = "FApp (読めない)";
+                r.problems.add("FApp として読めませんでした: " + e.getMessage());
+            }
             return;
         }
         if (!manifest) {

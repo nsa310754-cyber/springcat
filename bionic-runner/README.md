@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.95.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.95.0.README.txt`](dist/BionicRunner-1.95.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.96.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.96.0.README.txt`](dist/BionicRunner-1.96.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.95)
+## 最近の主な追加 (1.35〜1.96)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.96 | Mac に似せた独自のアプリ「FApp」(.fapp) を追加。専用の画面 (メニューバー・窓・Dock) で動く。中身は HTML か、Swift などで作った実行ファイル (窓の中の文字端末で動く。ゲームモードと同じく色・カーソル移動が使える)。インターネットにはつながらない。「AI に作らせる」に FApp と FApp (Swift) を追加。Mac のアプリ → FApp の変換 (Electron で作ったアプリだけ。ふつうの Mac のアプリは中身が Mac の CPU の命令なので変換できず、わけを知らせる) |
 | 1.95 | QEMU を全部、追加機能から入れる形にした (「よく使う CPU」「Termux に無い CPU」「仮想マシンのエンジン」の 3 つ。アプリの中に圧縮して持ち、入れたときだけ広げる。使わない人は約 150MB の場所が空く)。仮想マシン・x86_64 の Linux 環境は、要るときに自動で入れる。Linux の追加機能に「古い Mac (PowerMac G4)」を追加 (QEMU で PowerPC の Mac をまるごと真似る。Mac OS 9・Mac OS X 10.4 などの CD は自分で用意。ネットワークなし) |
 | 1.94 | 追加機能の「CPU エミュレータ」に「Termux に無い CPU (18 種類)」を追加: ppc64le・LoongArch64・s390x・SPARC (32bit・v8plus・64bit)・Alpha・HP PA-RISC・SuperH (SH-4)・MicroBlaze・OpenRISC・Xtensa・Hexagon・ビッグエンディアンの ARM。QEMU 11.1.4 を自分でビルド (native/build-qemu-extra.sh) し、アプリの中に圧縮して持ち、入れたときだけ広げる。DOSBox を直した (Alpine 3.25 に「dosbox」が無くなったので DOSBox Staging を入れ、アプリの X11 の画面で動く設定で起動する) |
 | 1.93 | 32bit の部品 (lib/armeabi-v7a など) しか無い APK を、64bit 専用の端末に入れられるようにした (APK のインストールの「64bit 用に直す」)。部品を外し、この端末の鍵で署名し直して (v2) 入れる。アプリのコードが部品を使っていそうかも調べて知らせる (部品は CPU の命令なので変換はできず、使うアプリは動かない)。直したものは Download に「…-64bit.apk」で残す。分割 APK のまとめでは、端末に合う CPU の分割だけを入れる |

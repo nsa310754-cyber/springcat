@@ -1347,6 +1347,11 @@ public class MainActivity extends Activity {
                 openPackage(tmp, name, pk);
                 return;
             }
+            // FApp (.fapp): Bionic Runner 独自の、Mac に似せたアプリ。専用の画面で開く
+            if (FApp.isFApp(tmp)) {
+                openFApp(tmp, name);
+                return;
+            }
             // ELF・exe 以外で動かせるもの (Windows の .msi・.bat・.vbs・.reg、MS-DOS のプログラム、
             // Linux 環境の言語のソース・.jar)。/run で動かせる言語 (Python・JavaScript など) は今まで通り
             if (Lang.of(name) == null) {
@@ -1407,6 +1412,54 @@ public class MainActivity extends Activity {
                 .setNegativeButton("閉じる", (d, w) -> handoff.delete())
                 .setOnCancelListener(d -> handoff.delete())
                 .show();
+    }
+
+    // ------------------------------------------------------ FApp (.fapp)
+
+    /** 読み込み用のスレッドで呼ぶ。中身を確かめて、Mac 風の専用の画面で開くか聞く */
+    private void openFApp(File tmp, String name) {
+        FApp.Info info;
+        try {
+            info = FApp.read(tmp);
+        } catch (IOException e) {
+            tmp.delete();
+            ui.post(() -> note("FApp を開けませんでした (" + name + "): " + e.getMessage()));
+            return;
+        }
+        String warn = "";
+        if (info.executable != null && Prefs.scanEnabled(this)) {
+            // 実行ファイルの FApp は、中の実行ファイルを検査する (端末の中だけで調べる)
+            File exe = new File(getCacheDir(), "fapp-scan-" + System.nanoTime());
+            try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(tmp);
+                 java.io.InputStream in = z.getInputStream(z.getEntry(FApp.MACOS + info.executable))) {
+                java.nio.file.Files.copy(in, exe.toPath());
+                ExeScanner.Report rep = ExeScanner.scan(exe);
+                Yara.addFindings(this, rep, exe, null);
+                if (rep.dangerous()) {
+                    StringBuilder sb = new StringBuilder("\n\n⚠ 中の実行ファイルに、危ないかもしれないところがあります:\n");
+                    for (ExeScanner.Finding f : rep.findings) if (sb.length() < 400) sb.append("・").append(f.title).append('\n');
+                    warn = sb.toString();
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // 検査できなくても続ける
+            } finally {
+                exe.delete();
+            }
+        }
+        final String w2 = warn;
+        ui.post(() -> new AlertDialog.Builder(this)
+                .setTitle("FApp: " + info.name)
+                .setMessage("Mac に似せた、Bionic Runner 独自のアプリです。\n\n名前: " + info.name + "\n版: " + info.version
+                        + "\n識別子: " + info.id + "\n中身: " + (info.executable != null
+                        ? "実行ファイル (" + info.executable + "。Swift などで作ったもの。窓の中の文字端末で動きます)"
+                        : "HTML (インターネットにはつながりません)")
+                        + (info.description.isEmpty() ? "" : "\n\n" + info.description) + w2
+                        + "\n\n「アプリケーション」に入れて、FApp の画面で開きますか?")
+                .setPositiveButton("開く", (d, w) -> startActivity(new Intent(this, FAppActivity.class)
+                        .putExtra(FAppActivity.EXTRA_FILE, tmp.getAbsolutePath())))
+                .setNegativeButton("やめる", (d, w) -> tmp.delete())
+                .setOnCancelListener(d -> tmp.delete())
+                .show());
     }
 
     // ------------------------------------------------------ Android の dex・.so・分割 APK のまとめ

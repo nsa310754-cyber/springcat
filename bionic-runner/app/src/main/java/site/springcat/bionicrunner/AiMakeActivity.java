@@ -77,7 +77,8 @@ public class AiMakeActivity extends Activity {
         col.addView(heading("1. 作るもの"));
         LinearLayout kinds = new LinearLayout(this);
         for (AiMake.Kind k : AiMake.Kind.values()) {
-            Button b = small(k == AiMake.Kind.APK ? "APK" : k == AiMake.Kind.BELF ? "Belf" : k == AiMake.Kind.GELF ? "Gelf" : "EXE",
+            Button b = small(k == AiMake.Kind.APK ? "APK" : k == AiMake.Kind.BELF ? "Belf" : k == AiMake.Kind.GELF ? "Gelf"
+                            : k == AiMake.Kind.FAPP ? "FApp" : k == AiMake.Kind.SWIFT ? "FApp (Swift)" : "EXE",
                     v -> {
                         chosen = true;
                         select(k);
@@ -277,6 +278,15 @@ public class AiMakeActivity extends Activity {
                 what = "Linux (glibc) 用の実行ファイル。同梱の glibc で動かします (root は要りません)。"
                         + "AI は zig cc などで作りやすい形です。";
                 break;
+            case FAPP:
+                what = "Mac に似せた、Bionic Runner 独自のアプリ (.fapp)。Mac 風の専用の画面 (メニューバー・窓・Dock) で動きます。"
+                        + "中身は HTML と JavaScript です。";
+                break;
+            case SWIFT:
+                what = "Swift で書いた FApp (.fapp)。AI が Swift を Android 用にビルドして、Mac の .app と同じく "
+                        + "Contents/MacOS/ に入れます。Mac 風の画面の窓の中の文字端末 (ゲームモードと同じ) で動きます。"
+                        + "AI が Swift の Android 用の道具 (Swift SDK for Android) を使える必要があります。";
+                break;
             default:
                 what = "Windows のプログラム (x86_64)。Wine で動かします。";
         }
@@ -296,7 +306,8 @@ public class AiMakeActivity extends Activity {
 
     private void updateNameHint() {
         String n = AiMake.safeName(nameField.getText().toString());
-        String file = kind == AiMake.Kind.APK ? n + ".apk" : kind == AiMake.Kind.EXE ? n + ".exe" : n;
+        String file = kind == AiMake.Kind.APK ? n + ".apk" : kind == AiMake.Kind.EXE ? n + ".exe"
+                : kind == AiMake.Kind.FAPP || kind == AiMake.Kind.SWIFT ? n + ".fapp" : n;
         nameHint.setText("ファイル名: " + file + (kind == AiMake.Kind.APK ? "  ・  パッケージ名: " + AiMake.packageName(n) : ""));
     }
 
@@ -498,7 +509,8 @@ public class AiMakeActivity extends Activity {
     // ------------------------------------------------------------------ ソースから作る (AI がファイルを作れなかったとき)
 
     private void buildFromSource(AiCheck.Result r, String name, AiMake.Kind expected) {
-        final AiMake.Kind k = r.type == AiCheck.Type.HTML ? AiMake.Kind.APK
+        final AiMake.Kind k = r.type == AiCheck.Type.HTML
+                ? (expected == AiMake.Kind.FAPP || expected == AiMake.Kind.SWIFT ? AiMake.Kind.FAPP : AiMake.Kind.APK)
                 : expected == AiMake.Kind.GELF || expected == AiMake.Kind.EXE ? expected : AiMake.Kind.BELF;
         String why = AiMake.unavailable(this, k);
         if (why != null) {
