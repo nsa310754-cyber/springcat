@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -23,6 +24,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -253,6 +255,7 @@ public class LinuxAddonsActivity extends Activity {
                 }
                 if (Amd64.supported(app) || amd64) list.addView(amd64Row(amd64, amd64Size));
                 list.addView(fhsRow());
+                addCpuSection();
                 // プログラミング言語は見出しの下にまとめる
                 list.addView(sectionTitle("プログラミング言語",
                         "コマンドプロンプトで「linux コマンド」の形で使います (例: linux python3 hello.py)。"
@@ -353,6 +356,99 @@ public class LinuxAddonsActivity extends Activity {
                 refresh();
             }
         });
+    }
+
+    // ------------------------------------------------------------------ CPU エミュレータ
+
+    /**
+     * CPU ごとのエミュレータ (ほかの CPU 用のプログラムを動かすもの)。この端末で、それぞれの CPU 用の
+     * プログラムがどうやって動くか (そのまま・同梱・ダウンロードできる・まだ無い) を並べる
+     */
+    private void addCpuSection() {
+        String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "?";
+        list.addView(sectionTitle("CPU エミュレータ",
+                "ほかの CPU 用のプログラム (Linux の実行ファイル) を、この端末で動かすためのものです。"
+                        + "この端末の CPU: " + abi + "。"
+                        + "入れると、エクスプローラーで長押し →「実行ファイル」で登録したものが、エミュレータを通して動きます"
+                        + " (直接動かすより遅くなります)。ダウンロードするものは Termux の配布元 (packages.termux.dev) から取り、"
+                        + "一覧に載っている SHA-256 で照合します。"));
+        Map<String, String> versions = CpuPacks.versions(this);
+        String arch = CpuPacks.termuxArch();
+        for (CpuPacks.Pack p : CpuPacks.ALL) {
+            if (CpuPacks.nativeCpu(p) && !CpuPacks.installed(this, p)) {
+                list.addView(infoCard(p.title, "この端末の CPU で、そのまま動きます (エミュレータは要りません)"));
+            } else if (CpuPacks.installed(this, p)) {
+                String v = versions.get(p.tool);
+                list.addView(card(p.title, "QEMU (" + p.bin + ")。ダウンロードして入れたものです。",
+                        "✓ 入っています" + (v != null ? ": " + v : ""), true, true, x -> confirmCpuRemove(p)));
+            } else if (CpuPacks.bundled(this, p)) {
+                list.addView(infoCard(p.title, "✓ アプリに同梱しています (QEMU)"));
+            } else if (arch != null) {
+                list.addView(card(p.title, "QEMU (" + p.bin + ") を入れます。",
+                        "ダウンロード 約 1MB (はじめて入れるときは、共通の部品も取るので 約 10MB)", false, true,
+                        x -> confirmCpuInstall(p)));
+            } else {
+                list.addView(infoCard(p.title, "この端末 (" + abi + ") 用のエミュレータは、配布元にまだありません"));
+            }
+        }
+        boolean arm64 = "arm64-v8a".equals(abi);
+        list.addView(infoCard("Box64 (x86_64 を速く動かす)", Box64.available(this)
+                ? "✓ アプリに同梱しています。PC 用の 64bit (x86_64) のプログラムは、まず Box64 で動かします (QEMU より速い)"
+                : "x86_64".equals(abi) ? "この端末は x86_64 なので要りません"
+                : "64bit の ARM の端末用だけです。この端末では QEMU を使います"));
+        String mips = new java.io.File(getApplicationInfo().nativeLibraryDir, "libqemumips.so").isFile()
+                ? "✓ アプリに同梱しています (32bit・64bit・n32、ビッグ・リトルエンディアン)"
+                : "この端末 (" + abi + ") 用は、まだありません (64bit の ARM の端末だけ)";
+        list.addView(infoCard("MIPS", mips));
+        boolean spr32 = new java.io.File(getApplicationInfo().nativeLibraryDir, "libsprvm32.so").isFile();
+        list.addView(infoCard("SPR64・SPR32 (Bionic Runner 独自の CPU)",
+                (arm64 ? "✓ SPR64 はアプリに同梱しています" : "SPR64 は 64bit の ARM の端末だけです")
+                        + (spr32 ? (Emu.has32Bit() ? "。✓ SPR32 も動きます" : "。SPR32 は、この端末が 32bit のプログラムを動かせないので動きません")
+                        : "")));
+    }
+
+    /** 状態を知らせるだけの札 (ボタンなし) */
+    private View infoCard(String title, String text) {
+        View v = card(title, "", text, text.startsWith("✓"), false, null);
+        ViewGroup top = (ViewGroup) ((ViewGroup) v).getChildAt(0);
+        top.removeViewAt(1);
+        ((ViewGroup) v).getChildAt(1).setVisibility(View.GONE);
+        return v;
+    }
+
+    private void confirmCpuInstall(CpuPacks.Pack p) {
+        new AlertDialog.Builder(this)
+                .setTitle(p.title + " のエミュレータ")
+                .setMessage("Termux の配布元 (packages.termux.dev) から、この端末用の QEMU (" + p.pkg + ") と、"
+                        + "それが使うライブラリをダウンロードし、一覧に載っている SHA-256 で照合してから入れます。"
+                        + "照合できないものは使いません。\n\n入れたあと、この端末で動くかを確かめます。")
+                .setPositiveButton("ダウンロード", (d, w) -> beginJob(p.title + " のエミュレータを入れる", app -> {
+                    final int[] last = {-1};
+                    CpuPacks.install(app, p, (m, pc) -> {
+                        if (pc / 25 != last[0]) {
+                            last[0] = pc / 25;
+                            log((m != null ? m : pc + "%") + "\n");
+                        }
+                    }, line -> log(line + "\n"));
+                    int n = Emu.rewriteWrappers(app);
+                    return "完了しました: " + p.title + " のプログラムを動かせます"
+                            + (n > 0 ? " (登録済みの " + n + " 個も使えるようにしました)" : "");
+                }))
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
+    private void confirmCpuRemove(CpuPacks.Pack p) {
+        new AlertDialog.Builder(this)
+                .setTitle(p.title + " のエミュレータ")
+                .setMessage("ダウンロードして入れた QEMU (" + p.bin + ") を削除します。"
+                        + "この CPU 用に登録したプログラムは、入れ直すまで動かなくなります。")
+                .setPositiveButton("削除", (d, w) -> beginJob(p.title + " のエミュレータを削除", app -> {
+                    CpuPacks.remove(app, p);
+                    return "完了しました: 削除しました";
+                }))
+                .setNegativeButton("キャンセル", null)
+                .show();
     }
 
     /** 一覧の中の見出し */

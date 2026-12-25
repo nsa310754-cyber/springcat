@@ -20,6 +20,7 @@ import java.io.IOException;
  *    Termux の Android 向けの手直しを当てて自分でビルドしたもの (native/build-qemu-mips.sh)
  * 命令を 1 つずつ端末の CPU の命令に置き換えながら実行する。本体が使う共有ライブラリは
  * assets/qemu/arm64-v8a.zip (fetch-qemu.sh が用意する)。エミュレータは 64bit の ARM 端末用だけを同梱している。
+ * ほかの端末 (x86_64 など) では、追加機能の「CPU エミュレータ」でダウンロードしたもの ({@link CpuPacks}) を使う。
  *
  * 動かせるのは、OS の部品に頼らないもの:
  *  - 静的リンクの ELF
@@ -46,6 +47,7 @@ final class Emu {
 
     /** {ELF の e_machine, 64bit か, ビッグエンディアンか, エミュレータの名前 (lib/ の中), 人に見せる名前} */
     private static final Object[][] TABLE = {
+            {183, true, false, "libqemuaarch64.so", "64bit の ARM (arm64)"},
             {40, false, false, "libqemuarm.so", "32bit の ARM"},
             {62, true, false, "libqemux8664.so", "PC 用の 64bit (x86_64)"},
             {3, false, false, "libqemui386.so", "PC 用の 32bit (x86 / i386)"},
@@ -82,6 +84,19 @@ final class Emu {
         return r == null ? null : (String) r[3];
     }
 
+    /** その CPU 用のエミュレータを追加機能で入れられるなら、その案内 (無ければ "") */
+    static String downloadHint(ElfInfo info) {
+        String t = tool(info);
+        if (t == null || CpuPacks.termuxArch() == null) return "";
+        for (CpuPacks.Pack p : CpuPacks.ALL) {
+            if (p.tool.equals(t)) {
+                return "\n追加機能 →「CPU エミュレータ」で " + p.title + " のエミュレータを入れると、"
+                        + "エミュレータを通して動かせます (静的リンクか glibc 用のもの)。";
+            }
+        }
+        return "";
+    }
+
     /** そのプログラムの CPU の、人に見せる名前 */
     static String cpuLabel(ElfInfo info) {
         Object[] r = row(info);
@@ -113,8 +128,21 @@ final class Emu {
 
     /** そのプログラム用の QEMU が入っているか */
     static boolean qemuAvailable(Context c, ElfInfo info) {
-        String t = tool(info);
-        return t != null && new File(c.getApplicationInfo().nativeLibraryDir, t).isFile();
+        return toolFile(c, tool(info)) != null;
+    }
+
+    /** エミュレータの本体。同梱のものが無ければ、追加機能でダウンロードしたもの。どちらも無ければ null */
+    static File toolFile(Context c, String t) {
+        if (t == null) return null;
+        File f = new File(c.getApplicationInfo().nativeLibraryDir, t);
+        if (f.isFile()) return f;
+        f = CpuPacks.tool(c, t);
+        return f.isFile() ? f : null;
+    }
+
+    /** そのプログラム用の QEMU が、追加機能でダウンロードしたものか */
+    private static boolean downloaded(Context c, ElfInfo info) {
+        return CpuPacks.isDownloaded(c, toolFile(c, tool(info)));
     }
 
     /** エミュレータ経由なら実行できるか */
@@ -146,7 +174,7 @@ final class Emu {
     /** エミュレータのライブラリと、(glibc 用なら) 32bit 用の glibc を展開する。UI スレッド以外で呼ぶ */
     static void ensureInstalled(Context c, ElfInfo info) throws IOException {
         if (info.isSpr()) return; // sprvm・sprvm32 は lib/ にあるものだけで動く
-        if (qemuAvailable(c, info)) {
+        if (qemuAvailable(c, info) && !downloaded(c, info)) {
             Glibc.installAsset(c, "qemu", HOST_ABI, new File(libDir(c), "libglib-2.0.so.0"));
         }
         if (Glibc.supports(info)) Glibc.ensureInstalled(c, info.abi());
@@ -218,15 +246,28 @@ final class Emu {
         }
         // x86_64 は、まず Box64 で (使えなければ、下の QEMU へ進む)
         if (Box64.isX8664(info)) sb.append(Box64.launchLines(c, real));
-        sb.append("Q=\"$BR_NATIVE/").append(tool(info)).append("\"\n")
-                .append("if [ ! -x \"$Q\" ]; then\n")
-                .append("  echo 'このプログラムは Bionic Runner のコマンドプロンプトから実行してください' >&2\n")
-                .append("  exit 126\n")
-                .append("fi\n")
-                .append("export LD_LIBRARY_PATH=").append(MainActivity.sq(libDir(c).getAbsolutePath()))
-                .append("\n");
+        if (downloaded(c, info)) {
+            // 追加機能でダウンロードしたもの。Android 10 以降は Android のローダに読み込ませる (CpuPacks.runPrefix)
+            String pre = CpuPacks.runPrefix();
+            sb.append("Q=").append(MainActivity.sq(CpuPacks.tool(c, tool(info)).getAbsolutePath())).append("\n")
+                    .append("if [ ! -f \"$Q\" ]; then\n")
+                    .append("  echo 'この CPU 用のエミュレータが削除されています。追加機能の「CPU エミュレータ」で入れ直してください' >&2\n")
+                    .append("  exit 126\n")
+                    .append("fi\n")
+                    .append("export LD_LIBRARY_PATH=").append(MainActivity.sq(CpuPacks.libDir(c).getAbsolutePath()))
+                    .append("\n");
+            sb.append("R=").append(pre.isEmpty() ? "" : MainActivity.sq(pre)).append("\n");
+        } else {
+            sb.append("Q=\"$BR_NATIVE/").append(tool(info)).append("\"\n")
+                    .append("if [ ! -x \"$Q\" ]; then\n")
+                    .append("  echo 'このプログラムは Bionic Runner のコマンドプロンプトから実行してください' >&2\n")
+                    .append("  exit 126\n")
+                    .append("fi\n")
+                    .append("export LD_LIBRARY_PATH=").append(MainActivity.sq(libDir(c).getAbsolutePath()))
+                    .append("\nR=\n");
+        }
         if (!Glibc.supports(info)) {
-            sb.append("exec \"$Q\" -U LD_LIBRARY_PATH ").append(QEMU_PATHS).append(real).append(" \"$@\"\n");
+            sb.append("exec ${R:+\"$R\"} \"$Q\" -U LD_LIBRARY_PATH ").append(QEMU_PATHS).append(real).append(" \"$@\"\n");
             return sb.toString();
         }
         // glibc 用: 32bit 用の glibc のローダに本体を読み込ませる (Glibc.launchLines と同じ形)。
@@ -235,10 +276,10 @@ final class Emu {
         String loader = "\"$L/" + Glibc.loaderName(abi) + "\"";
         sb.append("L=").append(MainActivity.sq(Glibc.libDir(c, abi).getAbsolutePath())).append("\n")
                 .append("if [ \"$(id -u)\" = 0 ]; then\n")
-                .append("  exec \"$Q\" -U LD_LIBRARY_PATH ").append(QEMU_PATHS).append(loader)
+                .append("  exec ${R:+\"$R\"} \"$Q\" -U LD_LIBRARY_PATH ").append(QEMU_PATHS).append(loader)
                 .append(" --library-path \"$L\" ").append(real).append(" \"$@\"\n")
                 .append("fi\n")
-                .append("exec \"$Q\" -U LD_LIBRARY_PATH ").append(QEMU_PATHS).append(loader)
+                .append("exec ${R:+\"$R\"} \"$Q\" -U LD_LIBRARY_PATH ").append(QEMU_PATHS).append(loader)
                 .append(" --preload \"$L/libbrshim.so\" --library-path \"$L\" ").append(real)
                 .append(" \"$@\"\n");
         return sb.toString();

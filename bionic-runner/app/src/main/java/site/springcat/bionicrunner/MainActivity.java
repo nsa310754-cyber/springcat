@@ -2764,7 +2764,7 @@ public class MainActivity extends Activity {
                             + "静的リンク版を使ってください。");
                 } else if (!cpuOk) {
                     sb.append("✖ CPU が合いません。この端末は "
-                            + Arrays.toString(Build.SUPPORTED_ABIS) + " 用です。");
+                            + Arrays.toString(Build.SUPPORTED_ABIS) + " 用です。" + Emu.downloadHint(info));
                 } else if (!info.fitsPageSize(pageSize())) {
                     sb.append(pageSizeProblem(info));
                 } else if (shell != null && shell.isRoot()) {
