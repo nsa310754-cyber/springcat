@@ -60,6 +60,19 @@ final class LinuxPaths {
         emu.mkdirs();
         link(new File(emu, "root"), canonical(root));
         link(new File(emu, "opt"), canonical(opt));
+        // 追加機能「Linux のフォルダ一式」: QEMU にも /usr・/etc などを見せる (無いものは本物へ)
+        boolean fhs = LinuxFhs.enabled(c);
+        if (fhs) LinuxFhs.ensure(c);
+        String fd = canonical(LinuxFhs.dir(c));
+        for (String n : LinuxFhs.TOP) {
+            File at = new File(emu, n);
+            if (fhs) {
+                link(at, fd + "/" + n);
+            } else {
+                //noinspection ResultOfMethodCallIgnored
+                at.delete();
+            }
+        }
     }
 
     private static void link(File at, String target) {
@@ -89,6 +102,7 @@ final class LinuxPaths {
         m.put("BR_OPT_DIR", canonical(optDir(c)));
         m.put("BR_EMU_ROOT", canonical(emuRoot(c)));
         m.put("LD_PRELOAD", lib.getAbsolutePath());
+        if (LinuxFhs.enabled(c)) m.put("BR_FHS_DIR", canonical(LinuxFhs.dir(c)));
         return m;
     }
 
@@ -96,13 +110,17 @@ final class LinuxPaths {
     static String shellExports(Context c) {
         String lib = new File(c.getApplicationInfo().nativeLibraryDir, "libbrpath.so").getAbsolutePath();
         if (!on(c) || !new File(lib).isFile()) {
-            return "unset BR_ROOT_DIR BR_OPT_DIR BR_EMU_ROOT; [ \"$LD_PRELOAD\" = " + MainActivity.sq(lib)
+            return "unset BR_ROOT_DIR BR_OPT_DIR BR_EMU_ROOT BR_FHS_DIR; [ \"$LD_PRELOAD\" = " + MainActivity.sq(lib)
                     + " ] && unset LD_PRELOAD";
         }
         prepare(c);
         return "export BR_ROOT_DIR=" + MainActivity.sq(canonical(rootDir(c)))
                 + "; export BR_OPT_DIR=" + MainActivity.sq(canonical(optDir(c)))
                 + "; export BR_EMU_ROOT=" + MainActivity.sq(canonical(emuRoot(c)))
-                + "; export LD_PRELOAD=" + MainActivity.sq(lib);
+                + "; export LD_PRELOAD=" + MainActivity.sq(lib)
+                // Linux のフォルダ一式: /usr/bin などをコマンドを探す場所の最後に足す (Android のコマンドが先)
+                + (LinuxFhs.enabled(c) ? "; export BR_FHS_DIR=" + MainActivity.sq(canonical(LinuxFhs.dir(c)))
+                + "; case \":$PATH:\" in *:/usr/bin:*) ;; *) export PATH=\"$PATH:/usr/local/bin:/usr/bin\" ;; esac"
+                : "; unset BR_FHS_DIR");
     }
 }

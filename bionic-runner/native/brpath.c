@@ -30,8 +30,8 @@ extern int *__errno_location(void) __attribute__((weak));
 
 #define MAXP 4096
 
-static char root_dir[MAXP], opt_dir[MAXP], emu_root[MAXP];
-static size_t root_len, opt_len, emu_len;
+static char root_dir[MAXP], opt_dir[MAXP], emu_root[MAXP], fhs_dir[MAXP];
+static size_t root_len, opt_len, emu_len, fhs_len;
 
 static size_t slen(const char *s) {
     size_t n = 0;
@@ -60,6 +60,7 @@ static void brpath_load(void) {
     root_len = take(root_dir, "BR_ROOT_DIR");
     opt_len = take(opt_dir, "BR_OPT_DIR");
     emu_len = take(emu_root, "BR_EMU_ROOT");
+    fhs_len = take(fhs_dir, "BR_FHS_DIR");
 }
 
 /* 読み込まれたとき。libc の準備より先に呼ばれて環境変数が読めないこともあるので、最初の呼び出しでもう 1 回読む */
@@ -70,7 +71,7 @@ __attribute__((constructor)) static void brpath_init(void) {
 static void once(void) {
     if (!ready) {
         ready = 1;
-        if (!root_len && !opt_len && !emu_len) brpath_load();
+        if (!root_len && !opt_len && !emu_len && !fhs_len) brpath_load();
     }
 }
 
@@ -91,7 +92,34 @@ static const char *under(const char *p, const char *prefix, size_t n) {
     return NULL;
 }
 
-/* /root/… と /opt/… を本当の場所に直す。直したら buf を、そうでなければ p を返す */
+/*
+ * 追加機能「Linux のフォルダ一式」(BR_FHS_DIR) で足す、Linux の一番上のフォルダ。
+ * Android に本物があれば (/etc/hosts・/bin/sh など) 本物を、無ければ BR_FHS_DIR の中のものを使う (重ね合わせ)
+ */
+static const char *const FHS[] = {"bin", "boot", "etc", "home", "lib", "lib32", "lib64", "libx32", "media", "mnt",
+                                  "run", "sbin", "srv", "tmp", "usr", "var", NULL};
+
+/* p が /<FHS の名前> か /<FHS の名前>/… なら 1 */
+static int fhs_name(const char *p) {
+    if (!fhs_len || !p || p[0] != '/') return 0;
+    for (int i = 0; FHS[i]; i++) {
+        const char *n = FHS[i];
+        size_t k = slen(n);
+        size_t j = 0;
+        while (j < k && p[1 + j] == n[j]) j++;
+        if (j == k && (p[1 + k] == 0 || p[1 + k] == '/')) return 1;
+    }
+    return 0;
+}
+
+/* 本物の access (この中の書き換えを通さない) */
+static L real_access(const char *p) {
+    static L (*ra)(const char *, L);
+    if (!ra) ra = (L (*)(const char *, L)) next("access");
+    return ra ? ra(p, 0) : -1;
+}
+
+/* /root/… と /opt/… を本当の場所に直す。Linux のフォルダ一式も (本物が無いときだけ)。直したら buf を、そうでなければ p を返す */
 static const char *map(const char *p, char *buf) {
     once();
     if (!p || p[0] != '/') return p;
@@ -100,6 +128,7 @@ static const char *map(const char *p, char *buf) {
     size_t blen = 0;
     if (root_len && (rest = under(p, "/root", 5))) { base = root_dir; blen = root_len; }
     else if (opt_len && (rest = under(p, "/opt", 4))) { base = opt_dir; blen = opt_len; }
+    else if (fhs_name(p) && real_access(p) != 0) { base = fhs_dir; blen = fhs_len; rest = p; }
     else return p;
     size_t r = slen(rest);
     if (blen + r >= MAXP) return p;
@@ -108,13 +137,30 @@ static const char *map(const char *p, char *buf) {
     return buf;
 }
 
-/* QEMU の -L 用: $BR_EMU_ROOT/root/… と $BR_EMU_ROOT/opt/… は「ある」ことにする */
-static int emu_virtual(const char *p) {
+/* QEMU の -L の場所の中か。中なら、-L を取った残り (/root/… など) を返す */
+static const char *emu_rest(const char *p) {
     once();
-    if (!emu_len || !p) return 0;
-    const char *rest = under(p, emu_root, emu_len);
-    if (!rest || !rest[0]) return 0;
-    return (root_len && under(rest, "/root", 5)) || (opt_len && under(rest, "/opt", 4));
+    if (!emu_len || !p) return NULL;
+    return under(p, emu_root, emu_len);
+}
+
+/*
+ * QEMU の -L 用の答え (QEMU は「-L の場所 + 場所」が access(F_OK) で「ある」なら、そちらを使う)。
+ * 1: ある / 0: 無い / -1: いつもどおり調べる
+ */
+static int emu_answer(const char *p) {
+    const char *rest = emu_rest(p);
+    if (!rest) return -1;
+    /* 一番上 (/) そのものは、本物の / を見せる (-L の場所の中身だけが見えてしまわないように) */
+    if (!rest[0] || (rest[0] == '/' && !rest[1])) return 0;
+    /* /root・/opt は、まだ無いもの (これから作るファイル) も「ある」 */
+    if ((root_len && under(rest, "/root", 5)) || (opt_len && under(rest, "/opt", 4))) return 1;
+    /* Linux のフォルダ一式: 一式の中にあれば「ある」。どちらにも無ければ、本物が無いときだけ一式の中に作らせる */
+    if (fhs_name(rest)) {
+        if (real_access(p) == 0) return 1;
+        return real_access(rest) != 0 ? 1 : 0;
+    }
+    return -1;
 }
 
 /* 引数を 6 個 (整数・ポインタ) まで、そのままの位置で渡し直す */
@@ -173,7 +219,7 @@ P1(chmod) P2(fchmodat) P1(chown) P1(lchown) P2(fchownat)
 P1(utime) P1(utimes) P1(lutimes) P2(utimensat) P2(futimesat)
 P12(rename) P24(renameat) P24(renameat2) P12(link) P24(linkat)
 /* 場所を移る・動かす */
-P1(chdir) P1(execve) P1(execv) P1(execvp) P1(execvpe) P2(posix_spawn) P2(posix_spawnp)
+P1(chdir) P1(execv) P1(execvp) P1(execvpe) P2(posix_spawn) P2(posix_spawnp)
 
 /* symlink は、リンクの中身 (1 番目) はそのまま書き、リンクを作る場所だけ直す */
 L symlink(const char *target, const char *p, L c, L d, L e, L f) {
@@ -188,12 +234,14 @@ L symlinkat(const char *target, L fd, const char *p, L d, L e, L f) {
 /* access は、QEMU の -L の確かめ方 (F_OK = 0) にも答える */
 L access(const char *p, L mode, L c, L d, L e, L f) {
     char buf[MAXP]; NEXT(access);
-    if (mode == 0 && emu_virtual(p)) return 0;
+    int a = mode == 0 ? emu_answer(p) : -1;
+    if (a >= 0) return a ? 0 : -1;
     return real((L) map(p, buf), mode, c, d, e, f);
 }
 L faccessat(L fd, const char *p, L mode, L d, L e, L f) {
     char buf[MAXP]; NEXT(faccessat);
-    if (mode == 0 && emu_virtual(p)) return 0;
+    int a = mode == 0 ? emu_answer(p) : -1;
+    if (a >= 0) return a ? 0 : -1;
     return real(fd, (L) map(p, buf), mode, d, e, f);
 }
 
@@ -204,6 +252,7 @@ static void unmap_inplace(char *s) {
     const char *virt = NULL;
     if (root_len && (rest = under(s, root_dir, root_len))) virt = "/root";
     else if (opt_len && (rest = under(s, opt_dir, opt_len))) virt = "/opt";
+    else if (fhs_len && (rest = under(s, fhs_dir, fhs_len)) && rest[0]) virt = "";
     if (!virt) return;
     size_t v = slen(virt), r = slen(rest);
     char tmp[MAXP];
@@ -228,5 +277,61 @@ char *get_current_dir_name(void) {
     if (!real) return NULL;
     char *r = real();
     if (r) unmap_inplace(r);
+    return r;
+}
+
+/*
+ * execve: 場所を直して実行する。失敗したら、スクリプトの 1 行目 (#!) の処理系が Linux の場所
+ * (#!/bin/bash・#!/usr/bin/env python3 など。Android の本物には無い) かを見て、直した場所の処理系で動かし直す
+ * (カーネルは #! の場所を自分で開くので、ここで直さないと見つからない)
+ */
+L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
+    char buf[MAXP]; NEXT(execve);
+    const char *m = map(p, buf);
+    L r = real((L) m, (L) argv, (L) envp, d, e, f);
+    static L (*ropen)(const char *, L, L);
+    static L (*rread)(L, char *, L);
+    static L (*rclose)(L);
+    if (!ropen) ropen = (L (*)(const char *, L, L)) next("open");
+    if (!rread) rread = (L (*)(L, char *, L)) next("read");
+    if (!rclose) rclose = (L (*)(L)) next("close");
+    if (!ropen || !rread || !rclose || !m) return r;
+    L fd = ropen(m, 0x80000 /* O_RDONLY | O_CLOEXEC */, 0);
+    if (fd < 0) return r;
+    char head[512];
+    L n = rread(fd, head, (L) sizeof head - 1);
+    rclose(fd);
+    if (n < 4 || head[0] != '#' || head[1] != '!') return r;
+    head[n] = 0;
+    /* #!処理系 [引数1つ] */
+    char *q = head + 2;
+    while (*q == ' ' || *q == '\t') q++;
+    char *interp = q;
+    while (*q && *q != ' ' && *q != '\t' && *q != '\n' && *q != '\r') q++;
+    char *arg = NULL;
+    if (*q == ' ' || *q == '\t') {
+        *q++ = 0;
+        while (*q == ' ' || *q == '\t') q++;
+        if (*q && *q != '\n' && *q != '\r') {
+            arg = q;
+            while (*q && *q != '\n' && *q != '\r') q++;
+            while (q > arg && (q[-1] == ' ' || q[-1] == '\t')) q--;
+        }
+    }
+    *q = 0;
+    char ib[MAXP];
+    const char *mi = map(interp, ib);
+    if (mi == interp) return r; /* 処理系の場所は直すものではなかった */
+    int argc = 0;
+    while (argv && argv[argc] && argc < 4000) argc++;
+    if (argc >= 4000) return r;
+    const char *nv[argc + 4];
+    int k = 0;
+    nv[k++] = interp;
+    if (arg) nv[k++] = arg;
+    nv[k++] = p;
+    for (int i = 1; i < argc; i++) nv[k++] = argv[i];
+    nv[k] = NULL;
+    real((L) mi, (L) nv, (L) envp, 0, 0, 0);
     return r;
 }

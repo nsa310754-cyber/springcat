@@ -241,7 +241,7 @@ final class Linux {
     }
 
     /** いまつながっているネットワークの DNS と、予備の公開 DNS */
-    private static List<String> dnsServers(Context c) {
+    static List<String> dnsServers(Context c) {
         Set<String> out = new LinkedHashSet<>();
         try {
             android.net.ConnectivityManager cm = (android.net.ConnectivityManager)

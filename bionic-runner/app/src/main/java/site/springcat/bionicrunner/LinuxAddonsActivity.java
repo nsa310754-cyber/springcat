@@ -252,6 +252,7 @@ public class LinuxAddonsActivity extends Activity {
                     if (!a.language && !a.decompiler) list.addView(row(a, LinuxAddons.installed(a, pkgs)));
                 }
                 if (Amd64.supported(app) || amd64) list.addView(amd64Row(amd64, amd64Size));
+                list.addView(fhsRow());
                 // プログラミング言語は見出しの下にまとめる
                 list.addView(sectionTitle("プログラミング言語",
                         "コマンドプロンプトで「linux コマンド」の形で使います (例: linux python3 hello.py)。"
@@ -275,6 +276,53 @@ public class LinuxAddonsActivity extends Activity {
                 }
             });
         }, "linux-addons-list").start();
+    }
+
+    /** Linux のフォルダ一式 (/usr・/home・/etc など)。アプリの中で作るので、ダウンロードは無い */
+    private View fhsRow() {
+        final boolean on = LinuxFhs.enabled(this);
+        String desc = "Linux のパソコンと同じフォルダ (/usr・/usr/bin・/usr/local・/home・/etc・/var・/tmp・/srv・/media・/run など) "
+                + "と、基本のファイル (/etc/os-release・/etc/passwd・/etc/group・/etc/resolv.conf・証明書など) を一斉に追加します。\n"
+                + "Android 用 (bionic) のプログラムでも使えます: コマンドプロンプトで cd /usr/bin や ls /tmp ができ、"
+                + "#!/bin/bash や #!/usr/bin/env python3 で始まるスクリプトもそのまま動きます。"
+                + "/usr/bin には Android のコマンド・アプリ同梱のコマンド (bash・python3・wget など)・BusyBox のコマンドが並びます"
+                + " (/bin・/sbin も同じ)。glibc 用・Box64・CPU エミュレータ (QEMU) のプログラムからも見えます。\n"
+                + "Android に本物があるもの (/etc/hosts・/bin/sh など) は本物を使い、無いものだけを足します。"
+                + "/home/user は /root と同じ (アプリの作業領域) です。\n"
+                + "使うには、設定の「/root と /opt (Linux の場所)」がオンになっている必要があります。"
+                + "静的リンクのプログラム (busybox そのものなど) と Go のプログラム、Linux 環境 (linux) の中には効きません。";
+        String meta = on ? "✓ 入っています (アプリの中の files/fhs。ダウンロードはありません)"
+                : "ダウンロードはありません (押すと、アプリの中に作ります)";
+        return card("Linux のフォルダ一式 (/usr・/home・/etc など)", desc, meta, on, true, v -> {
+            final Context app = getApplicationContext();
+            if (on) {
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("Linux のフォルダ一式を外しますか?")
+                        .setMessage("/usr・/etc などが見えなくなります。中に置いたファイル (files/fhs) は消さずに残します"
+                                + " (もう一度入れると、また見えます)")
+                        .setPositiveButton("外す", (d, w) -> {
+                            LinuxFhs.setEnabled(app, false);
+                            new Thread(() -> LinuxPaths.prepare(app), "fhs").start();
+                            refresh();
+                        })
+                        .setNegativeButton("キャンセル", null)
+                        .show();
+            } else {
+                android.widget.Toast.makeText(this, "Linux のフォルダ一式を作っています…", android.widget.Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    LinuxFhs.setEnabled(app, true);
+                    int n = LinuxFhs.ensure(app);
+                    LinuxPaths.prepare(app);
+                    ui.post(() -> {
+                        android.widget.Toast.makeText(app, "Linux のフォルダ一式を入れました (/usr/bin のコマンド "
+                                + Math.max(n, 0) + " 個)。次に開いたコマンドプロンプトから使えます"
+                                + (LinuxPaths.on(app) ? "" : "。設定の「/root と /opt (Linux の場所)」をオンにしてください"),
+                                android.widget.Toast.LENGTH_LONG).show();
+                        if (!destroyed) refresh();
+                    });
+                }, "fhs").start();
+            }
+        });
     }
 
     /** 拡張 HTML・JS・JSX (とても大きな数)。アプリに入っているので、入れる = オンにするだけ */
