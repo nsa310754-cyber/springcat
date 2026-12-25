@@ -9,7 +9,8 @@
 #
 # Termux プロジェクトが Android 用 (bionic libc) にビルドした aarch64 版を使う。Android のアプリの
 # 中でそのまま動く形式なので、glibc 版のような細工が要らない。
-#   - 本体は app/src/main/jniLibs/arm64-v8a/libqemu〜.so (実行ファイル。名前は ptyrun と同じ理由)
+#   - 本体は native/qemu-bin/libqemu〜.so。native/pack-qemu.sh が assets の qemu-user.zip・qemu-vm.zip にまとめ、
+#     アプリは追加機能から入れたときに広げる (1.95 から jniLibs には置かない)
 #     (実行ファイル。名前は ptyrun と同じ理由)
 #   - 本体が読み込む共有ライブラリ一式 (2 つで共有) は app/src/main/assets/qemu/arm64-v8a.zip
 #     (名前が lib〜.so の形でないものがあり jniLibs に置けないので、初回に作業領域へ展開する)
@@ -21,7 +22,7 @@
 set -eu
 cd "$(dirname "$0")"
 OUT=app/src/main/assets/qemu
-JNI=app/src/main/jniLibs/arm64-v8a
+JNI=native/qemu-bin
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$OUT" "$JNI"

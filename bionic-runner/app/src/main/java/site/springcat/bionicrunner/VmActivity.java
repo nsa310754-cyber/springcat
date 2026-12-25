@@ -427,6 +427,29 @@ public class VmActivity extends Activity {
             toast("先に準備 (ダウンロード) をしてください");
             return;
         }
+        if (Vm.engine(this, arch) == null) {
+            // 1.95 から、エンジン (QEMU) は使うときにアプリの中の圧縮したものを広げる
+            status.setText("仮想マシンのエンジン (QEMU) を入れています (はじめての 1 回だけ。約 "
+                    + CpuExtra.VM.megabytes + "MB)…");
+            final Vm.Arch a = arch;
+            new Thread(() -> {
+                String err = null;
+                try {
+                    Vm.ensureEngine(this, a);
+                } catch (IOException e) {
+                    err = e.getMessage();
+                }
+                final String e2 = err;
+                ui.post(() -> {
+                    if (e2 != null) {
+                        status.setText("✖ エンジンを入れられませんでした: " + e2);
+                        return;
+                    }
+                    start(network);
+                });
+            }, "vm-engine").start();
+            return;
+        }
         Vm.shareDir(this).mkdirs();
         int mem = MEMORY[Math.max(0, Math.min(MEMORY.length - 1, memory.getCheckedRadioButtonId() - 1))];
         KvmCheck.Plan kvm = arch == Vm.Arch.AARCH64 ? KvmCheck.saved(this) : null;

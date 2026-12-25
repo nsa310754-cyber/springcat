@@ -1,7 +1,7 @@
 #!/bin/bash
 # Termux が配っていない CPU 用の QEMU (ユーザーモード) を Android (arm64-v8a) 用にビルドし、
-# libqemu<名前>.so の名前で app/src/main/assets/cpu-extra.zip にまとめる。アプリは追加機能から入れたときに
-# 広げる (CpuExtra.java。使わない人の場所をとらないように、jniLibs には置かない)。
+# libqemu<名前>.so の名前で native/qemu-bin/ に置く。native/pack-qemu.sh が assets/cpu-extra.zip にまとめ、
+# アプリは追加機能から入れたときに広げる (CpuExtra.java)。
 #   ppc64le・loongarch64・s390x・sparc・sparc32plus・sparc64・alpha・hppa・sh4・sh4eb・microblaze・microblazeel・
 #   or1k・xtensa・xtensaeb・hexagon・armeb・aarch64_be (aarch64_be は libqemuaarch64be.so)
 #
@@ -16,7 +16,7 @@
 # QEMU は GPLv2。
 #
 #   使い方: ANDROID_NDK_HOME=/path/to/ndk native/build-qemu-mips.sh
-#   必要なもの: curl, git, python3, dpkg-deb, gcc (ビルド用の道具を作るため), ninja, pkg-config, flex, bison, zip
+#   必要なもの: curl, git, python3, dpkg-deb, gcc (ビルド用の道具を作るため), ninja, pkg-config, flex, bison
 set -euo pipefail
 : "${ANDROID_NDK_HOME:?ANDROID_NDK_HOME に NDK の場所を指定してください}"
 cd "$(dirname "$0")/.."
@@ -93,10 +93,8 @@ cd build
     --disable-system --disable-tools --disable-docs --enable-trace-backends=nop --disable-werror \
     --disable-hexagon-idef-parser --target-list="$(printf '%s-linux-user,' $TARGETS | sed 's/,$//')"
 ninja
-mkdir -p out "$ROOT/app/src/main/assets"
+mkdir -p "$ROOT/native/qemu-bin"
 for q in $TARGETS; do
-    "$T/llvm-strip" -o "out/libqemu${q//_/}.so" "qemu-$q"
+    "$T/llvm-strip" -o "$ROOT/native/qemu-bin/libqemu${q//_/}.so" "qemu-$q"
 done
-rm -f "$ROOT/app/src/main/assets/cpu-extra.zip"
-(cd out && zip -q -9 "$ROOT/app/src/main/assets/cpu-extra.zip" ./*.so)
-echo "できました: $ROOT/app/src/main/assets/cpu-extra.zip"
+echo "できました: $ROOT/native/qemu-bin/ (アプリに入れるには native/pack-qemu.sh)"

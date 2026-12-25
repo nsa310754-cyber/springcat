@@ -789,7 +789,7 @@ final class WinVm {
         if (cfg.cpus != null && !cfg.cpus.isEmpty()) {
             a.addAll(Arrays.asList(new File(lib, "libbrkvm.so").getAbsolutePath(), "pin", cfg.cpus, "--"));
         }
-        a.add(new File(lib, Vm.Arch.AARCH64.tool).getAbsolutePath());
+        a.addAll(CpuExtra.command(Vm.engine(c, Vm.Arch.AARCH64)));
         a.addAll(Arrays.asList(
                 "-M", "virt,gic-version=host",
                 "-accel", "kvm",
@@ -871,6 +871,8 @@ final class WinVm {
         if (!disk(c).isFile()) throw new IOException("先に仮想ディスクを作ってください");
         if (!efiVars(c).isFile()) copy(efiVarsTemplate(c), efiVars(c));
         if (runningPort(c) > 0) throw new IOException("もう動いています");
+        if (Vm.engine(c, Vm.Arch.AARCH64) == null) log.line("仮想マシンのエンジン (QEMU) を入れています…");
+        Vm.ensureEngine(c, Vm.Arch.AARCH64);
         if (cfg.windows() && cfg.attachTools) writeTools(c);
         if (cfg.network) Vm.writeResolv(c);
         // Windows が入ったあとで ISO を消したときは、止めずに ISO を付けないで起動する

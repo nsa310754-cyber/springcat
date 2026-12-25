@@ -112,6 +112,8 @@ final class LinuxAddons {
     private static final String DOTNET_WRAPPER = "/usr/local/bin/dotnet";
     /** DOSBox Staging を、アプリの X11 の画面で動く設定 (ソフトウェアの描画・マウスなし) で起動する包み */
     private static final String DOSBOX_WRAPPER = "/usr/local/bin/dosbox";
+    /** 古い Mac (PowerMac G4) を起動するスクリプト */
+    private static final String OLDMAC_SCRIPT = "/usr/local/bin/oldmac";
 
     /**
      * Alpine の OpenJDK は java だけを /usr/bin に置き、javac などは JDK の場所にしかないので、
@@ -238,6 +240,19 @@ final class LinuxAddons {
                             + "' -set \"mouse mouse_capture=nomouse\" \"$@\"' > " + DOSBOX_WRAPPER
                             + " && chmod 755 " + DOSBOX_WRAPPER,
                     DOSBOX_WRAPPER),
+            // 1.95: 古い Mac (PowerPC の PowerMac G4) を丸ごと真似る。Mac OS は入っていない
+            // (Mac OS 9・Mac OS X 10.4 などの CD は、持っている人が自分で用意する)。起動の仕組み (OpenBIOS) は QEMU に入っている
+            new Addon("oldmac", "古い Mac (PowerMac G4)",
+                    "PowerPC の Mac (PowerMac G4) を、まるごと真似て動かします (QEMU)。Mac OS は入っていないので、"
+                            + "自分で持っている Mac OS 9・Mac OS X 10.4 などの CD (ISO) から入れます: "
+                            + "linux oldmac /sdcard/Download/MacOS9.iso (2 回目からは linux oldmac)。ディスク (10GB まで) は "
+                            + "/root/oldmac に作ります。ネットワークは付けません。とても遅いです。"
+                            + ".dmg は dmg2img で、ふつうのディスクの形に直せます。",
+                    "qemu-system-ppc qemu-ui-sdl mesa-egl qemu-img dmg2img", 40, "古い Mac (PowerMac G4)", "oldmac",
+                    "mkdir -p /usr/local/bin && printf '%s\\n'"
+                            + " '#!/bin/sh'" + " '# Bionic Runner: 古い Mac (PowerMac G4) を QEMU で動かす。ネットワークは付けない'" + " '# 使い方: oldmac (ディスクから起動) / oldmac CD.iso (CD から起動して入れる)'" + " 'D=/root/oldmac'" + " 'mkdir -p \"$D\"'" + " '[ -f \"$D/disk.qcow2\" ] || qemu-img create -f qcow2 \"$D/disk.qcow2\" 10G >/dev/null || exit 1'" + " 'if [ -n \"$1\" ]; then set -- -cdrom \"$1\" -boot d; else set -- -boot c; fi'" + " 'exec qemu-system-ppc -M mac99,via=pmu -m 512 -display sdl,gl=off -nic none -drive file=\"$D/disk.qcow2\",format=qcow2,media=disk \"$@\"'"
+                            + " > " + OLDMAC_SCRIPT + " && chmod 755 " + OLDMAC_SCRIPT,
+                    OLDMAC_SCRIPT),
             new Addon("cli", "端末の道具 (neovim・htop・tmux)",
                     "コマンドで使う道具: 文字を書く neovim (nvim)、動いているものを見る htop、端末を分ける tmux。"
                             + "コマンドプロンプトから linux nvim のように使います。",

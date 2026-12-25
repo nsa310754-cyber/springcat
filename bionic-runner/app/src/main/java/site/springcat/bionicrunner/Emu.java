@@ -109,9 +109,10 @@ final class Emu {
     /** その CPU 用のエミュレータを追加機能で入れられるなら、その案内 (無ければ "") */
     static String downloadHint(ElfInfo info) {
         String t = tool(info);
-        if (CpuExtra.has(t)) {
-            return "\n追加機能 →「CPU エミュレータ」→「Termux に無い CPU (18 種類)」を入れると、"
-                    + "エミュレータを通して動かせます (静的リンクのもの。64bit の ARM の端末だけ)。";
+        CpuExtra.Pack pk = t == null ? null : CpuExtra.packOf(t);
+        if (pk != null && "arm64-v8a".equals(android.os.Build.SUPPORTED_ABIS[0])) {
+            return "\n追加機能 →「CPU エミュレータ」→「" + pk.title + "」を入れると、"
+                    + "エミュレータを通して動かせます。";
         }
         if (t == null || CpuPacks.termuxArch() == null) return "";
         for (CpuPacks.Pack p : CpuPacks.ALL) {

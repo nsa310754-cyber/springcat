@@ -32,7 +32,8 @@ final class Amd64 {
 
     /** この端末で使えるか (エミュレータは 64bit の ARM 端末用だけを同梱している) */
     static boolean supported(Context c) {
-        return "aarch64".equals(Linux.alpineArch()) && qemu(c).isFile() && Linux.proot(c).isFile();
+        return "aarch64".equals(Linux.alpineArch()) && Linux.proot(c).isFile()
+                && (Emu.toolFile(c, QEMU) != null || CpuExtra.available(c, CpuExtra.USER));
     }
 
     /** この端末がもともと x86_64 か (それなら、ふつうの Linux 環境がそのまま amd64) */
@@ -48,8 +49,18 @@ final class Amd64 {
         return new File(dir(c), "rootfs");
     }
 
+    /** QEMU (x86_64 用) の場所。1.95 から、追加機能の「よく使う CPU」を広げた場所 (まだ無くても場所は決まっている) */
     private static File qemu(Context c) {
-        return new File(c.getApplicationInfo().nativeLibraryDir, QEMU);
+        File f = Emu.toolFile(c, QEMU);
+        return f != null ? f : new File(CpuExtra.dir(c, CpuExtra.USER), QEMU);
+    }
+
+    /**
+     * proot の -q に渡すもの。Android 10 からは、files の中のプログラムを Android のローダに読み込ませるので
+     * 「ローダ 本体」の 2 語になる (proot は -q の値を空白で分けて使う。場所に空白は無い)
+     */
+    static String qemuCommand(Context c) {
+        return String.join(" ", CpuExtra.command(qemu(c)));
     }
 
     private static File versionFile(Context c) {
@@ -84,6 +95,7 @@ final class Amd64 {
     static void install(Context c, Vm.Progress progress, LogSink log) throws IOException {
         if (!supported(c)) throw new IOException("この端末では使えません (64bit の ARM の端末だけです)");
         log.line("QEMU (x86_64 用) の部品を用意します");
+        if (Emu.toolFile(c, QEMU) == null) CpuExtra.install(c, CpuExtra.USER);
         Emu.installQemuLibs(c);
         String ver = Linux.fetchRootfs("x86_64", dir(c), rootfs(c), 300, progress);
         Glibc.writeText(versionFile(c), ver + "\n");
@@ -159,7 +171,7 @@ final class Amd64 {
      */
     static List<String> argv(Context c, List<String> command) {
         List<String> a = new ArrayList<>(Arrays.asList(Linux.proot(c).getAbsolutePath(),
-                "-q", qemu(c).getAbsolutePath(),
+                "-q", qemuCommand(c),
                 "--kill-on-exit", "--link2symlink", "--sysvipc", "-0",
                 "-r", rootfs(c).getAbsolutePath(), "-w", "/root",
                 "-b", "/dev", "-b", "/proc", "-b", "/sys",
@@ -189,6 +201,7 @@ final class Amd64 {
     static String shellExports(Context c) {
         return "export BR_AMD64=" + MainActivity.sq(rootfs(c).getAbsolutePath())
                 + "; export BR_AMD64_TMP=" + MainActivity.sq(tmp(c).getAbsolutePath())
-                + "; export BR_QEMU_LIB=" + MainActivity.sq(Emu.libDir(c).getAbsolutePath());
+                + "; export BR_QEMU_LIB=" + MainActivity.sq(Emu.libDir(c).getAbsolutePath())
+                + "; export BR_AMD64_Q=" + MainActivity.sq(qemuCommand(c));
     }
 }

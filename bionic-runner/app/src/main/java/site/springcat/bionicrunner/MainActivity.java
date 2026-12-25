@@ -2769,7 +2769,7 @@ public class MainActivity extends Activity {
                         + "この端末は 32bit のプログラムを動かせない (64bit 専用の) ため、実行できません。"
                         + "SPR64 で作り直してください (mkexe -t spr64)。");
             } else if (Emu.supports(this, info, Build.SUPPORTED_ABIS)) {
-                sb.append("✔ " + cpu + " 用です。この端末の CPU では直接動かないので、同梱の CPU エミュレータ"
+                sb.append("✔ " + cpu + " 用です。この端末の CPU では直接動かないので、CPU エミュレータ"
                         + " (QEMU) で実行します。直接動かすより遅くなります。");
             } else if (info.kind == ElfInfo.Kind.BIONIC_DYNAMIC) {
                 sb.append("✖ " + cpu + " の Android 用 (bionic 動的リンク) です。これが読み込む、その CPU 用の"
@@ -2788,7 +2788,7 @@ public class MainActivity extends Activity {
             case BIONIC_DYNAMIC:
             case STATIC:
                 sb.append(!cpuOk ? "✖ CPU が合いません。この端末は "
-                        + Arrays.toString(Build.SUPPORTED_ABIS) + " 用です。"
+                        + Arrays.toString(Build.SUPPORTED_ABIS) + " 用です。" + Emu.downloadHint(info)
                         : !info.fitsPageSize(pageSize()) ? pageSizeProblem(info)
                         : info.kind == ElfInfo.Kind.STATIC && (shell == null || !shell.isRoot())
                         ? "△ 静的リンクの ELF は root のシェルでしか起動できません "

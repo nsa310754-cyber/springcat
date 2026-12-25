@@ -81,7 +81,22 @@ final class Vm {
     }
 
     static boolean supported(Context c, Arch a) {
-        return new File(c.getApplicationInfo().nativeLibraryDir, a.tool).isFile();
+        return engine(c, a) != null || CpuExtra.available(c, CpuExtra.VM);
+    }
+
+    /** エンジン (QEMU) の本体。追加機能で入れていなければ null (1.95 から、アプリの中の圧縮したものを広げて使う) */
+    static File engine(Context c, Arch a) {
+        return Emu.toolFile(c, a.tool);
+    }
+
+    /** エンジンが無ければ、アプリの中の圧縮したものを広げる。UI スレッド以外で呼ぶ */
+    static File ensureEngine(Context c, Arch a) throws IOException {
+        File f = engine(c, a);
+        if (f != null) return f;
+        CpuExtra.install(c, CpuExtra.VM);
+        f = engine(c, a);
+        if (f == null) throw new IOException("仮想マシンのエンジンを入れられませんでした");
+        return f;
     }
 
     static File dir(Context c, Arch a) {
@@ -304,7 +319,7 @@ final class Vm {
         if (kvm != null && kvm.cpus != null) {
             a.addAll(Arrays.asList(new File(lib, "libbrkvm.so").getAbsolutePath(), "pin", kvm.cpus, "--"));
         }
-        a.add(new File(lib, arch.tool).getAbsolutePath());
+        a.addAll(CpuExtra.command(engine(c, arch)));
         int smp;
         if (kvm != null) {
             // 割り込みの仕組み (GIC) は端末と同じ版にする (Tensor などは古い版の真似ができない)

@@ -1,6 +1,6 @@
 #!/bin/bash
-# MIPS 用の QEMU (ユーザーモード) を Android (arm64-v8a) 用にビルドし、app/src/main/jniLibs/arm64-v8a/ へ
-# libqemumips.so などの名前で置く (実行ファイル。名前は ptyrun と同じ理由)。
+# MIPS 用の QEMU (ユーザーモード) を Android (arm64-v8a) 用にビルドし、native/qemu-bin/ へ
+# libqemumips.so などの名前で置く (native/pack-qemu.sh が assets/qemu-user.zip にまとめる)。
 #   qemu-mips・qemu-mipsel (32bit)、qemu-mips64・qemu-mips64el (64bit)、qemu-mipsn32・qemu-mipsn32el (n32)
 #
 # Termux は MIPS 用のエミュレータを配っていないので、fetch-qemu.sh とは別に自分でビルドする。
@@ -17,7 +17,7 @@ set -euo pipefail
 : "${ANDROID_NDK_HOME:?ANDROID_NDK_HOME に NDK の場所を指定してください}"
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
-JNI=$ROOT/app/src/main/jniLibs/arm64-v8a
+JNI=$ROOT/native/qemu-bin
 QEMU_VERSION=11.1.4
 QEMU_SHA256=2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
 TP_COMMIT=4ec0a26fb8afd1956838d8cf202540d7da83de0d
