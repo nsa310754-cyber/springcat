@@ -477,7 +477,15 @@ public class FAppActivity extends Activity {
                 java.util.List<String> cmd = new java.util.ArrayList<>();
                 File pty = new File(lib, "libptyrun.so");
                 if (pty.isFile()) cmd.add(pty.getAbsolutePath());
-                cmd.addAll(CpuExtra.command(exe));
+                if (MachORun.looksLike(exe)) {
+                    // 中身が本物の Mac のプログラム (Mach-O) なら、Mach-O のローダーで動かす
+                    if (!MachORun.available(getApplicationContext())) {
+                        throw new IOException("中身が Mac (arm64) のプログラムですが、この端末の CPU では動かせません");
+                    }
+                    cmd.addAll(MachORun.command(getApplicationContext(), exe));
+                } else {
+                    cmd.addAll(CpuExtra.command(exe));
+                }
                 ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
                 Map<String, String> env = pb.environment();
                 env.put("BR_COLS", String.valueOf(cols));

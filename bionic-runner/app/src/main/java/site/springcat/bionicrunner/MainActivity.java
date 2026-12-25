@@ -1352,6 +1352,11 @@ public class MainActivity extends Activity {
                 openFApp(tmp, name);
                 return;
             }
+            // Mac の実行ファイル (Mach-O): arm64 のコマンドのプログラムは、Mach-O のローダーで本当に動かす
+            if (MachORun.looksLike(tmp)) {
+                openMachO(tmp, name);
+                return;
+            }
             // ELF・exe 以外で動かせるもの (Windows の .msi・.bat・.vbs・.reg、MS-DOS のプログラム、
             // Linux 環境の言語のソース・.jar)。/run で動かせる言語 (Python・JavaScript など) は今まで通り
             if (Lang.of(name) == null) {
@@ -1460,6 +1465,90 @@ public class MainActivity extends Activity {
                 .setNegativeButton("やめる", (d, w) -> tmp.delete())
                 .setOnCancelListener(d -> tmp.delete())
                 .show());
+    }
+
+    // ------------------------------------------------------ Mac の実行ファイル (Mach-O)
+
+    /** 読み込み用のスレッドで呼ぶ。Mach-O を調べ、動かせそうならコマンドプロンプトで動かす */
+    private void openMachO(File tmp, String name) {
+        MachORun.Info info = MachORun.probe(tmp);
+        boolean loader = MachORun.available(this);
+        StringBuilder msg = new StringBuilder("Mac の実行ファイル (Mach-O) です。\n\n").append(MachORun.describe(info));
+        if (info.arm64Exe && Prefs.scanEnabled(this)) {
+            try {
+                ExeScanner.Report rep = ExeScanner.scan(tmp);
+                Yara.addFindings(this, rep, tmp, null);
+                if (rep.dangerous()) {
+                    msg.append("\n\n⚠ 危ないかもしれないところがあります:\n");
+                    for (ExeScanner.Finding f : rep.findings) if (msg.length() < 1200) msg.append("・").append(f.title).append('\n');
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // 検査できなくても続ける
+            }
+        }
+        final boolean ok = info.problem == null && loader;
+        if (info.problem != null) {
+            msg.append("\n\n✖ ").append(info.problem);
+        } else if (!loader) {
+            msg.append("\n\n✖ この端末の CPU は arm64 ではないので、Mac のプログラムの機械語を動かせません");
+        } else {
+            msg.append("\n\nこの端末と Apple シリコンの Mac は CPU が同じなので、Mac の部品 (printf・open など) を Android の"
+                    + "同じ働きのものにつないで、本当に動かします。動くのは、基本的な関数だけを使うコマンドのプログラムです。"
+                    + "足りない関数を使うと「未対応の Mac の関数」と出て止まります。");
+            java.util.List<String> extra = MachORun.extraLibs(info);
+            if (!extra.isEmpty()) {
+                msg.append("\n\n⚠ libSystem 以外の部品 (").append(String.join("・", extra))
+                        .append(") を使います。この部品の関数は入っていないので、途中で止まるかもしれません");
+            }
+            msg.append("\n\nコマンドプロンプトで動かしますか? (あとから macho ファイル 引数… でも動かせます)");
+        }
+        ui.post(() -> {
+            AlertDialog.Builder b = new AlertDialog.Builder(this)
+                    .setTitle("Mac のプログラム: " + name)
+                    .setMessage(msg.toString())
+                    .setOnCancelListener(d -> tmp.delete());
+            if (ok) {
+                b.setPositiveButton("実行", (d, w) -> runMachO(tmp, name, ""));
+                b.setNeutralButton("引数を付けて実行", (d, w) -> {
+                    final android.widget.EditText et = new android.widget.EditText(this);
+                    et.setSingleLine(true);
+                    et.setHint("例: --help");
+                    new AlertDialog.Builder(this)
+                            .setTitle("引数 (空白で区切る)")
+                            .setView(et)
+                            .setPositiveButton("実行", (d2, w2) -> runMachO(tmp, name, et.getText().toString()))
+                            .setNegativeButton("やめる", (d2, w2) -> tmp.delete())
+                            .setOnCancelListener(d2 -> tmp.delete())
+                            .show();
+                });
+                b.setNegativeButton("やめる", (d, w) -> tmp.delete());
+            } else {
+                b.setPositiveButton("閉じる", (d, w) -> tmp.delete());
+            }
+            b.show();
+        });
+    }
+
+    /** Mach-O を files/mac に置いて、コマンドプロンプトで動かす。args はそのままシェルに渡す */
+    private void runMachO(File tmp, String name, String args) {
+        if (!shell_ok()) {
+            tmp.delete();
+            return;
+        }
+        File dir = new File(getFilesDir(), "mac");
+        dir.mkdirs();
+        File dest = new File(dir, ExtraRunners.safeFileName(name));
+        try {
+            copyFile(tmp, dest);
+        } catch (IOException e) {
+            note("写せませんでした: " + e.getMessage());
+            return;
+        } finally {
+            tmp.delete();
+        }
+        String line = "macho " + sq(dest.getAbsolutePath()) + (args.trim().isEmpty() ? "" : " " + args.trim());
+        appendOutput("> " + line + "\n");
+        shell.send(line);
     }
 
     // ------------------------------------------------------ Android の dex・.so・分割 APK のまとめ

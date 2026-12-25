@@ -34,6 +34,8 @@ final class Tools {
             {"python", "libmpy.so"},
             {"lua", "liblua.so"},
             {"gorun", "libgorun.so"},
+            // Mac (Apple シリコン) のコマンドのプログラム (Mach-O) を動かすローダー。arm64 の端末だけ
+            {"macho", "libmachorun.so"},
     };
 
     private Tools() {

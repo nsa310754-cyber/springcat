@@ -30,6 +30,8 @@ import java.util.zip.ZipOutputStream;
  * できているアプリ (Electron で作ったもの: Contents/Resources/app.asar か app/) だけ。その HTML・JS・画像を
  * FApp の Resources に入れ、名前・識別子・版・アイコン (Info.plist と .icns から) を写す。
  * Node.js の機能 (require・ファイル・Electron の API) を使うところは動かない。
+ * もう 1 つ、中身が Apple シリコン (arm64) 用で画面の部品 (AppKit) を使わないプログラムなら、Mach-O をそのまま
+ * Contents/MacOS に入れた実行ファイルの FApp にする (この端末と CPU が同じなので、MachORun のローダーで動く)。
  *
  * 変換できないアプリも、Info.plist と実行ファイルを調べて、わけを知らせる。
  */
@@ -140,11 +142,14 @@ final class MacConvert {
             Asar.readAll(asar, new File(res, "app.asar.unpacked"), files, MAX_OUTPUT);
         } else if (new File(appDir, "package.json").isFile()) {
             readDir(appDir, "", files, new long[]{0});
+        } else if (exe != null && exe.isFile() && isRunnableMachO(exe)) {
+            return convertMachO(cacheDir, work, app, contents, plist, rep, bundleName, id, version, exe);
         } else {
             rep.append("✖ 変換できませんでした。\n\nこのアプリは、中身が Mac の CPU の命令で書かれた、ふつうの Mac のアプリです "
                     + "(Swift・Objective-C などで作り、ビルドしたもの)。CPU の命令は、FApp (HTML) にも Android の命令にも "
                     + "置き換えられません。\n\n変換できるのは、画面が HTML と JavaScript でできているアプリ (Electron で作ったもの。"
-                    + "中に Contents/Resources/app.asar がある) だけです。\n\nSwift で書いたアプリは、ソースがあれば、"
+                    + "中に Contents/Resources/app.asar がある) と、中身が Apple シリコン (arm64) 用の、画面の部品を使わない"
+                    + "コマンドのプログラムのもの (Mach-O のローダーで本当に動かす) だけです。\n\nSwift で書いたアプリは、ソースがあれば、"
                     + "「AI に作らせる」の FApp (Swift) で作り直せます。");
             Result r = new Result();
             r.report = rep.toString();
@@ -188,6 +193,76 @@ final class MacConvert {
         } catch (JSONException e) {
             throw new IOException(e.getMessage());
         }
+        File keep = pack(cacheDir, work, safeId, info, files, null, null);
+        Result r = new Result();
+        r.fapp = keep;
+        r.report = rep + "✔ 変換して、Dock に入れました (" + files.size() + " 個のファイル。最初に開く画面: " + main + ")。\n\n"
+                + (node ? "⚠ このアプリは Electron・Node.js の機能 (ipcRenderer・require) を使っています。"
+                + "FApp には Node.js が無いので、その部分 (ファイルの読み書き・ほかの窓など) は動きません。画面だけ表示されることがあります。"
+                : "Node.js の機能は使っていないようなので、動く見込みがあります。")
+                + "\nインターネットにはつながらないので、ネットを使う機能も動きません。";
+        return r;
+    }
+
+    /** 本物の Mac のプログラム (arm64 の Mach-O) で、画面の部品を使わないものか */
+    static boolean isRunnableMachO(File exe) {
+        if (!MachORun.looksLike(exe)) return false;
+        MachORun.Info mi = MachORun.probe(exe);
+        return mi.arm64Exe && mi.problem == null;
+    }
+
+    /**
+     * 本物 → 擬似: 中身が arm64 のコマンドのプログラムの .app を、実行ファイルの FApp にする。
+     * Mach-O はそのまま Contents/MacOS に入れ、FApp の窓の中の文字端末で、Mach-O のローダーで動かす。
+     */
+    private static Result convertMachO(File cacheDir, File work, File app, File contents, Map<String, Object> plist,
+                                       StringBuilder rep, String bundleName, String id, String version, File exe)
+            throws IOException {
+        MachORun.Info mi = MachORun.probe(exe);
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        String icon = "🖥";
+        String iconFile = str(plist, "CFBundleIconFile", "");
+        if (!iconFile.isEmpty()) {
+            File icns = new File(new File(contents, "Resources"), iconFile.endsWith(".icns") ? iconFile : iconFile + ".icns");
+            byte[] png = icns.isFile() ? Icns.bestPng(icns) : null;
+            if (png != null) {
+                files.put("_fapp_icon.png", png);
+                icon = "_fapp_icon.png";
+            }
+        }
+        String exeName = exe.getName().replaceAll("[^A-Za-z0-9._-]", "_");
+        if (exeName.isEmpty() || exeName.length() > 100) exeName = "main";
+        String safeId = id.replaceAll("[^A-Za-z0-9._-]", "_");
+        if (safeId.isEmpty() || !Character.isLetterOrDigit(safeId.charAt(0))) safeId = "mac" + safeId;
+        if (safeId.length() > 100) safeId = safeId.substring(0, 100);
+        JSONObject info = new JSONObject();
+        try {
+            info.put("format", FApp.FORMAT).put("id", safeId).put("name", bundleName).put("version", version)
+                    .put("description", "Mac のアプリ「" + app.getName() + "」の中身 (arm64 のプログラム) をそのまま入れたもの。"
+                            + "Mach-O のローダーで動かします")
+                    .put("executable", exeName).put("icon", icon)
+                    .put("window", new JSONObject().put("width", 720).put("height", 460))
+                    .put("menus", new JSONArray());
+        } catch (JSONException e) {
+            throw new IOException(e.getMessage());
+        }
+        File keep = pack(cacheDir, work, safeId, info, files, exeName, exe);
+        Result r = new Result();
+        r.fapp = keep;
+        java.util.List<String> extra = MachORun.extraLibs(mi);
+        r.report = rep + "✔ 変換して、Dock に入れました。\n\n中身は Apple シリコン (arm64) 用の、画面の部品 (AppKit) を使わない"
+                + "プログラムでした。この端末と CPU が同じなので、Mac の機械語のまま、Mach-O のローダーで本当に動かします "
+                + "(FApp の窓の中の文字端末に映ります)。\n\n"
+                + (extra.isEmpty() ? "使う部品は libSystem だけなので、動く見込みがあります。足りない関数を使うと、"
+                + "「未対応の Mac の関数」と出て止まります。"
+                : "⚠ libSystem 以外の部品 (" + String.join("・", extra) + ") を使います。その部品の関数は入っていないので、"
+                + "途中で止まるかもしれません。");
+        return r;
+    }
+
+    /** FApp の zip を作る。exe があれば Contents/MacOS/exeName に入れる */
+    private static File pack(File cacheDir, File work, String safeId, JSONObject info, Map<String, byte[]> files,
+                             String exeName, File exe) throws IOException {
         File out = new File(work, safeId + ".fapp");
         try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out))) {
             byte[] m = FApp.MIMETYPE.getBytes(StandardCharsets.US_ASCII);
@@ -208,18 +283,16 @@ final class MacConvert {
                 z.write(e.getValue());
                 z.closeEntry();
             }
+            if (exe != null) {
+                z.putNextEntry(new ZipEntry(FApp.MACOS + exeName));
+                java.nio.file.Files.copy(exe.toPath(), z);
+                z.closeEntry();
+            }
         }
         File keep = new File(cacheDir, "macconv-out-" + System.nanoTime() + ".fapp");
         java.nio.file.Files.copy(out.toPath(), keep.toPath());
         FApp.read(keep);
-        Result r = new Result();
-        r.fapp = keep;
-        r.report = rep + "✔ 変換して、Dock に入れました (" + files.size() + " 個のファイル。最初に開く画面: " + main + ")。\n\n"
-                + (node ? "⚠ このアプリは Electron・Node.js の機能 (ipcRenderer・require) を使っています。"
-                + "FApp には Node.js が無いので、その部分 (ファイルの読み書き・ほかの窓など) は動きません。画面だけ表示されることがあります。"
-                : "Node.js の機能は使っていないようなので、動く見込みがあります。")
-                + "\nインターネットにはつながらないので、ネットを使う機能も動きません。";
-        return r;
+        return keep;
     }
 
     private static void readDir(File d, String prefix, Map<String, byte[]> out, long[] total) throws IOException {
