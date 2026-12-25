@@ -310,9 +310,9 @@ public class FilesActivity extends Activity {
         // (/etc・/bin・/mnt など Android に本物があるものは、本物を見せる)
         if (fhsOn) {
             File fhs = new File(appFiles, "fhs");
-            for (String n : LinuxFhs.TOP) {
-                if (!new File("/" + n).exists()) l.add(new String[]{"/" + n, new File(fhs, n).getPath()});
-            }
+            // Android に本物があるもの (/etc・/bin・/tmp・/mnt など) は、本物の中身と一式の中身を合わせて見せる
+            // (新しく作るものは一式の側に入る。コマンドプロンプトの「重ね合わせ」と同じ)
+            for (String n : LinuxFhs.TOP) l.add(new String[]{"/" + n, new File(fhs, n).getPath()});
         }
         return l.toArray(new String[0][]);
     }
@@ -322,14 +322,40 @@ public class FilesActivity extends Activity {
 
     /** /root/… や /opt/… を本当の場所に直す */
     private String realPath(String path) {
+        String shown = shownPath(path);
         for (String[] d : linuxDirs()) {
-            if (path.equals(d[0]) || path.startsWith(d[0] + "/")) {
+            if (shown.equals(d[0]) || shown.startsWith(d[0] + "/")) {
                 //noinspection ResultOfMethodCallIgnored
                 new File(d[1]).mkdirs();
-                return d[1] + path.substring(d[0].length());
+                String mapped = d[1] + shown.substring(d[0].length());
+                // 重ね合わせ: 一式の側に無く、Android の本物にあるものは本物
+                if (overlay(d[0]) && !shown.equals(d[0]) && !new File(mapped).exists() && new File(shown).exists()) {
+                    return shown;
+                }
+                return mapped;
             }
         }
         return path;
+    }
+
+    /** Android にも本物がある、Linux のフォルダ一式の一番上 (/etc など) か */
+    private boolean overlay(String top) {
+        if (!fhsOn || top.equals("/root") || top.equals("/opt")) return false;
+        return new File(top).exists();
+    }
+
+    /** 重ね合わせのフォルダなら、Android の本物の中身も一覧に足す (同じ名前は一式の側を見せる) */
+    private void mergeOverlay(RootSession.Listing listing) {
+        String shown = shownPath(listing.path);
+        if (shown.equals(listing.path)) return;
+        int slash = shown.indexOf('/', 1);
+        String top = slash < 0 ? shown : shown.substring(0, slash);
+        if (!overlay(top)) return;
+        RootSession.Listing real = ops.list(shown);
+        if (real == null) return;
+        Set<String> have = new HashSet<>();
+        for (RootSession.Entry e : listing.entries) have.add(e.name);
+        for (RootSession.Entry e : real.entries) if (have.add(e.name)) listing.entries.add(e);
     }
 
     /** 本当の場所を、表示用の /root/… や /opt/… に直す */
@@ -496,6 +522,7 @@ public class FilesActivity extends Activity {
         worker.execute(() -> {
             final RootSession.Listing listing = ops.list(realPath(dir));
             if (listing != null && "/".equals(listing.path)) addLinuxDirs(listing);
+            else if (listing != null) mergeOverlay(listing);
             ui.post(() -> {
                 if (listing == null) {
                     emptyView.setText(entries.isEmpty() ? "開けませんでした" : "");
