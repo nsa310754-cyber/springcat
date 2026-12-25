@@ -407,6 +407,7 @@ static int on_storage(const char *m) {
  *     Android の本物には無い) なら、その場所も直す
  *   - Android 用 (bionic) の ELF: Android のローダ (/system/bin/linker64) に読み込ませる
  *   - glibc 用の ELF (この端末の CPU 用): アプリ同梱の glibc のローダ (libbrld.so) に読み込ませる
+ *   - SPR64 (Bionic Runner 独自の CPU) の ELF: sprvm (libsprvm.so) に動かしてもらう
  *   - #! の無いテキスト: sh に読ませる
  * どれも、実行の権限 (chmod +x) があるファイルだけ (Linux と同じ)。だめなら、最初の失敗の理由を返す
  */
@@ -533,6 +534,24 @@ L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
             goto fail;
         }
         m = cb;
+    }
+    if (in && machine == 0x5350 && is64) {
+        /*
+         * SPR64 (Bionic Runner 独自の CPU): sprvm が自分でファイルを読んで動かす (実行の許可が無い場所でもよい)。
+         * 中のプログラムは端末の bionic の関数を呼ぶので、LD_PRELOAD (この補助) もそのまま残す
+         */
+        char vm[MAXP];
+        if (!native_len || !join2(vm, native_dir, native_len, "/libsprvm.so") || raccess(vm, 0) != 0) {
+            say(p, "SPR64 (Bionic Runner 独自の CPU) のプログラムです。64bit の ARM 端末の Bionic Runner のコマンドプロンプトから実行してください");
+            goto fail;
+        }
+        nv[j++] = vm;
+        nv[j++] = m;
+        for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+        nv[j] = NULL;
+        real((L) vm, (L) nv, (L) envp, 0, 0, 0);
+        say(p, "sprvm で動かせませんでした");
+        goto fail;
     }
     if (in && machine != MY_MACHINE) {
         say(p, machine == 62 ? "PC 用 (x86_64) のプログラムなので、そのままでは動きません。エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータ (Box64・QEMU) で動きます"

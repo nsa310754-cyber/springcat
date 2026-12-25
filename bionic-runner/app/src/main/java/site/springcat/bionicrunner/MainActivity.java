@@ -2705,6 +2705,9 @@ public class MainActivity extends Activity {
                 sb.append("✔ " + cpu + " 用です。この端末の CPU では直接動かないので、同梱の Box64 (x86_64 の命令を"
                         + " ARM の命令に変換する仕組み) で実行します。Box64 が使えないときは CPU エミュレータ (QEMU) で"
                         + "実行します。設定 → 個人設定 →「x86_64 の実行方法」で切り替えられます。");
+            } else if (info.isSpr64()) {
+                sb.append("✔ SPR64 (Bionic Runner 独自の CPU) のプログラムです。同梱の sprvm が命令を 1 つずつ読んで"
+                        + "動かします。printf などの関数は端末の bionic のものをそのまま使います (mkexe -t spr64 で作れます)。");
             } else if (Emu.supports(this, info, Build.SUPPORTED_ABIS)) {
                 sb.append("✔ " + cpu + " 用です。この端末の CPU では直接動かないので、同梱の CPU エミュレータ"
                         + " (QEMU) で実行します。直接動かすより遅くなります。");

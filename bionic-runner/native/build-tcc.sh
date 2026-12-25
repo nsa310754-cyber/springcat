@@ -3,7 +3,9 @@
 # (Tiny C Compiler) を、Android NDK でビルドする。64bit の ARM 端末用。
 #   app/src/main/jniLibs/arm64-v8a/libtccbionic.so … bionic (Android の libc) 用の実行ファイルを作る TCC
 #   app/src/main/jniLibs/arm64-v8a/libtccglibc.so  … glibc (普通の Linux の libc) 用の実行ファイルを作る TCC
-#   app/src/main/assets/mkexe/arm64-v8a.zip        … TCC の補助 (libtcc1.a と TCC 自身のヘッダ)
+#   app/src/main/jniLibs/arm64-v8a/libtccspr64.so  … SPR64 (Bionic Runner 独自の CPU) 用の実行ファイルを作る TCC
+#   app/src/main/jniLibs/arm64-v8a/libsprvm.so     … SPR64 のプログラムを動かす sprvm (native/spr/sprvm.c)
+#   app/src/main/assets/mkexe/arm64-v8a.zip        … TCC の補助 (libtcc1.a と TCC 自身のヘッダ。SPR64 は sprcrt1.o も)
 # (mkexe 本体は app/src/main/assets/mkexe/mkexe.sh。こちらは直接編集する)
 # どちらの TCC も Android の上で動く (bionic の実行ファイル)。違うのは作るものの形式だけ:
 #   bionic: ローダ /system/bin/linker64、PIE (Android は位置独立の実行ファイルしか動かさない)、
@@ -71,8 +73,30 @@ build() { # 出力 形式 (bionic / glibc) コンパイラ [追加の引数...]
     $cc -O2 -include "$WORK/cfg-$v.h" -I"$SRC" -o "$out" "$SRC/tcc.c" -lm -ldl "$@"
 }
 
+# SPR64 用: 同じ TCC に SPR64 のコード生成 (native/spr/spr64-gen.c・spr64-link.c) を足したもの。
+# 呼び出し規約・データの形は arm64 と同じなので、ヘッダは bionic のもの (aarch64) をそのまま使う
+SPRSRC=$WORK/spr-src
+rm -rf "$SPRSRC"
+cp -r "$SRC" "$SPRSRC"
+python3 "$HERE/spr/patch-tcc.py" "$SPRSRC" > /dev/null
+cat "$WORK/cfg-common.h" - > "$WORK/cfg-spr64.h" <<'EOF'
+#define TCC_TARGET_SPR64 1
+#define TARGETOS_ANDROID 1
+#define CONFIG_TCC_PIE 1
+#define CONFIG_NEW_DTAGS 1
+#define CONFIG_TCC_ELFINTERP "/system/bin/sprvm64"
+#define CONFIG_TCC_SYSINCLUDEPATHS "{B}/include:{B}/sysroot/include/aarch64-linux-android:{B}/sysroot/include"
+#define CONFIG_TCC_LIBPATHS "{B}/lib:{B}"
+EOF
+build_spr() { # 出力 コンパイラ [追加の引数...]
+    out=$1; cc=$2; shift 2
+    # shellcheck disable=SC2086
+    $cc -O2 -include "$WORK/cfg-spr64.h" -I"$SPRSRC" -o "$out" "$SPRSRC/tcc.c" -lm -ldl "$@"
+}
+
 # PC 用 (クロスコンパイラ)
 build "$WORK/host-bionic-tcc" bionic gcc -lpthread
+build_spr "$WORK/host-spr64-tcc" gcc -lpthread
 build "$WORK/host-glibc-tcc" glibc gcc -lpthread
 # 端末用 (Android 7 以降で動く。メモリの単位が 16KB の端末でも動くように)
 NDKCC="$BIN/aarch64-linux-android24-clang -Wl,--build-id=none -Wl,-z,max-page-size=16384"
@@ -80,6 +104,11 @@ build "$WORK/libtccbionic.so" bionic "$NDKCC"
 build "$WORK/libtccglibc.so" glibc "$NDKCC"
 "$BIN/llvm-strip" "$WORK/libtccbionic.so" -o "$JNI/libtccbionic.so"
 "$BIN/llvm-strip" "$WORK/libtccglibc.so" -o "$JNI/libtccglibc.so"
+build_spr "$WORK/libtccspr64.so" "$NDKCC"
+"$BIN/llvm-strip" "$WORK/libtccspr64.so" -o "$JNI/libtccspr64.so"
+# sprvm (SPR64 のプログラムを動かす)。bionic の関数をそのまま呼ぶので、64bit の ARM の Android 用だけ
+$NDKCC -O2 -Wall -fPIE -pie -o "$WORK/libsprvm.so" "$HERE/spr/sprvm.c" -ldl -lm
+"$BIN/llvm-strip" "$WORK/libsprvm.so" -o "$JNI/libsprvm.so"
 
 # libtcc1.a (TCC が作るプログラムに入る小さな補助関数)。それぞれの形式の TCC 自身でコンパイルする
 for v in bionic glibc; do
@@ -91,18 +120,29 @@ for v in bionic glibc; do
     done
     "$WORK/host-$v-tcc" -ar rcs "$L/libtcc1.a" "$L"/*.o
 done
+# SPR64 の libtcc1.a (atomic.S は arm64 の命令なので入れない) と、プログラムの入口 (sprcrt1.o)
+L=$WORK/libtcc1-spr64
+rm -rf "$L"
+mkdir -p "$L"
+for f in lib-arm64.c stdatomic.c builtin.c dsohandle.c; do
+    "$WORK/host-spr64-tcc" -B"$SPRSRC" -I"$SPRSRC/include" -nostdinc -c "$SPRSRC/lib/$f" -o "$L/${f%.*}.o"
+done
+"$WORK/host-spr64-tcc" -ar rcs "$L/libtcc1.a" "$L"/*.o
+"$WORK/host-spr64-tcc" -B"$SPRSRC" -I"$SPRSRC/include" -nostdinc -c "$HERE/spr/sprcrt1.c" -o "$WORK/sprcrt1.o"
 
 # アプリに入れる補助一式
 Z=$WORK/zip
 rm -rf "$Z"
-mkdir -p "$Z/bionic" "$Z/glibc"
+mkdir -p "$Z/bionic" "$Z/glibc" "$Z/spr64"
 for v in bionic glibc; do
     cp -r "$SRC/include" "$Z/$v/include"
     cp "$WORK/libtcc1-$v/libtcc1.a" "$Z/$v/"
 done
+cp -r "$SPRSRC/include" "$Z/spr64/include"
+cp "$WORK/libtcc1-spr64/libtcc1.a" "$WORK/sprcrt1.o" "$Z/spr64/"
 cp "$SRC/COPYING" "$Z/TCC-COPYING.txt"
 rm -f "$ASSETS/arm64-v8a.zip"
 (cd "$Z" && zip -q -r -X "$ASSETS/arm64-v8a.zip" .)
 # 版の印 (アプリはこれが変わったときだけ展開し直す)
-echo "tcc $COMMIT" > "$ASSETS/VERSIONS.txt"
-ls -l "$JNI"/libtcc*.so "$ASSETS"/arm64-v8a.zip
+echo "tcc $COMMIT + spr64 $(cat "$HERE/spr/spr64-gen.c" "$HERE/spr/spr64-link.c" "$HERE/spr/sprcrt1.c" | sha256sum | cut -c1-12)" > "$ASSETS/VERSIONS.txt"
+ls -l "$JNI"/libtcc*.so "$JNI"/libsprvm.so "$ASSETS"/arm64-v8a.zip

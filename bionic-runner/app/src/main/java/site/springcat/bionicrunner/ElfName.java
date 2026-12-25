@@ -11,6 +11,7 @@ import java.util.Locale;
  *
  *   bionic 用 (Android の libc で動く)   … 名前.Belf
  *   glibc 用 (普通の Linux の libc で動く) … 名前.Gelf
+ *   SPR64 (Bionic Runner 独自の CPU)       … 名前.Self
  *   そのほかの ELF (静的リンクなど)        … 名前.elf
  *
  * 元の名前に付いていた実行ファイルらしい拡張子 (.elf・.bin・.out・.so など) は外してから付ける。
@@ -20,7 +21,7 @@ import java.util.Locale;
 final class ElfName {
 
     /** 外してから付け直す拡張子 (小文字で比べる) */
-    private static final String[] STRIP = {".belf", ".gelf", ".elf", ".bin", ".out", ".run", ".so",
+    private static final String[] STRIP = {".belf", ".gelf", ".self", ".elf", ".bin", ".out", ".run", ".so",
             ".exe", ".axf"};
 
     private ElfName() {
@@ -29,6 +30,7 @@ final class ElfName {
     /** 種類に合った拡張子。ELF でなければ null */
     static String suffix(ElfInfo info) {
         if (info == null) return null;
+        if (info.isElf() && info.isSpr64()) return ".Self";
         switch (info.kind) {
             case BIONIC_DYNAMIC:
                 return ".Belf";

@@ -14,6 +14,8 @@ import java.io.IOException;
  *  - RISC-V (64bit / 32bit): qemu-riscv64・qemu-riscv32
  *  - PowerPC (32bit / 64bit。どちらもビッグエンディアン): qemu-ppc・qemu-ppc64
  *  - m68k (68000 系): qemu-m68k
+ *  - SPR64 (Bionic Runner 独自の CPU): sprvm (native/spr)。QEMU ではない。SPR64 のプログラムは
+ *    端末の bionic の関数をそのまま呼ぶので、Android の上でしか動かない (「完全 bionic」)
  *  - MIPS (32bit / 64bit / n32、ビッグ・リトルエンディアン): qemu-mips など 6 つ。Termux には無いので、
  *    Termux の Android 向けの手直しを当てて自分でビルドしたもの (native/build-qemu-mips.sh)
  * 命令を 1 つずつ端末の CPU の命令に置き換えながら実行する。本体が使う共有ライブラリは
@@ -56,6 +58,7 @@ final class Emu {
             {8, false, false, "libqemumipsel.so", "MIPS (32bit、リトルエンディアン)"},
             {8, true, true, "libqemumips64.so", "MIPS64"},
             {8, true, false, "libqemumips64el.so", "MIPS64 (リトルエンディアン)"},
+            {ElfInfo.EM_SPR64, true, false, "libsprvm.so", "SPR64 (Bionic Runner 独自の CPU)"},
     };
     /** MIPS の n32 (e_flags で見分ける。表は 32bit の MIPS と同じ形なので別に持つ) */
     private static final Object[] MIPS_N32 = {8, false, true, "libqemumipsn32.so", "MIPS (n32)"};
@@ -116,7 +119,7 @@ final class Emu {
     /** エミュレータ経由なら実行できるか */
     static boolean supports(Context c, ElfInfo info, String[] supportedAbis) {
         return isForeign(info, supportedAbis) && available(c, info)
-                && (info.kind == ElfInfo.Kind.STATIC || Glibc.supports(info));
+                && (info.isSpr64() || info.kind == ElfInfo.Kind.STATIC || Glibc.supports(info));
     }
 
     /** エミュレータで動かすプログラムの本体の置き場所 (bin には起動スクリプトを置く) */
@@ -135,6 +138,7 @@ final class Emu {
 
     /** エミュレータのライブラリと、(glibc 用なら) 32bit 用の glibc を展開する。UI スレッド以外で呼ぶ */
     static void ensureInstalled(Context c, ElfInfo info) throws IOException {
+        if (info.isSpr64()) return; // sprvm は lib/ にあるものだけで動く
         if (qemuAvailable(c, info)) {
             Glibc.installAsset(c, "qemu", HOST_ABI, new File(libDir(c), "libglib-2.0.so.0"));
         }
@@ -189,6 +193,15 @@ final class Emu {
     static String launchLines(Context c, ElfInfo info, File realBinary) {
         String real = MainActivity.sq(realBinary.getAbsolutePath());
         StringBuilder sb = new StringBuilder();
+        if (info.isSpr64()) {
+            // SPR64: sprvm が読んで動かす。中のプログラムは端末の bionic をそのまま使う
+            return sb.append("V=\"$BR_NATIVE/libsprvm.so\"\n")
+                    .append("if [ ! -x \"$V\" ]; then\n")
+                    .append("  echo 'このプログラムは Bionic Runner のコマンドプロンプトから実行してください' >&2\n")
+                    .append("  exit 126\n")
+                    .append("fi\n")
+                    .append("exec \"$V\" ").append(real).append(" \"$@\"\n").toString();
+        }
         // x86_64 は、まず Box64 で (使えなければ、下の QEMU へ進む)
         if (Box64.isX8664(info)) sb.append(Box64.launchLines(c, real));
         sb.append("Q=\"$BR_NATIVE/").append(tool(info)).append("\"\n")
