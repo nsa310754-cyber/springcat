@@ -287,8 +287,8 @@ static int *errno_ptr(void) {
     return NULL;
 }
 
-static char native_dir[MAXP], glibc_lib[MAXP];
-static size_t native_len, glibc_len;
+static char native_dir[MAXP], glibc_lib[MAXP], linux_root[MAXP];
+static size_t native_len, glibc_len, linux_len;
 static int run_ready;
 
 static void run_load(void) {
@@ -296,6 +296,34 @@ static void run_load(void) {
     run_ready = 1;
     native_len = take(native_dir, "BR_NATIVE");
     glibc_len = take(glibc_lib, "BR_GLIBC_LIB");
+    linux_len = take(linux_root, "BR_LINUX");
+}
+
+/* 動かせなかった理由を 1 行出す (標準エラー出力へ) */
+static void say(const char *prog, const char *msg) {
+    static L (*rwrite)(L, const char *, L);
+    if (!rwrite) rwrite = (L (*)(L, const char *, L)) next("write");
+    if (!rwrite) return;
+    rwrite(2, prog, (L) slen(prog));
+    rwrite(2, ": ", 2);
+    rwrite(2, msg, (L) slen(msg));
+    rwrite(2, "\n", 1);
+}
+
+/* envp から LD_PRELOAD を外した写し (proot に渡す。Linux 環境の musl はこのライブラリを読めない) */
+static char *const *env_without_preload(char *const envp[]) {
+    static char *out[4096];
+    int k = 0;
+    for (int i = 0; envp && envp[i] && k < 4095; i++) {
+        const char *e = envp[i];
+        const char *pre = "LD_PRELOAD=";
+        int j = 0;
+        while (pre[j] && e[j] == pre[j]) j++;
+        if (!pre[j]) continue;
+        out[k++] = envp[i];
+    }
+    out[k] = NULL;
+    return out;
 }
 
 static int contains(const char *s, const char *sub) {
@@ -440,6 +468,56 @@ L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
 
     int is64 = 0, machine = 0;
     const char *in = elf_interp(head, n, &is64, &machine);
+    if (in && machine != MY_MACHINE) {
+        say(p, machine == 62 ? "PC 用 (x86_64) のプログラムなので、そのままでは動きません。エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータ (Box64・QEMU) で動きます"
+               : machine == 3 ? "PC 用 (32bit の x86) のプログラムなので、そのままでは動きません。エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータ (QEMU) で動きます"
+               : machine == 40 ? "32bit の ARM 用のプログラムです。この端末で動かないときは、エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータ (QEMU) で動きます"
+               : "この端末と違う CPU 用のプログラムです。エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータで動くことがあります");
+        goto fail;
+    }
+    if (in && machine == MY_MACHINE && (!in[0] || contains(in, "ld-musl"))) {
+        /*
+         * 静的リンク (読み込み先なし) と musl 用: proot (アプリの lib/ にあるので実行できる) に動かしてもらう。
+         * proot は自分のローダでプログラムを読み込むので、作業領域のファイルでも動く。
+         * musl 用は Linux 環境 (Alpine) の musl を使う (/data などはそのままの場所で見えるようにする)
+         */
+        char cwd[MAXP], prb[MAXP], ldm[MAXP];
+        static char *(*rgetcwd)(char *, size_t);
+        if (!rgetcwd) rgetcwd = (char *(*)(char *, size_t)) next("getcwd");
+        if (!native_len || !join2(prb, native_dir, native_len, "/libproot.so") || !rgetcwd || !rgetcwd(cwd, sizeof cwd))
+            goto fail;
+        int musl = in[0] != 0;
+        if (musl) {
+            const char *base = in;
+            for (const char *t = in; *t; t++) if (*t == '/') base = t + 1;
+            if (!linux_len || !join2(ldm, linux_root, linux_len, "/lib/") || !join2(ldm, ldm, slen(ldm), base)
+                    || raccess(ldm, 0) != 0) {
+                say(p, "musl (Alpine など) 用のプログラムです。動かすには Linux 環境が要ります (追加機能 → Linux の環境を入れてください)");
+                goto fail;
+            }
+        }
+        nv[j++] = prb;
+        nv[j++] = "--kill-on-exit";
+        if (musl) {
+            nv[j++] = "--link2symlink";
+            nv[j++] = "-r";
+            nv[j++] = linux_root;
+            nv[j++] = "-b"; nv[j++] = "/dev";
+            nv[j++] = "-b"; nv[j++] = "/proc";
+            nv[j++] = "-b"; nv[j++] = "/sys";
+            nv[j++] = "-b"; nv[j++] = "/data";
+            nv[j++] = "-b"; nv[j++] = "/storage";
+            nv[j++] = "-b"; nv[j++] = "/system";
+        }
+        nv[j++] = "-w";
+        nv[j++] = cwd;
+        nv[j++] = m;
+        for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+        nv[j] = NULL;
+        real((L) prb, (L) nv, (L) env_without_preload(envp), 0, 0, 0);
+        say(p, "proot で動かせませんでした");
+        goto fail;
+    }
     if (in && in[0] && machine == MY_MACHINE) {
         if (contains(in, "/linker")) {
             /* Android 用: Android のローダに読み込ませる (argv[0] は、ローダが本体の場所にする) */
@@ -448,11 +526,16 @@ L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
             for (int i = 1; i < argc; i++) nv[j++] = argv[i];
             nv[j] = NULL;
             real((L) in, (L) nv, (L) envp, 0, 0, 0);
+        } else if (contains(in, "/ld-linux") && (!native_len || !glibc_len)) {
+            say(p, "glibc 用のプログラムです。新しいコマンドプロンプトを開いてから、もう一度実行してください");
         } else if (contains(in, "/ld-linux") && native_len && glibc_len) {
             /* glibc 用: 同梱の glibc のローダ。禁止されたシステムコールで落ちないよう、補助ライブラリも読ませる */
             if (!join2(lb, native_dir, native_len, "/libbrld.so") || !join2(pb, glibc_lib, glibc_len, "/libbrshim.so"))
                 goto fail;
-            if (raccess(pb, 0) != 0) goto fail;
+            if (raccess(pb, 0) != 0) {
+                say(p, "glibc 用のプログラムです。glibc を準備しているところなので、少し待ってからもう一度実行してください (新しいコマンドプロンプトで)");
+                goto fail;
+            }
             nv[j++] = lb;
             nv[j++] = "--preload";
             nv[j++] = pb;

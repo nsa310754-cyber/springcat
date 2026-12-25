@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.82.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.82.0.README.txt`](dist/BionicRunner-1.82.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.83.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.83.0.README.txt`](dist/BionicRunner-1.83.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.82)
+## 最近の主な追加 (1.35〜1.83)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.83 | **`./` での実行を広げた**: 静的リンクのプログラムは proot (lib/ にあるので実行できる) に読み込ませる。musl (Alpine など) 用は Linux 環境の musl を使って proot で動かす (/data・/storage・/system はそのままの場所)。動かせないとき (別の CPU 用・glibc の準備中・Linux 環境が無い) は、理由と直し方を 1 行出す (`nohup ./xm` の「No such file or directory」だけで分からなかったのを直した) |
 | 1.82 | **`./a.out`・`./run.sh` で直接実行できるように**: Android 10 からアプリの作業領域のファイルは直接 exec できないので、`libbrpath.so` の execve が断られたときに中身を見て動かし直す (bionic の ELF は /system/bin/linker64、glibc 用は同梱の libbrld.so、`#!` は処理系、`#!` の無いテキストは sh)。chmod +x が要るのは Linux と同じ。**エクスプローラーの一番上に「Linux のフォルダ一式」(/usr・/home・/var など、Android に無いもの) も出す**ようにした |
 | 1.81 | **追加機能「Linux のフォルダ一式」** (`LinuxFhs`): /usr・/usr/bin・/usr/local・/home・/etc・/var・/tmp・/srv・/media・/run などと、/etc/os-release・passwd・group・resolv.conf・証明書を一斉に追加 (files/fhs、ダウンロードなし)。`libbrpath.so` が重ね合わせで見せる (Android に本物があればそちら)。/usr/bin に Android・同梱・BusyBox のコマンドのリンク (/bin・/sbin も同じ)。`#!/bin/bash`・`#!/usr/bin/env python3` のスクリプトも動く (execve で #! の処理系を直す)。bionic・glibc・Box64・QEMU から使える。QEMU で `ls /` が -L の中身だけになっていたのも直した |
 | 1.80 | **/root と /opt をプログラムからも使えるように** (`LinuxPaths`・`native/brpath.c`): コマンドプロンプト (シェル自身の cd・`>` も)、Android 用 (bionic)・glibc 用・Box64 のプログラムは補助ライブラリ `libbrpath.so` (LD_PRELOAD) が場所を書き換える。CPU エミュレータ (QEMU) は `-L files/emu-root` で同じ場所を見せる。`pwd` も `/root/…` と出る。静的リンク (busybox など)・Go のプログラム・Wine・Linux 環境の中には効かない。設定 →「/root と /opt (Linux の場所)」でオフにできる |
