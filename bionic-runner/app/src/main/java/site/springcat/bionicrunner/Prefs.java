@@ -45,12 +45,15 @@ final class Prefs {
         sp(c).edit().putBoolean("control_pictures", on).apply();
     }
 
-    /** root のシェルで rm -rf (中身ごと強制で消す) を止めるか (既定は止める) */
-    static boolean rmRfGuard(Context c) {
+    /**
+     * 破損の恐れがあるコード (フォーク爆弾・ストレージへの直接書き込み・root での rm -rf など) を止めるか
+     * (既定は止める)。保存の名前は、rm -rf だけを止めていた 1.88 のときのまま
+     */
+    static boolean dangerGuard(Context c) {
         return sp(c).getBoolean("rmRfGuard", true);
     }
 
-    static void setRmRfGuard(Context c, boolean on) {
+    static void setDangerGuard(Context c, boolean on) {
         sp(c).edit().putBoolean("rmRfGuard", on).apply();
     }
 

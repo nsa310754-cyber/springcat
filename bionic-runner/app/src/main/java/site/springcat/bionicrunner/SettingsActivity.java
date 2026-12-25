@@ -179,21 +179,30 @@ public class SettingsActivity extends Activity {
 
     private boolean rmGuardBusy;
 
-    /** 「root のシェルで rm -rf を禁止する」。オフにするときは 10 秒待ってもらう */
+    /** 「破損の恐れがあるコードは禁止する」。オフにするときは 10 秒待ってもらう */
     private View rmGuardSwitch() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         Switch sw = new Switch(this);
-        sw.setText("root のシェルで rm -rf を禁止する");
+        sw.setText("破損の恐れがあるコードは禁止する");
         sw.setTextColor(0xFFE5E7EB);
         sw.setTextSize(14);
-        sw.setChecked(Prefs.rmRfGuard(this));
+        sw.setChecked(Prefs.dangerGuard(this));
         box.addView(sw);
-        TextView note = body("root で動いているとき (root のシェル・sudo・asroot) に、rm -rf のような「フォルダを中身ごと、"
-                + "確認なしで消す」命令を止めます (-rf・-fr・-r -f・--recursive --force、busybox rm・del・erase も)。"
-                + "端末の大事なファイルをうっかり消すのを防ぐためのものです。/system/bin/rm のように場所を書いて呼んだものや、"
-                + "スクリプトの中で別の方法で消すものは止められません。\n"
-                + "オフにするときは、10 秒待ってから決めます。次に開いたコマンドプロンプトから効きます");
+        TextView note = body("コマンドプロンプトに打った (貼り付けた) 行が、端末やデータを壊すおそれのある命令なら、"
+                + "実行せずに止めます。止めるものの例:\n"
+                + "・フォーク爆弾 (:(){ :|:& };: のような、自分を増やし続けて端末を固まらせるもの)\n"
+                + "・ストレージへの直接の書き込み (dd of=/dev/block/… など)・フォーマット (mkfs など)・パーティションの書き換え\n"
+                + "・/ や /system・/sdcard などをまとめて消す・権限をまとめて書き換える (rm -rf /・chmod -R 777 / など)\n"
+                + "・すべてのプログラムの強制終了 (kill -9 -1)・/proc/sysrq-trigger・端末の初期化\n"
+                + "・Android に欠かせないアプリ (systemui・Google Play 開発者サービスなど) の削除\n"
+                + "・ストレージを使い切る書き込み (count の無い dd if=/dev/zero など)\n"
+                + "加えて、root で動いているとき (root のシェル・sudo・asroot) は、rm -rf のような「フォルダを中身ごと、"
+                + "確認なしで消す」命令も止めます (busybox rm・del・erase も)。\n"
+                + "うっかり打つのを防ぐためのものです。/system/bin/rm のように場所を書いたものや、スクリプトのファイルの"
+                + "中の命令は止められません (スクリプトは「実行ファイルを開くときに検査する」で調べます)。"
+                + "打った内容はどこにも残しません。\n"
+                + "オフにするときは、10 秒待ってから決めます。root の rm -rf は、次に開いたコマンドプロンプトから効きます");
         note.setTextSize(12);
         note.setTextColor(0x99FFFFFF);
         box.addView(note);
@@ -201,7 +210,7 @@ public class SettingsActivity extends Activity {
             if (rmGuardBusy) return;
             if (on) {
                 setRmGuard(true);
-                toast("次に開いたコマンドプロンプトから、rm -rf を止めます");
+                toast("破損の恐れがあるコードを止めます (root の rm -rf は、次に開いたコマンドプロンプトから)");
                 return;
             }
             // すぐにはオフにしない。いったんオンに戻し、10 秒待ってから決めてもらう
@@ -214,7 +223,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void setRmGuard(boolean on) {
-        Prefs.setRmRfGuard(this, on);
+        Prefs.setDangerGuard(this, on);
         // sudo などが読み直す設定ファイルも、すぐに書き直しておく
         final android.content.Context app = getApplicationContext();
         worker.execute(() -> MainActivity.writeShellRc(app));
@@ -223,9 +232,10 @@ public class SettingsActivity extends Activity {
     private void confirmRmGuardOff(Switch sw) {
         final int[] left = {10};
         final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle("rm -rf の禁止をオフにしますか?")
-                .setMessage("オフにすると、root のシェルで rm -rf (フォルダを中身ごと、確認なしで消す) が使えるようになります。"
-                        + "場所を間違えると、端末の大事なファイルが消えて元に戻せなくなることがあります。\n"
+                .setTitle("「破損の恐れがあるコードは禁止する」をオフにしますか?")
+                .setMessage("オフにすると、フォーク爆弾・ストレージへの直接の書き込み・root での rm -rf などを止めなくなります。"
+                        + "打ち間違いや、意味の分からない命令を貼り付けただけで、端末が固まったり、大事なファイルが消えて"
+                        + "元に戻せなくなったり、起動しなくなったりすることがあります。\n"
                         + "よく考えるために、10 秒たつまで「オフにする」は押せません。")
                 .setNegativeButton("やめる (オンのまま)", null)
                 .setPositiveButton("オフにする (10)", (d, w) -> {
@@ -233,7 +243,7 @@ public class SettingsActivity extends Activity {
                     rmGuardBusy = true;
                     sw.setChecked(false);
                     rmGuardBusy = false;
-                    toast("次に開いたコマンドプロンプトから、rm -rf を止めなくなります");
+                    toast("止めなくなりました (root の rm -rf は、次に開いたコマンドプロンプトから)");
                 })
                 .create();
         final Runnable tick = new Runnable() {

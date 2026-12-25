@@ -36,7 +36,7 @@ final class ShellRc {
                 + "  done\n"
                 + "  [ $_brr = 1 ] && [ $_brf = 1 ] || return 1\n"
                 + "  echo 'rm: root のシェルでは rm -rf (フォルダを中身ごと、確認なしで消す) を止めています。' >&2\n"
-                + "  echo '    消すときは -f を外すか (rm -r)、設定の「root のシェルで rm -rf を禁止する」をオフにしてください' >&2\n"
+                + "  echo '    消すときは -f を外すか (rm -r)、設定の「破損の恐れがあるコードは禁止する」をオフにしてください' >&2\n"
                 + "  return 0\n"
                 + "}\n"
                 + "rm() { if _br_rmrf \"$@\"; then return 1; fi; command rm \"$@\"; }\n"

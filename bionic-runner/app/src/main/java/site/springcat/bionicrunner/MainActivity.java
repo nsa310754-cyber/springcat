@@ -1090,7 +1090,7 @@ public class MainActivity extends Activity {
     static File writeShellRc(android.content.Context c) {
         File f = new File(c.getFilesDir(), "shellrc");
         try {
-            Glibc.writeText(f, ShellRc.text(Prefs.rmRfGuard(c)));
+            Glibc.writeText(f, ShellRc.text(Prefs.dangerGuard(c)));
             f.setReadable(true, false);
             return f;
         } catch (IOException e) {
@@ -1154,7 +1154,7 @@ public class MainActivity extends Activity {
                         + "入力欄で「sudo コマンド」と打っても同じことができます。", field))
                 .setPositiveButton("実行", (d, w) -> {
                     String cmd = field.getText().toString().trim();
-                    if (!cmd.isEmpty()) sendLine("asroot " + sq(cmd));
+                    if (!cmd.isEmpty() && !blockedAsDangerous(cmd)) sendLine("asroot " + sq(cmd));
                 })
                 .setNegativeButton("キャンセル", null)
                 .show();
@@ -1224,7 +1224,23 @@ public class MainActivity extends Activity {
             switchMode(false);
             return;
         }
+        if (blockedAsDangerous(line)) return;
         sendLine(line);
+    }
+
+    /**
+     * 設定「破損の恐れがあるコードは禁止する」がオンで、行が端末やデータを壊すおそれのある命令なら、
+     * 送らずに理由を出して真を返す。行の中身は表示も保存もしない (パスワードを打つこともあるため)
+     */
+    private boolean blockedAsDangerous(String line) {
+        if (!Prefs.dangerGuard(this)) return false;
+        String why = CommandGuard.check(line);
+        if (why == null) return false;
+        note("止めました: " + why + " のおそれがある命令です。この行は実行していません。\n"
+                + "(設定の「破損の恐れがあるコードは禁止する」がオンのため。どうしても必要なときは、設定でオフにしてください)");
+        // 貼り付けた残りの行も送らない (次の行がこの行の結果を前提にしていることがあるため)
+        cancelPasted();
+        return true;
     }
 
     private void sendLine(String line) {
