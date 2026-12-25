@@ -392,6 +392,17 @@ public class LinuxAddonsActivity extends Activity {
             }
         }
         boolean arm64 = "arm64-v8a".equals(abi);
+        if (arm64) {
+            View check = card("32bit のアプリ (APK) を入れられるか",
+                    "最近の端末の多くは 32bit のアプリを入れられません。この端末の CPU・kernel・Android が "
+                            + "32bit に対応しているかを調べ、ブートローダーの解除で可能になるかを表示します "
+                            + "(調べるだけで、システムは書き換えません)。",
+                    Build.SUPPORTED_32_BIT_ABIS.length > 0 ? "✓ この端末は 32bit のアプリを入れられます"
+                            : "この端末の Android は、いまは 32bit のアプリを入れられません",
+                    false, true, x -> showArm32Check());
+            relabel(check, "調べる");
+            list.addView(check);
+        }
         list.addView(infoCard("Box64 (x86_64 を速く動かす)", Box64.available(this)
                 ? "✓ アプリに同梱しています。PC 用の 64bit (x86_64) のプログラムは、まず Box64 で動かします (QEMU より速い)"
                 : "x86_64".equals(abi) ? "この端末は x86_64 なので要りません"
@@ -405,6 +416,23 @@ public class LinuxAddonsActivity extends Activity {
                 (arm64 ? "✓ SPR64 はアプリに同梱しています" : "SPR64 は 64bit の ARM の端末だけです")
                         + (spr32 ? (Emu.has32Bit() ? "。✓ SPR32 も動きます" : "。SPR32 は、この端末が 32bit のプログラムを動かせないので動きません")
                         : "")));
+    }
+
+    private void showArm32Check() {
+        final Context app = getApplicationContext();
+        status.setText("調べています…");
+        new Thread(() -> {
+            final String r = Arm32Check.report(app);
+            ui.post(() -> {
+                if (destroyed) return;
+                status.setText("");
+                new AlertDialog.Builder(this)
+                        .setTitle("32bit のアプリ (APK) を入れられるか")
+                        .setMessage(r)
+                        .setPositiveButton("閉じる", null)
+                        .show();
+            });
+        }, "arm32-check").start();
     }
 
     /** 状態を知らせるだけの札 (ボタンなし) */
