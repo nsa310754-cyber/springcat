@@ -1090,7 +1090,7 @@ public class MainActivity extends Activity {
     static File writeShellRc(android.content.Context c) {
         File f = new File(c.getFilesDir(), "shellrc");
         try {
-            Glibc.writeText(f, ShellRc.text());
+            Glibc.writeText(f, ShellRc.text(Prefs.rmRfGuard(c)));
             f.setReadable(true, false);
             return f;
         } catch (IOException e) {

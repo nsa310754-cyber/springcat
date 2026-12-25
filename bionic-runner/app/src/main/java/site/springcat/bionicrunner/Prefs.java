@@ -45,6 +45,15 @@ final class Prefs {
         sp(c).edit().putBoolean("control_pictures", on).apply();
     }
 
+    /** root のシェルで rm -rf (中身ごと強制で消す) を止めるか (既定は止める) */
+    static boolean rmRfGuard(Context c) {
+        return sp(c).getBoolean("rmRfGuard", true);
+    }
+
+    static void setRmRfGuard(Context c, boolean on) {
+        sp(c).edit().putBoolean("rmRfGuard", on).apply();
+    }
+
     /** root が使えない理由の説明を、起動時に自動で出したことがあるか */
     static boolean rootExplained(Context c) {
         return sp(c).getBoolean("rootExplained", false);

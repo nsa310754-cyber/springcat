@@ -251,6 +251,30 @@ bionic_compat() {
     | (((unsigned int)(x) & 0x0000ff00u) << 8) | (((unsigned int)(x) & 0x000000ffu) << 24))
 #define __builtin_bswap64(x) (((unsigned long long)__builtin_bswap32((unsigned int)(x)) << 32) \
     | (unsigned long long)__builtin_bswap32((unsigned int)((unsigned long long)(x) >> 32)))
+/* math.h の NAN・INFINITY・isnan などが使う組み込み関数 (TCC には無い)。
+   x を何度か読むので、x++ のような書き方は避ける */
+#define __builtin_huge_val() 1e500
+#define __builtin_huge_valf() 1e50f
+#define __builtin_huge_vall() 1e5000L
+#define __builtin_inff() 1e50f
+#define __builtin_nanf(s) (0.0F/0.0F)
+#define __builtin_isnan(x) ((x) != (x))
+#define __builtin_isfinite(x) (((x) - (x)) == ((x) - (x)))
+#define __builtin_isinf(x) (!__builtin_isnan(x) && !__builtin_isfinite(x))
+#define __builtin_isnormal(x) (__builtin_isfinite(x) && ((x) < 0 ? -(x) : (x)) >= \
+    (sizeof(x) == sizeof(float) ? 1.17549435e-38F : 2.2250738585072014e-308))
+#define __builtin_fpclassify(fnan, finf, fnorm, fsub, fzero, x) (__builtin_isnan(x) ? (fnan) \
+    : !__builtin_isfinite(x) ? (finf) : (x) == 0 ? (fzero) : __builtin_isnormal(x) ? (fnorm) : (fsub))
+static __inline__ int __mkexe_signbit(double x) { union { double d; unsigned long long u; } v; v.d = x; return (int)(v.u >> 63); }
+#define __builtin_signbit(x) __mkexe_signbit(x)
+#define __builtin_signbitf(x) __mkexe_signbit(x)
+#define __builtin_signbitl(x) __mkexe_signbit(x)
+#define __builtin_isunordered(x, y) (__builtin_isnan(x) || __builtin_isnan(y))
+#define __builtin_isgreater(x, y) ((x) > (y))
+#define __builtin_isgreaterequal(x, y) ((x) >= (y))
+#define __builtin_isless(x, y) ((x) < (y))
+#define __builtin_islessequal(x, y) ((x) <= (y))
+#define __builtin_islessgreater(x, y) ((x) < (y) || (x) > (y))
 EOF
     cat > "$d/compat/bits/bionic_multibyte_result.h" <<'EOF'
 /* mkexe: TCC は C23 の「型を指定した enum」を読めないので、同じ値の定義に置き換えたもの */

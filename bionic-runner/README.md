@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.87.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.87.0.README.txt`](dist/BionicRunner-1.87.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.88.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.88.0.README.txt`](dist/BionicRunner-1.88.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.87)
+## 最近の主な追加 (1.35〜1.88)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.88 | 設定の「セキュリティ」に「root のシェルで rm -rf を禁止する」を追加 (はじめからオン)。root で動いているとき (root のシェル・sudo・asroot) に、-rf・-fr・-r -f・--recursive --force などの rm (busybox rm・del・erase も) を止める。オフにするには確認画面で 10 秒待つ。mkexe の bionic 用ヘッダの補いに NAN・INFINITY・isnan などを追加 |
 | 1.87 | 独自の CPU「SPR64」を追加。`mkexe -t spr64 hello.c` で SPR64 用の実行ファイル (`.Self`) を作り、`./hello.Self` で動かせる。命令の形と ELF の印は独自、呼び出し規約は arm64 と同じなので、中から端末の bionic をそのまま呼ぶ (glibc では動かない)。C だけ。説明は native/spr/SPR64.md |
 | 1.86 | **MIPS のエミュレータを追加** (32bit・64bit・n32 の、ビッグ・リトルエンディアンの 6 つ)。Termux に無いので、QEMU 11.1.4 のソースに Termux の Android 向けの手直しを当てて NDK でビルドした (`native/build-qemu-mips.sh`)。静的リンクの MIPS のプログラムを「実行ファイル」で登録すると動く |
 | 1.85 | **`./` で動かせないときに黙って「Permission denied」になっていたのを直した**: 実行の権限が無ければ「chmod +x で付けて」と出す。内部ストレージ・SD カード (chmod +x が効かず、Android が中のプログラムを実行させない) のプログラムは、権限が無くても、アプリの中 (cache/exec) に写してから動かす |

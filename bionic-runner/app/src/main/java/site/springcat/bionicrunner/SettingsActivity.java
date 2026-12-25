@@ -177,6 +177,88 @@ public class SettingsActivity extends Activity {
                 TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
+    private boolean rmGuardBusy;
+
+    /** 「root のシェルで rm -rf を禁止する」。オフにするときは 10 秒待ってもらう */
+    private View rmGuardSwitch() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        Switch sw = new Switch(this);
+        sw.setText("root のシェルで rm -rf を禁止する");
+        sw.setTextColor(0xFFE5E7EB);
+        sw.setTextSize(14);
+        sw.setChecked(Prefs.rmRfGuard(this));
+        box.addView(sw);
+        TextView note = body("root で動いているとき (root のシェル・sudo・asroot) に、rm -rf のような「フォルダを中身ごと、"
+                + "確認なしで消す」命令を止めます (-rf・-fr・-r -f・--recursive --force、busybox rm・del・erase も)。"
+                + "端末の大事なファイルをうっかり消すのを防ぐためのものです。/system/bin/rm のように場所を書いて呼んだものや、"
+                + "スクリプトの中で別の方法で消すものは止められません。\n"
+                + "オフにするときは、10 秒待ってから決めます。次に開いたコマンドプロンプトから効きます");
+        note.setTextSize(12);
+        note.setTextColor(0x99FFFFFF);
+        box.addView(note);
+        sw.setOnCheckedChangeListener((v, on) -> {
+            if (rmGuardBusy) return;
+            if (on) {
+                setRmGuard(true);
+                toast("次に開いたコマンドプロンプトから、rm -rf を止めます");
+                return;
+            }
+            // すぐにはオフにしない。いったんオンに戻し、10 秒待ってから決めてもらう
+            rmGuardBusy = true;
+            sw.setChecked(true);
+            rmGuardBusy = false;
+            confirmRmGuardOff(sw);
+        });
+        return box;
+    }
+
+    private void setRmGuard(boolean on) {
+        Prefs.setRmRfGuard(this, on);
+        // sudo などが読み直す設定ファイルも、すぐに書き直しておく
+        final android.content.Context app = getApplicationContext();
+        worker.execute(() -> MainActivity.writeShellRc(app));
+    }
+
+    private void confirmRmGuardOff(Switch sw) {
+        final int[] left = {10};
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("rm -rf の禁止をオフにしますか?")
+                .setMessage("オフにすると、root のシェルで rm -rf (フォルダを中身ごと、確認なしで消す) が使えるようになります。"
+                        + "場所を間違えると、端末の大事なファイルが消えて元に戻せなくなることがあります。\n"
+                        + "よく考えるために、10 秒たつまで「オフにする」は押せません。")
+                .setNegativeButton("やめる (オンのまま)", null)
+                .setPositiveButton("オフにする (10)", (d, w) -> {
+                    setRmGuard(false);
+                    rmGuardBusy = true;
+                    sw.setChecked(false);
+                    rmGuardBusy = false;
+                    toast("次に開いたコマンドプロンプトから、rm -rf を止めなくなります");
+                })
+                .create();
+        final Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                if (!dlg.isShowing()) return;
+                Button ok = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
+                left[0]--;
+                if (left[0] > 0) {
+                    ok.setText("オフにする (" + left[0] + ")");
+                    ui.postDelayed(this, 1000);
+                } else {
+                    ok.setText("オフにする");
+                    ok.setEnabled(true);
+                }
+            }
+        };
+        dlg.setOnShowListener(d -> {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            ui.postDelayed(tick, 1000);
+        });
+        dlg.setOnDismissListener(d -> ui.removeCallbacks(tick));
+        dlg.show();
+    }
+
     private void toast(String text) {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
@@ -851,6 +933,8 @@ public class SettingsActivity extends Activity {
         col.addView(yaraBox);
         col.addView(boxButton("YARA ルール (.yar) を追加",
                 v -> openTerminal(MainActivity.ACTION_PICK_EXEC)));
+
+        col.addView(rmGuardSwitch());
 
         col.addView(heading("自動操作と画面上の表示"));
         Switch control = new Switch(this);

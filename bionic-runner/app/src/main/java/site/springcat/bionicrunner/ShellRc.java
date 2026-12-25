@@ -10,7 +10,42 @@ final class ShellRc {
     }
 
     static String text() {
-        return ""
+        return text(true);
+    }
+
+    /**
+     * rm -rf を止める部分。root として動いているとき (root のシェル・sudo・asroot) に、
+     * 中身ごと (-r・-R・--recursive) と強制 (-f・--force) を一緒に付けた rm を断る。
+     * うっかり消すのを防ぐためのもので、/system/bin/rm のように場所を書いて呼ぶと止まらない
+     */
+    private static String rmRfGuard(boolean on) {
+        if (!on)
+            return "unset -f rm busybox toybox _br_rmrf 2>/dev/null\n";
+        return "unalias rm busybox toybox 2>/dev/null\n"
+                + "_br_rmrf() {\n"
+                + "  [ \"$(id -u 2>/dev/null)\" = 0 ] || return 1\n"
+                + "  _brr=0; _brf=0\n"
+                + "  for _bra in \"$@\"; do\n"
+                + "    case \"$_bra\" in\n"
+                + "      --) break;;\n"
+                + "      --recursive) _brr=1;;\n"
+                + "      --force) _brf=1;;\n"
+                + "      --*) ;;\n"
+                + "      -*) case \"$_bra\" in *[rR]*) _brr=1;; esac; case \"$_bra\" in *f*) _brf=1;; esac;;\n"
+                + "    esac\n"
+                + "  done\n"
+                + "  [ $_brr = 1 ] && [ $_brf = 1 ] || return 1\n"
+                + "  echo 'rm: root のシェルでは rm -rf (フォルダを中身ごと、確認なしで消す) を止めています。' >&2\n"
+                + "  echo '    消すときは -f を外すか (rm -r)、設定の「root のシェルで rm -rf を禁止する」をオフにしてください' >&2\n"
+                + "  return 0\n"
+                + "}\n"
+                + "rm() { if _br_rmrf \"$@\"; then return 1; fi; command rm \"$@\"; }\n"
+                + "busybox() { if [ \"$1\" = rm ]; then shift; if _br_rmrf \"$@\"; then return 1; fi; set -- rm \"$@\"; fi; command busybox \"$@\"; }\n"
+                + "toybox() { if [ \"$1\" = rm ]; then shift; if _br_rmrf \"$@\"; then return 1; fi; set -- rm \"$@\"; fi; command toybox \"$@\"; }\n";
+    }
+
+    static String text(boolean rmGuard) {
+        return rmRfGuard(rmGuard)
                 // シェルが同じ名前の別名 (alias) を持っていると関数の定義が壊れるので、先に外す
                 + "unalias dir cls copy move ren del erase md rd type ver help 7z 7zz wine rundll32 2>/dev/null\n"
                 // 前の版はこれらを関数にしていた。残っていると PATH の本物より優先されるので消す
