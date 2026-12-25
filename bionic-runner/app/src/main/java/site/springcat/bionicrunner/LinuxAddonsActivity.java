@@ -411,6 +411,25 @@ public class LinuxAddonsActivity extends Activity {
                 ? "✓ アプリに同梱しています (32bit・64bit・n32、ビッグ・リトルエンディアン)"
                 : "この端末 (" + abi + ") 用は、まだありません (64bit の ARM の端末だけ)";
         list.addView(infoCard("MIPS", mips));
+        if (CpuExtra.available(this)) {
+            StringBuilder names = new StringBuilder();
+            for (String[] t : CpuExtra.TOOLS) names.append(names.length() > 0 ? "・" : "").append(t[1]);
+            boolean in = CpuExtra.installed(this);
+            boolean old = CpuExtra.outdated(this);
+            list.addView(card("Termux に無い CPU (18 種類)",
+                    "QEMU を自分でビルドしたもの: " + names + "。アプリの中に圧縮して入っていて、入れると広げます"
+                            + " (インターネットからは取りません)。",
+                    old ? "アプリを新しくしたので、入れ直してください (押すと入れ直します)"
+                            : in ? "✓ 入っています (約 " + CpuExtra.MEGABYTES + "MB)"
+                            : "入れると 約 " + CpuExtra.MEGABYTES + "MB 使います",
+                    in && !old, true, x -> {
+                        if (in && !old) confirmCpuExtraRemove();
+                        else beginJob("Termux に無い CPU のエミュレータを入れる", app -> {
+                            CpuExtra.install(app);
+                            return "完了しました: 18 個のエミュレータを入れました";
+                        });
+                    }));
+        }
         boolean spr32 = new java.io.File(getApplicationInfo().nativeLibraryDir, "libsprvm32.so").isFile();
         list.addView(infoCard("SPR64・SPR32 (Bionic Runner 独自の CPU)",
                 (arm64 ? "✓ SPR64 はアプリに同梱しています" : "SPR64 は 64bit の ARM の端末だけです")
@@ -461,6 +480,19 @@ public class LinuxAddonsActivity extends Activity {
                     int n = Emu.rewriteWrappers(app);
                     return "完了しました: " + p.title + " のプログラムを動かせます"
                             + (n > 0 ? " (登録済みの " + n + " 個も使えるようにしました)" : "");
+                }))
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
+    private void confirmCpuExtraRemove() {
+        new AlertDialog.Builder(this)
+                .setTitle("Termux に無い CPU (18 種類)")
+                .setMessage("広げた 18 個のエミュレータを削除します (アプリの中の圧縮したものは残るので、いつでも入れ直せます)。"
+                        + "これらの CPU 用に登録したプログラムは、入れ直すまで動かなくなります。")
+                .setPositiveButton("削除", (d, w) -> beginJob("Termux に無い CPU のエミュレータを削除", app -> {
+                    CpuExtra.remove(app);
+                    return "完了しました: 削除しました";
                 }))
                 .setNegativeButton("キャンセル", null)
                 .show();

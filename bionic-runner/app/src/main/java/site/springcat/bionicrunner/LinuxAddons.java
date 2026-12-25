@@ -110,6 +110,8 @@ final class LinuxAddons {
      * スクリプトを /usr/local/bin/dotnet に置く (PATH で /usr/bin より先に見つかる)
      */
     private static final String DOTNET_WRAPPER = "/usr/local/bin/dotnet";
+    /** DOSBox Staging を、アプリの X11 の画面で動く設定 (ソフトウェアの描画・マウスなし) で起動する包み */
+    private static final String DOSBOX_WRAPPER = "/usr/local/bin/dosbox";
 
     /**
      * Alpine の OpenJDK は java だけを /usr/bin に置き、javac などは JDK の場所にしかないので、
@@ -219,10 +221,23 @@ final class LinuxAddons {
             new Addon("thunar", "Thunar (ファイルマネージャ)",
                     "Xfce のファイルマネージャ。PCManFM より機能が多めです。/sdcard が端末の内部ストレージです。",
                     "thunar", 13, "Thunar (files)", "thunar", null, null),
+            // Alpine 3.25 には「dosbox」というパッケージが無く (後継の dosbox-staging が「dosbox」の名前も名乗るが、
+            // apk add dosbox は「どれか選んでください」で失敗する)、dosbox-staging を入れる。
+            // dosbox-staging は OpenGL (GLX) と、マウスの「相対モード」を使おうとして、アプリの X11 の画面では
+            // 起動できずに止まるので、/usr/local/bin/dosbox の包みで、ソフトウェアの描画・マウスなしにして動かす
             new Addon("dosbox", "DOSBox (昔の PC のゲーム)",
-                    "MS-DOS の昔のゲームやソフトを動かします。音は出ません。ゲームのファイルは /sdcard に置き、"
-                            + "DOSBox の中で mount c /sdcard/dos のようにして使います。",
-                    "dosbox", 23, "DOSBox (DOS games)", "dosbox", null, null),
+                    "MS-DOS の昔のゲームやソフトを動かします (DOSBox Staging)。音は出ません。マウスは使えません "
+                            + "(この画面ではマウスを捕まえられず、DOSBox が止まるため)。ゲームのファイルは /sdcard に置き、"
+                            + "DOSBox の中で mount c /sdcard/dos のようにして使います。.com・.exe はエクスプローラーから"
+                            + "そのまま開けます。",
+                    "dosbox-staging", 100, "DOSBox (DOS games)", "dosbox",
+                    "mkdir -p /usr/local/bin && printf '%s\\n' '#!/bin/sh'"
+                            + " '# Bionic Runner: DOSBox Staging を、アプリの X11 の画面で動く設定で起動する'"
+                            + " 'export SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy'"
+                            + " 'exec /usr/bin/dosbox -set \"sdl output=texture\" -set \"sdl texture_renderer=software\"'"
+                            + "' -set \"mouse mouse_capture=nomouse\" \"$@\"' > " + DOSBOX_WRAPPER
+                            + " && chmod 755 " + DOSBOX_WRAPPER,
+                    DOSBOX_WRAPPER),
             new Addon("cli", "端末の道具 (neovim・htop・tmux)",
                     "コマンドで使う道具: 文字を書く neovim (nvim)、動いているものを見る htop、端末を分ける tmux。"
                             + "コマンドプロンプトから linux nvim のように使います。",

@@ -18,6 +18,9 @@ import java.io.IOException;
  *    端末の bionic の関数をそのまま呼ぶので、Android の上でしか動かない (「完全 bionic」)
  *  - MIPS (32bit / 64bit / n32、ビッグ・リトルエンディアン): qemu-mips など 6 つ。Termux には無いので、
  *    Termux の Android 向けの手直しを当てて自分でビルドしたもの (native/build-qemu-mips.sh)
+ *  - そのほか Termux に無いもの (1.94): ppc64le・LoongArch64・s390x・SPARC (32bit / v8plus / 64bit)・Alpha・
+ *    HP PA-RISC・SuperH (SH-4)・MicroBlaze・OpenRISC・Xtensa・Hexagon・ビッグエンディアンの ARM。
+ *    MIPS と同じ作り方 (native/build-qemu-extra.sh)
  * 命令を 1 つずつ端末の CPU の命令に置き換えながら実行する。本体が使う共有ライブラリは
  * assets/qemu/arm64-v8a.zip (fetch-qemu.sh が用意する)。エミュレータは 64bit の ARM 端末用だけを同梱している。
  * ほかの端末 (x86_64 など) では、追加機能の「CPU エミュレータ」でダウンロードしたもの ({@link CpuPacks}) を使う。
@@ -60,6 +63,25 @@ final class Emu {
             {8, false, false, "libqemumipsel.so", "MIPS (32bit、リトルエンディアン)"},
             {8, true, true, "libqemumips64.so", "MIPS64"},
             {8, true, false, "libqemumips64el.so", "MIPS64 (リトルエンディアン)"},
+            // 1.94: Termux に無い CPU も、MIPS と同じように自分でビルドしたもの (native/build-qemu-extra.sh)
+            {21, true, false, "libqemuppc64le.so", "PowerPC64 (リトルエンディアン、ppc64le)"},
+            {258, true, false, "libqemuloongarch64.so", "LoongArch64 (Loongson)"},
+            {22, true, true, "libqemus390x.so", "IBM の s390x"},
+            {2, false, true, "libqemusparc.so", "SPARC (32bit)"},
+            {18, false, true, "libqemusparc32plus.so", "SPARC (32bit、v8plus)"},
+            {43, true, true, "libqemusparc64.so", "SPARC64"},
+            {0x9026, true, false, "libqemualpha.so", "Alpha"},
+            {15, false, true, "libqemuhppa.so", "HP PA-RISC"},
+            {42, false, false, "libqemush4.so", "SuperH (SH-4)"},
+            {42, false, true, "libqemush4eb.so", "SuperH (SH-4、ビッグエンディアン)"},
+            {189, false, true, "libqemumicroblaze.so", "MicroBlaze"},
+            {189, false, false, "libqemumicroblazeel.so", "MicroBlaze (リトルエンディアン)"},
+            {92, false, true, "libqemuor1k.so", "OpenRISC (or1k)"},
+            {94, false, false, "libqemuxtensa.so", "Xtensa"},
+            {94, false, true, "libqemuxtensaeb.so", "Xtensa (ビッグエンディアン)"},
+            {164, false, false, "libqemuhexagon.so", "Qualcomm Hexagon"},
+            {40, false, true, "libqemuarmeb.so", "32bit の ARM (ビッグエンディアン)"},
+            {183, true, true, "libqemuaarch64be.so", "64bit の ARM (ビッグエンディアン)"},
             {ElfInfo.EM_SPR64, true, false, "libsprvm.so", "SPR64 (Bionic Runner 独自の CPU)"},
             {ElfInfo.EM_SPR32, false, false, "libsprvm32.so", "SPR32 (Bionic Runner 独自の CPU、32bit)"},
     };
@@ -87,6 +109,10 @@ final class Emu {
     /** その CPU 用のエミュレータを追加機能で入れられるなら、その案内 (無ければ "") */
     static String downloadHint(ElfInfo info) {
         String t = tool(info);
+        if (CpuExtra.has(t)) {
+            return "\n追加機能 →「CPU エミュレータ」→「Termux に無い CPU (18 種類)」を入れると、"
+                    + "エミュレータを通して動かせます (静的リンクのもの。64bit の ARM の端末だけ)。";
+        }
         if (t == null || CpuPacks.termuxArch() == null) return "";
         for (CpuPacks.Pack p : CpuPacks.ALL) {
             if (p.tool.equals(t)) {
@@ -136,6 +162,8 @@ final class Emu {
         if (t == null) return null;
         File f = new File(c.getApplicationInfo().nativeLibraryDir, t);
         if (f.isFile()) return f;
+        f = CpuExtra.tool(c, t);
+        if (f != null) return f;
         f = CpuPacks.tool(c, t);
         return f.isFile() ? f : null;
     }
@@ -246,15 +274,18 @@ final class Emu {
         }
         // x86_64 は、まず Box64 で (使えなければ、下の QEMU へ進む)
         if (Box64.isX8664(info)) sb.append(Box64.launchLines(c, real));
-        if (downloaded(c, info)) {
-            // 追加機能でダウンロードしたもの。Android 10 以降は Android のローダに読み込ませる (CpuPacks.runPrefix)
+        boolean extra = CpuExtra.tool(c, tool(info)) != null;
+        if (extra || downloaded(c, info)) {
+            // 追加機能で入れたもの。Android 10 以降は Android のローダに読み込ませる (CpuPacks.runPrefix)。
+            // Termux に無い CPU 用 (CpuExtra) は、同梱の QEMU と同じライブラリを使う
             String pre = CpuPacks.runPrefix();
-            sb.append("Q=").append(MainActivity.sq(CpuPacks.tool(c, tool(info)).getAbsolutePath())).append("\n")
+            sb.append("Q=").append(MainActivity.sq(toolFile(c, tool(info)).getAbsolutePath())).append("\n")
                     .append("if [ ! -f \"$Q\" ]; then\n")
                     .append("  echo 'この CPU 用のエミュレータが削除されています。追加機能の「CPU エミュレータ」で入れ直してください' >&2\n")
                     .append("  exit 126\n")
                     .append("fi\n")
-                    .append("export LD_LIBRARY_PATH=").append(MainActivity.sq(CpuPacks.libDir(c).getAbsolutePath()))
+                    .append("export LD_LIBRARY_PATH=").append(MainActivity.sq(
+                            (extra ? libDir(c) : CpuPacks.libDir(c)).getAbsolutePath()))
                     .append("\n");
             sb.append("R=").append(pre.isEmpty() ? "" : MainActivity.sq(pre)).append("\n");
         } else {

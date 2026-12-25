@@ -222,6 +222,8 @@ public final class ElfInfo {
 
     /** ELF の e_machine を Android の ABI 名に直す。対応外は null */
     public String abi() {
+        // ビッグエンディアンの ARM (armeb・aarch64_be) は、Android の ABI には無い (エミュレータで動かす)
+        if (bigEndian && (machine == 40 || machine == 183)) return null;
         switch (machine) {
             case 3: return "x86";
             case 40: return "armeabi-v7a";
@@ -269,8 +271,20 @@ public final class ElfInfo {
             case 20: return "PowerPC" + (bigEndian ? "" : " (リトルエンディアン)");
             case 21: return "PowerPC64" + (bigEndian ? "" : " (リトルエンディアン、ppc64le)");
             case 243: return "RISC-V (32bit)";
-            case 22: return "s390";
-            case 258: return "LoongArch";
+            case 22: return "IBM の s390x";
+            case 258: return "LoongArch" + (is64 ? "64" : "32");
+            case 40: return "32bit の ARM (ビッグエンディアン)";
+            case 183: return "64bit の ARM (ビッグエンディアン)";
+            case 2: return "SPARC (32bit)";
+            case 18: return "SPARC (32bit、v8plus)";
+            case 43: return "SPARC64";
+            case 0x9026: return "Alpha";
+            case 15: return "HP PA-RISC" + (is64 ? " (64bit)" : "");
+            case 42: return "SuperH (SH-4" + (bigEndian ? "、ビッグエンディアン" : "") + ")";
+            case 189: return "MicroBlaze" + (bigEndian ? "" : " (リトルエンディアン)");
+            case 92: return "OpenRISC (or1k)";
+            case 94: return "Xtensa" + (bigEndian ? " (ビッグエンディアン)" : "");
+            case 164: return "Qualcomm Hexagon";
             default: return "不明なCPU (e_machine=" + machine + ")";
         }
     }

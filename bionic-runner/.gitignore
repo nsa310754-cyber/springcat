@@ -31,6 +31,8 @@ app/src/main/assets/run/typescript-LICENSE.txt
 # fetch-qemu.sh が取得する CPU エミュレータ (qemu-arm) とそのライブラリ
 app/src/main/assets/qemu/
 app/src/main/jniLibs/arm64-v8a/libqemu*.so
+# native/build-qemu-extra.sh が作る、Termux に無い CPU 用の QEMU
+app/src/main/assets/cpu-extra.zip
 native/bash-build/
 native/curl-build/
 native/proot-build/
