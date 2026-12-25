@@ -14,6 +14,8 @@ import java.io.IOException;
  *  - RISC-V (64bit / 32bit): qemu-riscv64・qemu-riscv32
  *  - PowerPC (32bit / 64bit。どちらもビッグエンディアン): qemu-ppc・qemu-ppc64
  *  - m68k (68000 系): qemu-m68k
+ *  - MIPS (32bit / 64bit / n32、ビッグ・リトルエンディアン): qemu-mips など 6 つ。Termux には無いので、
+ *    Termux の Android 向けの手直しを当てて自分でビルドしたもの (native/build-qemu-mips.sh)
  * 命令を 1 つずつ端末の CPU の命令に置き換えながら実行する。本体が使う共有ライブラリは
  * assets/qemu/arm64-v8a.zip (fetch-qemu.sh が用意する)。エミュレータは 64bit の ARM 端末用だけを同梱している。
  *
@@ -50,9 +52,17 @@ final class Emu {
             {20, false, true, "libqemuppc.so", "PowerPC (32bit)"},
             {21, true, true, "libqemuppc64.so", "PowerPC64 (ビッグエンディアン)"},
             {4, false, true, "libqemum68k.so", "m68k (68000 系)"},
+            {8, false, true, "libqemumips.so", "MIPS (32bit)"},
+            {8, false, false, "libqemumipsel.so", "MIPS (32bit、リトルエンディアン)"},
+            {8, true, true, "libqemumips64.so", "MIPS64"},
+            {8, true, false, "libqemumips64el.so", "MIPS64 (リトルエンディアン)"},
     };
+    /** MIPS の n32 (e_flags で見分ける。表は 32bit の MIPS と同じ形なので別に持つ) */
+    private static final Object[] MIPS_N32 = {8, false, true, "libqemumipsn32.so", "MIPS (n32)"};
+    private static final Object[] MIPS_N32_EL = {8, false, false, "libqemumipsn32el.so", "MIPS (n32、リトルエンディアン)"};
 
     private static Object[] row(ElfInfo info) {
+        if (info.isMipsN32()) return info.bigEndian ? MIPS_N32 : MIPS_N32_EL;
         for (Object[] r : TABLE) {
             if ((Integer) r[0] == info.machine && (Boolean) r[1] == info.is64
                     && (Boolean) r[2] == info.bigEndian) {

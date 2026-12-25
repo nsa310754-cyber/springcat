@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.85.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.85.0.README.txt`](dist/BionicRunner-1.85.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.86.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.86.0.README.txt`](dist/BionicRunner-1.86.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.85)
+## 最近の主な追加 (1.35〜1.86)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.86 | **MIPS のエミュレータを追加** (32bit・64bit・n32 の、ビッグ・リトルエンディアンの 6 つ)。Termux に無いので、QEMU 11.1.4 のソースに Termux の Android 向けの手直しを当てて NDK でビルドした (`native/build-qemu-mips.sh`)。静的リンクの MIPS のプログラムを「実行ファイル」で登録すると動く |
 | 1.85 | **`./` で動かせないときに黙って「Permission denied」になっていたのを直した**: 実行の権限が無ければ「chmod +x で付けて」と出す。内部ストレージ・SD カード (chmod +x が効かず、Android が中のプログラムを実行させない) のプログラムは、権限が無くても、アプリの中 (cache/exec) に写してから動かす |
 | 1.84 | **エクスプローラーで、Linux のフォルダ一式の中にファイル・フォルダを作れるように**: Android に本物がある /etc・/bin・/tmp・/mnt なども、本物の中身と一式の中身 (files/fhs) を合わせて見せ、新しく作るもの・貼り付けるものは一式の側に入る (コマンドプロンプトの重ね合わせと同じ)。本物のファイルは今までどおり閲覧のみ |
 | 1.83 | **`./` での実行を広げた**: 静的リンクのプログラムは proot (lib/ にあるので実行できる) に読み込ませる。musl (Alpine など) 用は Linux 環境の musl を使って proot で動かす (/data・/storage・/system はそのままの場所)。動かせないとき (別の CPU 用・glibc の準備中・Linux 環境が無い) は、理由と直し方を 1 行出す (`nohup ./xm` の「No such file or directory」だけで分からなかったのを直した) |
@@ -420,9 +421,10 @@ APK もインストールできるアプリ。
 - **ほかの CPU 用の Linux のプログラム** — Termux が Android 用にビルドしているユーザーモードの
   CPU エミュレータ (QEMU) をすべて同梱し、端末の CPU では直接動かないプログラムを挟んで動かす。
   対応: 32bit の ARM・PC 用の x86_64 / x86 (i386)・RISC-V (64bit / 32bit)・PowerPC (32bit)・
-  PowerPC64 (ビッグエンディアン)・m68k。動かせるのは静的リンクの ELF と、glibc を動的リンクした ELF
+  PowerPC64 (ビッグエンディアン)・m68k・MIPS (32bit / 64bit / n32、ビッグ・リトルエンディアン)。動かせるのは静的リンクの ELF と、glibc を動的リンクした ELF
   (同梱の glibc がある ARM・x86_64・x86 のみ)。その CPU 用の Android 向け (bionic) は動かない。
-  ppc64le (リトルエンディアンの PowerPC64) と MIPS は、Termux にエミュレータが無いので対応していない。
+  MIPS は Termux にエミュレータが無いので、Termux の Android 向けの手直しを当てて自分でビルドした
+  (`native/build-qemu-mips.sh`)。ppc64le (リトルエンディアンの PowerPC64) は対応していない。
 - **「inaccessible or not found」の対策** — Android のシェルは、コマンドが見つからないときも実行できない
   ときも同じこの文言を出すので、原因が分からない。そこで:
   - 登録するスクリプトを Android で動く形に直す: 1 行目の `#!/bin/bash`・`#!/usr/bin/env python3` などを
@@ -1355,7 +1357,7 @@ APK もインストールできるアプリ。
 - 同梱以外の共有ライブラリ (libz, libssl など) が要る glibc バイナリ。必要な `.so` を
   `files/glibc/<ABI>/lib` に root で置けば読み込まれる。
 - glibc 2.44 より新しい環境でビルドした glibc バイナリ。
-- 端末と CPU が違うバイナリのうち、エミュレータの無い CPU 用 (MIPS・ppc64le など)。
+- 端末と CPU が違うバイナリのうち、エミュレータの無い CPU 用 (ppc64le・s390・LoongArch など)。
 - ARM64 の仮想マシンで、PC (x86_64) 用だけの ISO や、Raspberry Pi 専用のイメージなど UEFI でない形の OS
   (ARM64 の UEFI で起動できる ISO だけ)。仮想 CPU は、今のところ 2 個まで (それより多いと起動の途中で止まる端末がある)。
 - コマンドプロンプトでの、1 文字単位のキー入力 (`vi` や `top` の操作など)。画面は全画面モードで

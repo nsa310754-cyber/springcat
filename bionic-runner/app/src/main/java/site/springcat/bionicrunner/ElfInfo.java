@@ -33,6 +33,8 @@ public final class ElfInfo {
     /** バイトの並び順が大きい桁から (ビッグエンディアン)。PowerPC や m68k の多く */
     public boolean bigEndian;
     public int machine;
+    /** ELF の e_flags (MIPS の n32 などの見分けに使う) */
+    public int flags;
     /** PT_INTERP の中身 (動的リンクのローダのパス)。無ければ null */
     public String interpreter;
     /** スクリプトの #! 行 */
@@ -75,6 +77,7 @@ public final class ElfInfo {
             info.bigEndian = !le;
             int type = u16(h, 16, le);
             info.machine = u16(h, 18, le);
+            info.flags = (int) (info.is64 ? u32(h, 48, le) : u32(h, 36, le));
 
             long phoff;
             int phentsize, phnum;
@@ -229,12 +232,17 @@ public final class ElfInfo {
         }
     }
 
+    /** MIPS の n32 (64bit の CPU 用の、32bit の ELF) か。e_flags の EF_MIPS_ABI2 */
+    public boolean isMipsN32() {
+        return machine == 8 && !is64 && (flags & 0x20) != 0;
+    }
+
     public String machineName() {
         String abi = abi();
         if (abi != null) return abi;
         switch (machine) {
             case 4: return "m68k (68000 系)";
-            case 8: return "MIPS";
+            case 8: return "MIPS" + (is64 ? "64" : isMipsN32() ? " (n32)" : "") + (bigEndian ? "" : " (リトルエンディアン)");
             case 20: return "PowerPC" + (bigEndian ? "" : " (リトルエンディアン)");
             case 21: return "PowerPC64" + (bigEndian ? "" : " (リトルエンディアン、ppc64le)");
             case 243: return "RISC-V (32bit)";
