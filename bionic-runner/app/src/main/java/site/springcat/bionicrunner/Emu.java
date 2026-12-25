@@ -59,6 +59,7 @@ final class Emu {
             {8, true, true, "libqemumips64.so", "MIPS64"},
             {8, true, false, "libqemumips64el.so", "MIPS64 (リトルエンディアン)"},
             {ElfInfo.EM_SPR64, true, false, "libsprvm.so", "SPR64 (Bionic Runner 独自の CPU)"},
+            {ElfInfo.EM_SPR32, false, false, "libsprvm32.so", "SPR32 (Bionic Runner 独自の CPU、32bit)"},
     };
     /** MIPS の n32 (e_flags で見分ける。表は 32bit の MIPS と同じ形なので別に持つ) */
     private static final Object[] MIPS_N32 = {8, false, true, "libqemumipsn32.so", "MIPS (n32)"};
@@ -119,7 +120,13 @@ final class Emu {
     /** エミュレータ経由なら実行できるか */
     static boolean supports(Context c, ElfInfo info, String[] supportedAbis) {
         return isForeign(info, supportedAbis) && available(c, info)
-                && (info.isSpr64() || info.kind == ElfInfo.Kind.STATIC || Glibc.supports(info));
+                && (info.isSpr64() || (info.isSpr32() && has32Bit())
+                    || info.kind == ElfInfo.Kind.STATIC || Glibc.supports(info));
+    }
+
+    /** 32bit の Android のプログラムを動かせる端末か (SPR32 は端末の 32bit の bionic を使う) */
+    static boolean has32Bit() {
+        return android.os.Build.SUPPORTED_32_BIT_ABIS.length > 0 && new File("/system/bin/linker").exists();
     }
 
     /** エミュレータで動かすプログラムの本体の置き場所 (bin には起動スクリプトを置く) */
@@ -138,7 +145,7 @@ final class Emu {
 
     /** エミュレータのライブラリと、(glibc 用なら) 32bit 用の glibc を展開する。UI スレッド以外で呼ぶ */
     static void ensureInstalled(Context c, ElfInfo info) throws IOException {
-        if (info.isSpr64()) return; // sprvm は lib/ にあるものだけで動く
+        if (info.isSpr()) return; // sprvm・sprvm32 は lib/ にあるものだけで動く
         if (qemuAvailable(c, info)) {
             Glibc.installAsset(c, "qemu", HOST_ABI, new File(libDir(c), "libglib-2.0.so.0"));
         }
@@ -193,9 +200,16 @@ final class Emu {
     static String launchLines(Context c, ElfInfo info, File realBinary) {
         String real = MainActivity.sq(realBinary.getAbsolutePath());
         StringBuilder sb = new StringBuilder();
-        if (info.isSpr64()) {
-            // SPR64: sprvm が読んで動かす。中のプログラムは端末の bionic をそのまま使う
-            return sb.append("V=\"$BR_NATIVE/libsprvm.so\"\n")
+        if (info.isSpr()) {
+            // SPR64・SPR32: sprvm・sprvm32 が読んで動かす。中のプログラムは端末の bionic をそのまま使う
+            if (info.isSpr32()) {
+                // sprvm32 は 32bit。読み込ませる補助 (/root・/opt 用の libbrpath) も 32bit 版にする
+                sb.append("case \"${LD_PRELOAD:-}\" in *libbrpath.so*)\n")
+                        .append("  if [ -e \"$BR_NATIVE/libbrpath32.so\" ]; then export LD_PRELOAD=\"$BR_NATIVE/libbrpath32.so\";"
+                                + " else unset LD_PRELOAD; fi;;\n")
+                        .append("esac\n");
+            }
+            return sb.append("V=\"$BR_NATIVE/").append(tool(info)).append("\"\n")
                     .append("if [ ! -x \"$V\" ]; then\n")
                     .append("  echo 'このプログラムは Bionic Runner のコマンドプロンプトから実行してください' >&2\n")
                     .append("  exit 126\n")

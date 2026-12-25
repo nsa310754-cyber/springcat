@@ -6,6 +6,8 @@
 #              またはアプリの「プログラムを追加」で登録)
 #   spr64 用 : Bionic Runner 独自の CPU「SPR64」の実行ファイル。同梱の sprvm が命令を読んで動かす。
 #              中から端末の bionic (Android の libc) をそのまま呼ぶので、Android の上でだけ動く
+#   spr32 用 : SPR64 の 32bit 版「SPR32」の実行ファイル。同梱の sprvm32 が動かし、端末の 32bit の bionic を呼ぶ。
+#              32bit のプログラムを動かせる端末 (/system/bin/linker がある端末) でだけ動く
 #
 # コンパイラは TCC (Tiny C Compiler、アプリに同梱。native/build-tcc.sh でビルド)。C 言語 (C99 と C11 の
 # 多く) に対応。C++ は使えない。
@@ -25,6 +27,8 @@ TCC_BIONIC=${MKEXE_TCC_BIONIC:-${BR_NATIVE:-}/libtccbionic.so}
 TCC_GLIBC=${MKEXE_TCC_GLIBC:-${BR_NATIVE:-}/libtccglibc.so}
 TCC_SPR64=${MKEXE_TCC_SPR64:-${BR_NATIVE:-}/libtccspr64.so}
 SPRVM=${MKEXE_SPRVM:-${BR_NATIVE:-}/libsprvm.so}
+TCC_SPR32=${MKEXE_TCC_SPR32:-${BR_NATIVE:-}/libtccspr32.so}
+SPRVM32=${MKEXE_SPRVM32:-${BR_NATIVE:-}/libsprvm32.so}
 WORKTMP=${TMPDIR:-$MKEXE_HOME/tmp}/mkexe.$$
 TERMUX_REPO=https://packages.termux.dev/apt/termux-main
 DEBIAN_REPO=https://deb.debian.org/debian
@@ -47,8 +51,10 @@ mkexe — C のソースから bionic 用・glibc 用の実行ファイルを作
       -t bionic   Android 用 (既定)。できたものは ./名前 で実行できる
       -t glibc    Linux (glibc) 用。mkexe run 名前 で実行するか、アプリに登録する
       -t spr64    独自の CPU「SPR64」用。mkexe run 名前 で実行する (端末の bionic を使う)
+      -t spr32    独自の CPU「SPR32」(SPR64 の 32bit 版) 用。32bit のプログラムを動かせる端末だけ
       -o 名前     出力するファイルの名前 (既定: 最初のソースの名前から .c を除いたもの)。
-                  名前には種類の拡張子が付く: bionic 用は .Belf、glibc 用は .Gelf、SPR64 用は .Self
+                  名前には種類の拡張子が付く: bionic 用は .Belf、glibc 用は .Gelf、SPR64 用は .Self、
+                  SPR32 用は .Self32
       -r          できたらすぐ実行する
       そのほか -O2 -Wall -DNAME=値 -Iフォルダ -lライブラリ などは、そのままコンパイラへ渡す
   mkexe run 名前 [引数...]       作った実行ファイルを動かす (glibc 用は同梱の glibc で)
@@ -65,6 +71,7 @@ mkexe — C のソースから bionic 用・glibc 用の実行ファイルを作
   mkexe -t glibc hello.c         → hello.Gelf (glibc 用)
   mkexe run hello.Gelf
   mkexe -t spr64 -r hello.c      → hello.Self (SPR64 用) を作ってすぐ実行
+  mkexe -t spr32 -r hello.c      → hello.Self32 (SPR32 用) を作ってすぐ実行
 EOF
 }
 
@@ -93,6 +100,7 @@ compiler() {
     case $1 in
         glibc) printf '%s' "$TCC_GLIBC" ;;
         spr64) printf '%s' "$TCC_SPR64" ;;
+        spr32) printf '%s' "$TCC_SPR32" ;;
         *) printf '%s' "$TCC_BIONIC" ;;
     esac
 }
@@ -208,8 +216,9 @@ pkg_version() { awk -v want="$2" '/^Package: /{p=$2} /^Version: /{ if (p == want
 prepare() { # 形式
     local v=$1 d=$MKEXE_HOME/$1
     check_compiler "$v"
-    if [ "$v" = spr64 ]; then
-        # SPR64 は呼び出し規約もデータの形も arm64 の Android と同じなので、bionic 用のヘッダを使う
+    if [ "$v" = spr64 ] || [ "$v" = spr32 ]; then
+        # SPR64 は呼び出し規約もデータの形も arm64 の Android と同じなので、bionic 用のヘッダを使う。
+        # SPR32 は 32bit の ARM の Android と同じ。同じヘッダ一式の中の arm-linux-androideabi を使う
         if [ ! -f "$MKEXE_HOME/bionic/VERSION" ]; then
             need_tools
             mkdir -p "$MKEXE_HOME"
@@ -218,10 +227,10 @@ prepare() { # 形式
         bionic_compat "$MKEXE_HOME/bionic"
         mkdir -p "$d/lib" "$d/crt"
         rm -rf -- "$d/include" "$d/sysroot"
-        ln -s "$SUPPORT/spr64/include" "$d/include"
+        ln -s "$SUPPORT/$v/include" "$d/include"
         ln -s "$MKEXE_HOME/bionic/sysroot" "$d/sysroot"
-        ln -sf "$SUPPORT/spr64/libtcc1.a" "$d/lib/libtcc1.a"
-        ln -sf "$SUPPORT/spr64/sprcrt1.o" "$d/crt/sprcrt1.o"
+        ln -sf "$SUPPORT/$v/libtcc1.a" "$d/lib/libtcc1.a"
+        ln -sf "$SUPPORT/$v/sprcrt1.o" "$d/crt/sprcrt1.o"
         return 0
     fi
     if [ ! -f "$d/VERSION" ]; then
@@ -289,13 +298,17 @@ EOF
 
 # ------------------------------------------------------------------ 実行ファイルの形式
 
-# ELF の頭を読んで "bionic" / "glibc" / "spr64" / "static" / "other" / "notelf" を返す
+# ELF の頭を読んで "bionic" / "glibc" / "spr64" / "spr32" / "static" / "other" / "notelf" を返す
 elf_kind() {
     local f=$1 magic
     magic=$(head -c 4 "$f" 2>/dev/null | od -An -c | tr -d ' \n')
     [ "$magic" = '177ELF' ] || { printf notelf; return; }
     # e_machine (18 バイト目から 2 バイト) が 0x5350 なら SPR64
-    if [ "$(od -An -tx1 -j18 -N2 "$f" | tr -d ' \n')" = 5053 ]; then printf spr64
+    local em
+    em=$(od -An -tx1 -j18 -N2 "$f" | tr -d ' \n')
+    # 0x5351 なら SPR32
+    if [ "$em" = 5053 ]; then printf spr64
+    elif [ "$em" = 5153 ]; then printf spr32
     elif grep -aq '/system/bin/linker64' "$f"; then printf bionic
     elif grep -aq '/lib/ld-linux-aarch64.so.1' "$f"; then printf glibc
     elif grep -aq 'ld-linux\|ld-musl' "$f"; then printf other
@@ -308,6 +321,17 @@ glibc_dir() {
     if [ -x "$app/ld-linux-aarch64.so.1" ]; then printf '%s' "$app"; return; fi
     if [ -f "$MKEXE_HOME/glibc/lib/ld-linux-aarch64.so.1" ]; then printf '%s' "$MKEXE_HOME/glibc/lib"; return; fi
     printf ''
+}
+
+# この端末が 32bit のプログラム (armeabi-v7a) を動かせるか
+has32() {
+    local a
+    if command -v getprop >/dev/null 2>&1; then
+        a=$(getprop ro.product.cpu.abilist32 2>/dev/null)
+        [ -n "$a" ] && [ -e /system/bin/linker ]
+    else
+        [ -e /system/bin/linker ]
+    fi
 }
 
 run_exe() { # ファイル [引数...]
@@ -329,6 +353,17 @@ run_exe() { # ファイル [引数...]
             [ -x "$SPRVM" ] || die "sprvm が見つかりません。Bionic Runner のコマンドプロンプトから実行してください"
             "$SPRVM" "$f" "$@"
             ;;
+        spr32)
+            [ -x "$SPRVM32" ] || die "sprvm32 が見つかりません。Bionic Runner のコマンドプロンプトから実行してください"
+            has32 || die "この端末は 32bit のプログラムを動かせないので、SPR32 の実行ファイルは動きません (SPR64 で作ってください: mkexe -t spr64)"
+            # sprvm32 は 32bit。読み込ませる補助 (/root・/opt 用の libbrpath) も 32bit 版にする
+            case "${LD_PRELOAD:-}" in *libbrpath.so*)
+                if [ -e "${BR_NATIVE:-}/libbrpath32.so" ]; then LD_PRELOAD="$BR_NATIVE/libbrpath32.so" "$SPRVM32" "$f" "$@"
+                else env -u LD_PRELOAD "$SPRVM32" "$f" "$@"; fi
+                return ;;
+            esac
+            "$SPRVM32" "$f" "$@"
+            ;;
         notelf) die "実行ファイル (ELF) ではありません: $f" ;;
         *) die "この形式は mkexe run では動かせません: $f" ;;
     esac
@@ -343,6 +378,7 @@ info_exe() {
         bionic) say "$f: bionic (Android) 用の実行ファイル、$size バイト。./$(basename "$f") で実行できます (root のシェル)" ;;
         glibc) say "$f: glibc (Linux) 用の実行ファイル、$size バイト。mkexe run $(basename "$f") で実行できます" ;;
         spr64) say "$f: SPR64 (Bionic Runner 独自の CPU) の実行ファイル、$size バイト。mkexe run $(basename "$f") で実行できます" ;;
+        spr32) say "$f: SPR32 (Bionic Runner 独自の CPU、32bit) の実行ファイル、$size バイト。mkexe run $(basename "$f") で実行できます (32bit のプログラムを動かせる端末だけ)" ;;
         static) say "$f: 静的リンクの実行ファイル、$size バイト" ;;
         notelf) say "$f: 実行ファイル (ELF) ではありません" ;;
         *) say "$f: ほかの libc 用の実行ファイル、$size バイト" ;;
@@ -387,7 +423,7 @@ int main(int argc, char **argv)
 EOF
     say "見本を作りました: $f"
     say "作るには: mkexe $f   (glibc 用は: mkexe -t glibc $f)"
-    say "できる名前: $name.Belf (bionic 用) / $name.Gelf (glibc 用) / $name.Self (SPR64 用: mkexe -t spr64 $f)"
+    say "できる名前: $name.Belf (bionic 用) / $name.Gelf (glibc 用) / $name.Self (SPR64 用: mkexe -t spr64 $f) / $name.Self32 (SPR32 用: mkexe -t spr32 $f)"
 }
 
 # ------------------------------------------------------------------ コンパイル
@@ -398,7 +434,7 @@ build() { # 形式 出力 実行するか ソースとオプション...
     prepare "$v"
     local tcc extra=() pre=() post=(-lm)
     tcc=$(compiler "$v")
-    if [ "$v" = bionic ] || [ "$v" = spr64 ]; then
+    if [ "$v" = bionic ] || [ "$v" = spr64 ] || [ "$v" = spr32 ]; then
         # Android のヘッダは「どの版の Android 用か」の指定が要る。この端末の版にする
         # (その版までに増えた関数がすべて使える。古い端末でも動かすなら -D__ANDROID_API__=24 などで上書き)
         local api
@@ -410,11 +446,11 @@ build() { # 形式 出力 実行するか ソースとオプション...
         if [ "$v" = bionic ]; then
             extra+=(-Wl,-section-alignment=0x4000)
         else
-            # SPR64: 入口 (sprcrt1.o) と補助 (libtcc1.a) は自分で並べる。libc の関数は sprvm が端末の
+            # SPR64・SPR32: 入口 (sprcrt1.o) と補助 (libtcc1.a) は自分で並べる。libc の関数は sprvm が端末の
             # bionic から探してつなぐので、ここではリンクしない
             extra+=(-nostdlib)
-            pre=("$MKEXE_HOME/spr64/crt/sprcrt1.o")
-            post=("$MKEXE_HOME/spr64/lib/libtcc1.a")
+            pre=("$MKEXE_HOME/$v/crt/sprcrt1.o")
+            post=("$MKEXE_HOME/$v/lib/libtcc1.a")
         fi
     fi
     say "コンパイルしています ($v 用): $*"
@@ -441,7 +477,7 @@ elf_name() { # 形式 名前
     while [ $changed = 1 ]; do
         changed=0
         lower=$(printf '%s' "$base" | tr 'A-Z' 'a-z')
-        for e in .belf .gelf .self .elf .bin .out .run .so .exe; do
+        for e in .belf .gelf .self32 .self .elf .bin .out .run .so .exe; do
             case $lower in
                 ?*"$e") base=${base:0:$((${#base} - ${#e}))}; changed=1; break ;;
             esac
@@ -450,6 +486,7 @@ elf_name() { # 形式 名前
     case $v in
         glibc) printf '%s%s.Gelf' "$dir" "$base" ;;
         spr64) printf '%s%s.Self' "$dir" "$base" ;;
+        spr32) printf '%s%s.Self32' "$dir" "$base" ;;
         *) printf '%s%s.Belf' "$dir" "$base" ;;
     esac
 }
@@ -459,7 +496,7 @@ compile_cmd() {
     local args=()
     while [ $# -gt 0 ]; do
         case $1 in
-            -t) [ $# -ge 2 ] || die "-t の後ろに bionic・glibc・spr64 のどれかを書いてください"; v=$2; shift 2 ;;
+            -t) [ $# -ge 2 ] || die "-t の後ろに bionic・glibc・spr64・spr32 のどれかを書いてください"; v=$2; shift 2 ;;
             -t*) v=${1#-t}; shift ;;
             -o) [ $# -ge 2 ] || die "-o の後ろに名前を書いてください"; out=$2; shift 2 ;;
             -r|--run) run=1; shift ;;
@@ -471,7 +508,7 @@ compile_cmd() {
                 args+=("$1"); shift ;;
         esac
     done
-    case $v in bionic|glibc|spr64) ;; *) die "形式は bionic・glibc・spr64 のどれかです: $v" ;; esac
+    case $v in bionic|glibc|spr64|spr32) ;; *) die "形式は bionic・glibc・spr64・spr32 のどれかです: $v" ;; esac
     [ -n "$first" ] || die "ソースファイル (.c) を指定してください (mkexe help で使い方)"
     [ -f "$first" ] || die "見つかりません: $first"
     if [ -z "$out" ]; then
@@ -493,12 +530,13 @@ ask() { # 質問 → 答え (変数 REPLY)
 
 interactive() {
     say "mkexe $MKEXE_VERSION — C のソースから実行ファイルを作ります (終わるには空のまま q)"
-    ask "作る形式を番号で選んでください: 1 = bionic (Android 用。そのまま実行できる)  2 = glibc (Linux 用)  3 = SPR64 (独自の CPU)"
+    ask "作る形式を番号で選んでください: 1 = bionic (Android 用。そのまま実行できる)  2 = glibc (Linux 用)  3 = SPR64 (独自の CPU)  4 = SPR32 (独自の CPU、32bit)"
     local v=bionic
     case $REPLY in
         q|Q) return 0 ;;
         2|glibc) v=glibc ;;
         3|spr64|SPR64) v=spr64 ;;
+        4|spr32|SPR32) v=spr32 ;;
     esac
     ask "ソースファイル (.c) の場所を入力してください (何も入れずに Enter で見本 hello.c を作って使う)"
     local src=$REPLY
@@ -533,9 +571,9 @@ status() {
     say "mkexe $MKEXE_VERSION"
     say "作業場所: $MKEXE_HOME"
     local v
-    for v in bionic glibc spr64; do
-        if [ "$v" = spr64 ]; then
-            say "  spr64: bionic 用のヘッダを使います"
+    for v in bionic glibc spr64 spr32; do
+        if [ "$v" = spr64 ] || [ "$v" = spr32 ]; then
+            say "  $v: bionic 用のヘッダを使います"
         elif [ -f "$MKEXE_HOME/$v/VERSION" ]; then
             say "  $v: 準備済み ($(cat "$MKEXE_HOME/$v/VERSION"))"
         else
@@ -556,7 +594,7 @@ main() {
         new) shift; new_sample "${1:-hello}" ;;
         info) shift; [ $# -ge 1 ] || die "mkexe info 名前"; info_exe "$1" ;;
         status) status ;;
-        clean) rm -rf -- "$MKEXE_HOME/bionic" "$MKEXE_HOME/glibc" "$MKEXE_HOME/spr64"; say "消しました" ;;
+        clean) rm -rf -- "$MKEXE_HOME/bionic" "$MKEXE_HOME/glibc" "$MKEXE_HOME/spr64" "$MKEXE_HOME/spr32"; say "消しました" ;;
         setup)
             shift
             case ${1:-all} in

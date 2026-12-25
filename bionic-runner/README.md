@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.89.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.89.0.README.txt`](dist/BionicRunner-1.89.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.90.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.90.0.README.txt`](dist/BionicRunner-1.90.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.89)
+## 最近の主な追加 (1.35〜1.90)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.90 | 独自の CPU の 32bit 版「SPR32」を追加。`mkexe -t spr32 hello.c` で `.Self32` を作り、`./hello.Self32` で動かせる。呼び出し規約は 32bit の ARM の Android (armeabi-v7a) と同じで、端末の 32bit の bionic を呼ぶ (32bit のプログラムを動かせる端末だけ)。SPR64 も `stdatomic.h` (`__atomic_*`) がスレッドで正しく動くようにした。Android 7・8 で同梱のプログラムが毎回出していた `unsupported flags DT_FLAGS_1` の警告を消した。説明は native/spr/SPR32.md |
 | 1.89 | 設定を「破損の恐れがあるコードは禁止する」に広げた (はじめからオン)。コマンドプロンプトに打った・貼り付けた行が、フォーク爆弾 (`:(){ :|:& };:` など)・ストレージへの直接書き込み (`dd of=/dev/block/…`)・フォーマット・パーティションの書き換え・`rm -rf /` や `chmod -R 777 /`・`kill -9 -1`・`/proc/sysrq-trigger`・端末の初期化・Android に欠かせないアプリの削除・ストレージを使い切る書き込みなら、実行せずに止める。root の `rm -rf` も引き続き止める。オフにするには 10 秒待つ |
 | 1.88 | 設定の「セキュリティ」に「root のシェルで rm -rf を禁止する」を追加 (はじめからオン)。root で動いているとき (root のシェル・sudo・asroot) に、-rf・-fr・-r -f・--recursive --force などの rm (busybox rm・del・erase も) を止める。オフにするには確認画面で 10 秒待つ。mkexe の bionic 用ヘッダの補いに NAN・INFINITY・isnan などを追加 |
 | 1.87 | 独自の CPU「SPR64」を追加。`mkexe -t spr64 hello.c` で SPR64 用の実行ファイル (`.Self`) を作り、`./hello.Self` で動かせる。命令の形と ELF の印は独自、呼び出し規約は arm64 と同じなので、中から端末の bionic をそのまま呼ぶ (glibc では動かない)。C だけ。説明は native/spr/SPR64.md |

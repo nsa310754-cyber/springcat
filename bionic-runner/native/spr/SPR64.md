@@ -17,6 +17,9 @@ SPR64 は Bionic Runner のために作った、架空の 64bit CPU です。命
 | `patch-tcc.py` | 上の 2 つを TCC のソースに組み込む |
 | `sprcrt1.c` | プログラムの入口 `_start` (`exit(main(argc, argv, envp))`) |
 | `sprvm.c` | SPR64 のプログラムを動かすもの (64bit の ARM の Android 用) |
+| `spr-atomic.h` | `__atomic_*` (stdatomic.h の中身) を sprvm・sprvm32 の側で用意するもの |
+
+32bit 版の **SPR32** もあります (説明は [SPR32.md](SPR32.md))。
 
 ビルドは `native/build-tcc.sh` (libtccspr64.so・libsprvm.so・補助の libtcc1.a・sprcrt1.o を作る)。
 
@@ -107,12 +110,13 @@ B 形: op[31:24] imm[23:0]                      (imm は符号付き、4 バイ�
 4. bionic が SPR64 の関数を呼ぶと (qsort の比べる関数・pthread_create・atexit・signal など)、実行できない
    メモリなので止まる (SIGSEGV)。それを受けて SPR64 の関数として動かし、結果を返す
 5. setjmp・longjmp・sigsetjmp・siglongjmp・vfork は sprvm の中のものを使う (atexit・pthread_atfork も)
-6. `DT_INIT_ARRAY` を動かしてから `_start` を呼ぶ。`DT_FINI_ARRAY` は終わるとき
+6. `__atomic_load_4` などの `__atomic_*` (stdatomic.h が使う) は sprvm の中のもの (spr-atomic.h) を使う。
+   TCC の libtcc1 にある版は arm64 の命令を直に書いているため、SPR64 の libtcc1.a には入れていない
+7. `DT_INIT_ARRAY` を動かしてから `_start` を呼ぶ。`DT_FINI_ARRAY` は終わるとき
 
 ## できないこと
 
 - C++ (TCC が C だけのため)
-- SPR32 (32bit 版): 64bit の Android の bionic とは、ポインタや構造体の大きさが合わないため、まだありません
 - インラインアセンブラ (`asm`)、`__builtin_return_address` など一部の組み込み関数
 - 信号の処理や qsort の比べる関数などから longjmp で外へ抜けると、動きはするが、sprvm の中の途中の処理
   (bionic の関数の呼び出し) が片付かずに残る (何度も繰り返すと sprvm のスタックを使い切ることがある)

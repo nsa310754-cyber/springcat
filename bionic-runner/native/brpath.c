@@ -327,6 +327,36 @@ static char *const *env_without_preload(char *const envp[]) {
     return out;
 }
 
+/*
+ * SPR32 用: envp の LD_PRELOAD (64bit のこの補助) を、32bit 版 (libbrpath32.so) に差し替えた写し。
+ * 32bit の sprvm32 に 64bit のライブラリを読ませると、Android のローダが毎回警告を出すため。
+ * 32bit 版が無ければ LD_PRELOAD を外す
+ */
+static char *const *env_preload32(char *const envp[], const char *lib32) {
+    static char *out[4096];
+    static char val[MAXP + 16];
+    int k = 0, have = 0;
+    if (lib32) {
+        size_t n = slen(lib32);
+        scpy(val, "LD_PRELOAD=", 11);
+        scpy(val + 11, lib32, n);
+        val[11 + n] = 0;
+    }
+    for (int i = 0; envp && envp[i] && k < 4094; i++) {
+        const char *e = envp[i];
+        const char *pre = "LD_PRELOAD=";
+        int j = 0;
+        while (pre[j] && e[j] == pre[j]) j++;
+        if (!pre[j]) {
+            if (lib32 && !have) { out[k++] = val; have = 1; }
+            continue;
+        }
+        out[k++] = envp[i];
+    }
+    out[k] = NULL;
+    return out;
+}
+
 static int contains(const char *s, const char *sub) {
     for (; *s; s++) {
         const char *a = s, *b = sub;
@@ -408,6 +438,7 @@ static int on_storage(const char *m) {
  *   - Android 用 (bionic) の ELF: Android のローダ (/system/bin/linker64) に読み込ませる
  *   - glibc 用の ELF (この端末の CPU 用): アプリ同梱の glibc のローダ (libbrld.so) に読み込ませる
  *   - SPR64 (Bionic Runner 独自の CPU) の ELF: sprvm (libsprvm.so) に動かしてもらう
+ *   - SPR32 (その 32bit 版) の ELF: sprvm32 (libsprvm32.so) に動かしてもらう
  *   - #! の無いテキスト: sh に読ませる
  * どれも、実行の権限 (chmod +x) があるファイルだけ (Linux と同じ)。だめなら、最初の失敗の理由を返す
  */
@@ -551,6 +582,29 @@ L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
         nv[j] = NULL;
         real((L) vm, (L) nv, (L) envp, 0, 0, 0);
         say(p, "sprvm で動かせませんでした");
+        goto fail;
+    }
+    if (in && machine == 0x5351 && !is64) {
+        /*
+         * SPR32 (SPR64 の 32bit 版): sprvm32 (32bit の ARM のプログラム) に動かしてもらう。
+         * 端末が 32bit のプログラムを動かせないとき (64bit 専用の端末) は動かない
+         */
+        char vm[MAXP], b32[MAXP];
+        if (!native_len || !join2(vm, native_dir, native_len, "/libsprvm32.so") || raccess(vm, 0) != 0) {
+            say(p, "SPR32 (Bionic Runner 独自の CPU、32bit) のプログラムです。Bionic Runner のコマンドプロンプトから実行してください");
+            goto fail;
+        }
+        if (raccess("/system/bin/linker", 0) != 0) {
+            say(p, "SPR32 (Bionic Runner 独自の CPU、32bit) のプログラムです。この端末は 32bit のプログラムを動かせないので、動きません (SPR64 で作ってください: mkexe -t spr64)");
+            goto fail;
+        }
+        const char *lib32 = join2(b32, native_dir, native_len, "/libbrpath32.so") && raccess(b32, 0) == 0 ? b32 : NULL;
+        nv[j++] = vm;
+        nv[j++] = m;
+        for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+        nv[j] = NULL;
+        real((L) vm, (L) nv, (L) env_preload32(envp, lib32), 0, 0, 0);
+        say(p, "sprvm32 で動かせませんでした");
         goto fail;
     }
     if (in && machine != MY_MACHINE) {

@@ -14,3 +14,6 @@ for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7a-linux-androideabi
         -Wl,-z,max-page-size=16384 -Wl,--hash-style=both -Wl,-s -o "$out" brpath.c
     ls -la "$out"
 done
+# SPR32 (sprvm32 は 32bit の ARM のプログラム) を 64bit の端末で動かすときに読み込ませる 32bit 版
+cp ../app/src/main/jniLibs/armeabi-v7a/libbrpath.so ../app/src/main/jniLibs/arm64-v8a/libbrpath32.so
+ls -la ../app/src/main/jniLibs/arm64-v8a/libbrpath32.so
