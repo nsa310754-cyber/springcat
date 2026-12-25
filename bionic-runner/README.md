@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.78.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.78.0.README.txt`](dist/BionicRunner-1.78.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.79.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.79.0.README.txt`](dist/BionicRunner-1.79.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.78)
+## 最近の主な追加 (1.35〜1.79)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.79 | **エクスプローラーの一番上 (/) に `/root` と `/opt` を追加** (Linux に近づけるため)。`/root` はアプリの作業領域 (コマンドプロンプトの HOME)、`/opt` はアプリの中の `files/opt`。中に入ると、場所も `/root/…`・`/opt/…` と表示する |
 | 1.78 | **ソースコードの復元を修正**: メモリの実行を禁じた端末で、jadx (Java) が `grsecurity/PaX` のエラーで止まるのを直した (補助ライブラリ libbrwx.so と java の包み) |
 | 1.77 | **拡張 HTML・JS・JSX (とても大きな数)**: 追加機能の「プログラミング言語」に追加。`.bhtml`・`.bjs`・`.bjsx` では `1e200 * 1e200` が `1e+400` になる (Infinity にならない)。`bigFormat`・`big.cost`・`big.buyMax` などクリッカー・放置ゲーム向けの道具付き。ふつうの `.jsx` も動くようにした。ゲームモードでファイルの選択とダウンロードができるようにした |
 | 1.76 | **rundll32**: `rundll32 ファイル.dll,関数名` で Windows の DLL の関数を呼べる (Wine に付いている rundll32.exe を使う。32bit の DLL は追加機能の 32bit 用の部品で動く) |

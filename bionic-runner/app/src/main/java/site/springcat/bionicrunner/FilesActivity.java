@@ -287,6 +287,39 @@ public class FilesActivity extends Activity {
         return dir.endsWith("/") ? dir + name : dir + "/" + name;
     }
 
+    /**
+     * Linux に近づけるため、一番上 (/) に見せる /root と /opt。Android には無い (または root でしか見られない) ので、
+     * アプリの中の場所に置き換える: /root = アプリの作業領域 (コマンドプロンプトの HOME)、/opt = files/opt
+     */
+    private String[][] linuxDirs() {
+        return new String[][]{{"/root", new File(appFiles, "home").getPath()}, {"/opt", new File(appFiles, "opt").getPath()}};
+    }
+
+    /** /root/… や /opt/… を本当の場所に直す */
+    private String realPath(String path) {
+        for (String[] d : linuxDirs()) {
+            if (path.equals(d[0]) || path.startsWith(d[0] + "/")) {
+                //noinspection ResultOfMethodCallIgnored
+                new File(d[1]).mkdirs();
+                return d[1] + path.substring(d[0].length());
+            }
+        }
+        return path;
+    }
+
+    /** 本当の場所を、表示用の /root/… や /opt/… に直す */
+    private String shownPath(String path) {
+        for (String[] d : linuxDirs()) {
+            if (path.equals(d[1]) || path.startsWith(d[1] + "/")) return d[0] + path.substring(d[1].length());
+        }
+        return path;
+    }
+
+    /** 1 つ上の場所 (/root と /opt の上は /) */
+    private String upOf(String path) {
+        return realPath(parent(shownPath(path)));
+    }
+
     private static String parent(String path) {
         int at = path.lastIndexOf('/');
         return at <= 0 ? "/" : path.substring(0, at);
@@ -324,7 +357,7 @@ public class FilesActivity extends Activity {
 
         LinearLayout places = new LinearLayout(this);
         places.setPadding(dp(4), 0, dp(4), 0);
-        places.addView(barButton("↑ 上へ", v -> open(parent(current))));
+        places.addView(barButton("↑ 上へ", v -> open(upOf(current))));
         places.addView(barButton("システム", v -> open("/")));
         places.addView(barButton("内部ストレージ", v -> open(internalStorage())));
         places.addView(barButton("SD カード", v -> {
@@ -436,7 +469,8 @@ public class FilesActivity extends Activity {
     private void open(final String dir, final boolean remember) {
         emptyView.setText("読み込み中…");
         worker.execute(() -> {
-            final RootSession.Listing listing = ops.list(dir);
+            final RootSession.Listing listing = ops.list(realPath(dir));
+            if (listing != null && "/".equals(listing.path)) addLinuxDirs(listing);
             ui.post(() -> {
                 if (listing == null) {
                     emptyView.setText(entries.isEmpty() ? "開けませんでした" : "");
@@ -447,6 +481,24 @@ public class FilesActivity extends Activity {
                 showListing(listing, remember);
             });
         });
+    }
+
+    /** 一番上の一覧に root と opt を足す (本物があっても、アプリの中の場所を見せる) */
+    private void addLinuxDirs(RootSession.Listing listing) {
+        for (String[] d : linuxDirs()) {
+            String name = d[0].substring(1);
+            RootSession.Entry e = null;
+            for (RootSession.Entry x : listing.entries) if (x.name.equals(name)) e = x;
+            if (e == null) {
+                e = new RootSession.Entry();
+                e.name = name;
+                listing.entries.add(e);
+            }
+            e.type = "directory";
+            e.size = 0;
+            File f = new File(d[1]);
+            e.mtime = f.lastModified() / 1000;
+        }
     }
 
     private void reload() {
@@ -475,7 +527,7 @@ public class FilesActivity extends Activity {
         for (RootSession.Entry e : entries) present.add(e.name);
         selected.retainAll(present);
         adapter.notifyDataSetChanged();
-        pathView.setText(current);
+        pathView.setText(shownPath(current));
         // root が無く「全ファイルへのアクセス」も未許可だと、一覧は見えても書き換えはできない
         storageBlocked = currentEditable && !session.isRoot() && needsStorageAccess(current);
         if (storageBlocked) {
@@ -539,7 +591,7 @@ public class FilesActivity extends Activity {
     private List<String> selectedPaths() {
         List<String> out = new ArrayList<>();
         for (RootSession.Entry e : entries) {
-            if (selected.contains(e.name)) out.add(join(current, e.name));
+            if (selected.contains(e.name)) out.add(realPath(join(current, e.name)));
         }
         return out;
     }
@@ -739,7 +791,7 @@ public class FilesActivity extends Activity {
     }
 
     private void onEntryClick(final RootSession.Entry e) {
-        final String path = join(current, e.name);
+        final String path = realPath(join(current, e.name));
         if (e.isDir()) {
             open(path);
         } else if (e.isRegular()) {
@@ -759,7 +811,7 @@ public class FilesActivity extends Activity {
     }
 
     private void showEntryMenu(final RootSession.Entry e) {
-        final String path = join(current, e.name);
+        final String path = realPath(join(current, e.name));
         final List<String> labels = new ArrayList<>();
         final List<Runnable> runs = new ArrayList<>();
         labels.add("開く");
