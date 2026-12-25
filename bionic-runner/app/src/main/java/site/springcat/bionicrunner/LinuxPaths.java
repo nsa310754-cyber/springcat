@@ -92,6 +92,14 @@ final class LinuxPaths {
         }
     }
 
+    /** 内部ストレージのプログラムを ./ で動かすときに写す場所 (Android は内部ストレージの中を実行させない) */
+    static File execCache(Context c) {
+        File d = new File(c.getCacheDir(), "exec");
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
+        return d;
+    }
+
     /** シェルを起動するときの環境変数 (オフなら空) */
     static java.util.Map<String, String> env(Context c) {
         java.util.Map<String, String> m = new java.util.HashMap<>();
@@ -104,6 +112,7 @@ final class LinuxPaths {
         m.put("LD_PRELOAD", lib.getAbsolutePath());
         if (LinuxFhs.enabled(c)) m.put("BR_FHS_DIR", canonical(LinuxFhs.dir(c)));
         m.put("BR_NATIVE", c.getApplicationInfo().nativeLibraryDir);
+        m.put("BR_EXEC_CACHE", execCache(c).getAbsolutePath());
         File g = glibcLib(c);
         if (g != null) m.put("BR_GLIBC_LIB", g.getAbsolutePath());
         return m;
@@ -141,6 +150,7 @@ final class LinuxPaths {
                 + "; export BR_OPT_DIR=" + MainActivity.sq(canonical(optDir(c)))
                 + "; export BR_EMU_ROOT=" + MainActivity.sq(canonical(emuRoot(c)))
                 + "; export LD_PRELOAD=" + MainActivity.sq(lib)
+                + "; export BR_EXEC_CACHE=" + MainActivity.sq(execCache(c).getAbsolutePath())
                 + (glibcLib(c) != null ? "; export BR_GLIBC_LIB=" + MainActivity.sq(glibcLib(c).getAbsolutePath()) : "")
                 // Linux のフォルダ一式: /usr/bin などをコマンドを探す場所の最後に足す (Android のコマンドが先)
                 + (LinuxFhs.enabled(c) ? "; export BR_FHS_DIR=" + MainActivity.sq(canonical(LinuxFhs.dir(c)))

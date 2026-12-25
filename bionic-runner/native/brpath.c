@@ -287,8 +287,8 @@ static int *errno_ptr(void) {
     return NULL;
 }
 
-static char native_dir[MAXP], glibc_lib[MAXP], linux_root[MAXP];
-static size_t native_len, glibc_len, linux_len;
+static char native_dir[MAXP], glibc_lib[MAXP], linux_root[MAXP], exec_cache[MAXP];
+static size_t native_len, glibc_len, linux_len, cache_len;
 static int run_ready;
 
 static void run_load(void) {
@@ -297,6 +297,7 @@ static void run_load(void) {
     native_len = take(native_dir, "BR_NATIVE");
     glibc_len = take(glibc_lib, "BR_GLIBC_LIB");
     linux_len = take(linux_root, "BR_LINUX");
+    cache_len = take(exec_cache, "BR_EXEC_CACHE");
 }
 
 /* 動かせなかった理由を 1 行出す (標準エラー出力へ) */
@@ -370,6 +371,25 @@ static const char *elf_interp(const unsigned char *h, L n, int *is64, int *machi
     return "";
 }
 
+/* 内部ストレージ・SD カードの中か (相対の場所なら、今いる場所から考える) */
+static int on_storage(const char *m) {
+    char full[MAXP];
+    const char *path = m;
+    if (m[0] != '/') {
+        static char *(*rgetcwd)(char *, size_t);
+        if (!rgetcwd) rgetcwd = (char *(*)(char *, size_t)) next("getcwd");
+        if (!rgetcwd || !rgetcwd(full, sizeof full)) return 0;
+        path = full;
+    }
+    const char *pre[] = {"/storage/", "/sdcard", "/mnt/media_rw/", "/mnt/user/", "/data/media/", NULL};
+    for (int i = 0; pre[i]; i++) {
+        const char *a = path, *b = pre[i];
+        while (*b && *a == *b) { a++; b++; }
+        if (!*b) return 1;
+    }
+    return 0;
+}
+
 #if defined(__aarch64__)
 #define MY_MACHINE 183
 #elif defined(__x86_64__)
@@ -416,11 +436,24 @@ L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
 #else
         unsigned int mode = *(unsigned int *) ((char *) sb + 16);
 #endif
-        if ((mode & 0170000) != 0100000 || !(mode & 0111)) goto fail;
+        if ((mode & 0170000) != 0100000) goto fail;
+        if (!(mode & 0111)) {
+            /*
+             * 実行の権限が無い。内部ストレージ・SD カード (/sdcard・/storage) は、Android の仕組みで
+             * chmod +x が効かない (いつも権限が無い) ので、そこにあるものは権限が無くても動かす
+             */
+            if (!on_storage(m)) {
+                say(p, "実行の権限がありません。chmod +x で付けてから実行してください (例: chmod +x ./xm)");
+                goto fail;
+            }
+        }
     }
     static unsigned char head[4097];
     L fd = ropen(m, 0x80000 /* O_RDONLY | O_CLOEXEC */, 0);
-    if (fd < 0) goto fail;
+    if (fd < 0) {
+        say(p, "ファイルを読めませんでした (権限が無いか、内部ストレージなら「全ファイルへのアクセス」の許可が要ります)");
+        goto fail;
+    }
     L n = 0, k;
     while (n < 4096 && (k = rread(fd, (char *) head + n, 4096 - n)) > 0) n += k;
     rclose(fd);
@@ -468,6 +501,39 @@ L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
 
     int is64 = 0, machine = 0;
     const char *in = elf_interp(head, n, &is64, &machine);
+    /*
+     * 内部ストレージ・SD カードの中のプログラムは、Android がメモリに「実行できる形」で読み込ませない
+     * (ローダでも動かせない) ので、アプリの中 ($BR_EXEC_CACHE) に写してから動かす
+     */
+    char cb[MAXP];
+    if (in && machine == MY_MACHINE && on_storage(m)) {
+        const char *base = m;
+        for (const char *t = m; *t; t++) if (*t == '/') base = t + 1;
+        if (!cache_len || !join2(cb, exec_cache, cache_len, "/") || !join2(cb, cb, slen(cb), base)) goto fail;
+        static L (*rwrite2)(L, const char *, L);
+        if (!rwrite2) rwrite2 = (L (*)(L, const char *, L)) next("write");
+        L src = ropen(m, 0x80000, 0);
+        L dst = src >= 0 ? ropen(cb, 0x80000 | 01 | 0100 | 01000 /* O_WRONLY|O_CREAT|O_TRUNC */, 0700) : -1;
+        int ok = src >= 0 && dst >= 0 && rwrite2;
+        static char cpbuf[65536];
+        while (ok) {
+            L got = rread(src, cpbuf, (L) sizeof cpbuf);
+            if (got == 0) break;
+            if (got < 0) { ok = 0; break; }
+            for (L off = 0; off < got;) {
+                L w = rwrite2(dst, cpbuf + off, got - off);
+                if (w <= 0) { ok = 0; break; }
+                off += w;
+            }
+        }
+        if (src >= 0) rclose(src);
+        if (dst >= 0) rclose(dst);
+        if (!ok) {
+            say(p, "内部ストレージのプログラムを、アプリの中に写せませんでした");
+            goto fail;
+        }
+        m = cb;
+    }
     if (in && machine != MY_MACHINE) {
         say(p, machine == 62 ? "PC 用 (x86_64) のプログラムなので、そのままでは動きません。エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータ (Box64・QEMU) で動きます"
                : machine == 3 ? "PC 用 (32bit の x86) のプログラムなので、そのままでは動きません。エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータ (QEMU) で動きます"
@@ -526,6 +592,7 @@ L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
             for (int i = 1; i < argc; i++) nv[j++] = argv[i];
             nv[j] = NULL;
             real((L) in, (L) nv, (L) envp, 0, 0, 0);
+            say(p, "Android のローダ (linker) で動かせませんでした");
         } else if (contains(in, "/ld-linux") && (!native_len || !glibc_len)) {
             say(p, "glibc 用のプログラムです。新しいコマンドプロンプトを開いてから、もう一度実行してください");
         } else if (contains(in, "/ld-linux") && native_len && glibc_len) {
@@ -545,6 +612,7 @@ L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
             for (int i = 1; i < argc; i++) nv[j++] = argv[i];
             nv[j] = NULL;
             real((L) lb, (L) nv, (L) envp, 0, 0, 0);
+            say(p, "同梱の glibc のローダで動かせませんでした");
         }
         goto fail;
     }
