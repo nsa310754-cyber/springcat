@@ -467,6 +467,12 @@ final class AiMake {
 
     /** 署名の鍵 (無ければ作る)。Android の鍵の保管庫に置き、取り出せない */
     private static KeyStore key() throws Exception {
+        return key(KEY_ALIAS, "CN=Bionic Runner AI, O=springcat");
+    }
+
+    /** 名前 alias の署名の鍵 (無ければ作る)。Android の鍵の保管庫に置き、取り出せない */
+    static KeyStore key(String alias, String subject) throws Exception {
+        final String KEY_ALIAS = alias;
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
         if (!ks.containsAlias(KEY_ALIAS)) {
@@ -475,7 +481,7 @@ final class AiMake {
             end.add(java.util.Calendar.YEAR, 30);
             g.initialize(new KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_SIGN)
                     .setDigests(KeyProperties.DIGEST_SHA256)
-                    .setCertificateSubject(new javax.security.auth.x500.X500Principal("CN=Bionic Runner AI, O=springcat"))
+                    .setCertificateSubject(new javax.security.auth.x500.X500Principal(subject))
                     .setCertificateSerialNumber(java.math.BigInteger.valueOf(System.currentTimeMillis()))
                     .setKeyValidityEnd(end.getTime())
                     .setCertificateNotAfter(end.getTime())

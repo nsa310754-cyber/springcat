@@ -1639,9 +1639,46 @@ public class MainActivity extends Activity {
     private void confirmBundleInstall(File tmp, String name, java.util.List<File> files, File work,
                                       ApkCheck.Info info, java.util.List<String> obbs, ApkCheck.Score score) {
         final boolean root = shell != null && shell.isAlive() && shell.isRoot();
+        // CPU ごとの分割 (config.arm64_v8a など) は、この端末に合うものだけを入れる。
+        // 合うものが無く、32bit 用だけなら (64bit 専用の端末)、CPU の分割を外して入れてみる (部品を使うアプリは動かない)
+        String abiNote = "";
+        {
+            java.util.List<File> keep = new java.util.ArrayList<>(), drop = new java.util.ArrayList<>();
+            java.util.Set<String> splitAbis = new java.util.TreeSet<>();
+            for (File f : files) {
+                String a = ApkAbi.splitAbi(f.getName());
+                if (a != null) splitAbis.add(a);
+            }
+            boolean match = ApkAbi.anySupported(splitAbis, Build.SUPPORTED_ABIS);
+            for (File f : files) {
+                String a = ApkAbi.splitAbi(f.getName());
+                boolean ok = a == null;
+                if (a != null && match) {
+                    // 合うもののうち、いちばん優先するもの (SUPPORTED_ABIS の先頭に近いもの) だけを残す
+                    for (String sa : Build.SUPPORTED_ABIS) {
+                        if (splitAbis.contains(sa)) {
+                            ok = sa.equals(a);
+                            break;
+                        }
+                    }
+                }
+                (ok ? keep : drop).add(f);
+            }
+            if (!drop.isEmpty()) {
+                StringBuilder dn = new StringBuilder();
+                for (File f : drop) dn.append(dn.length() > 0 ? "・" : "").append(ApkAbi.splitAbi(f.getName()));
+                abiNote = match ? "この端末に合わない CPU の分割 (" + dn + ") は入れません。\n"
+                        : "⚠ CPU の分割が 32bit 用など、この端末に合わないものしかありません (" + dn + ")。"
+                        + "その分割を外して入れます。部品を使うアプリは、起動したときか、その機能を使ったときに止まります"
+                        + " (部品は CPU の命令そのものなので、64bit に変換はできません)。\n";
+                for (File f : drop) f.delete();
+                files = keep;
+            }
+        }
+        final java.util.List<File> parts = files;
         long total = 0;
         StringBuilder list = new StringBuilder();
-        for (File f : files) {
+        for (File f : parts) {
             total += f.length();
             list.append("・").append(f.getName().replaceFirst("^\\d+-", "")).append(" (").append(f.length() / 1024)
                     .append(" KB)\n");
@@ -1653,13 +1690,13 @@ public class MainActivity extends Activity {
         final long size = total;
         new AlertDialog.Builder(this)
                 .setTitle("分割 APK をまとめてインストール")
-                .setMessage(about + files.size() + " 個の APK (合計 " + (total / 1024) + " KB):\n" + list
+                .setMessage(about + abiNote + parts.size() + " 個の APK (合計 " + (total / 1024) + " KB):\n" + list
                         + (obbs.isEmpty() ? "" : "\n追加データ (OBB) " + obbs.size() + " 個も、Android/obb に置きます\n")
                         + "\n" + (root ? "root 権限の pm で、確認画面なしにまとめてインストールします (同じアプリがあれば上書き更新)。"
                         : "Android 標準のインストールの確認画面を出します。") + "\n\n信頼できる入手元のものだけをインストールしてください。")
                 .setPositiveButton("インストール", (d, w) -> {
-                    if (root) installBundleRoot(tmp, files, work, size, info.packageName, obbs);
-                    else installBundleSession(tmp, files, work, info.packageName, obbs);
+                    if (root) installBundleRoot(tmp, parts, work, size, info.packageName, obbs);
+                    else installBundleSession(tmp, parts, work, info.packageName, obbs);
                 })
                 .setNegativeButton("キャンセル", (d, w) -> {
                     tmp.delete();
@@ -3883,9 +3920,25 @@ public class MainActivity extends Activity {
                     + (info.sameSignerInstalled ? "\n(入っている版 " + info.installedVersion + " と同じ発行元の更新)" : "")
                     + (info.signer.isEmpty() ? "" : "\n発行元 (署名): " + info.signer) + "\n";
         }
-        new AlertDialog.Builder(this)
+        // 32bit の部品 (lib/armeabi-v7a など) しか無く、この端末が 64bit 専用なら、直して入れる道を出す
+        java.util.Set<String> abis = new java.util.TreeSet<>();
+        try {
+            abis.addAll(ApkAbi.libs(tmp).keySet());
+        } catch (IOException ignored) {
+            // 読めなければ調べない
+        }
+        final boolean fix32 = !abis.isEmpty() && !ApkAbi.anySupported(abis, Build.SUPPORTED_ABIS)
+                && ApkAbi.only32(abis) && Build.SUPPORTED_64_BIT_ABIS.length > 0;
+        String abiNote = abis.isEmpty() ? ""
+                : ApkAbi.anySupported(abis, Build.SUPPORTED_ABIS) ? ""
+                : fix32 ? "⚠ このアプリは 32bit の部品 (" + String.join("・", abis) + ") しか持っていません。"
+                + "この端末は 32bit のアプリを入れられないので、そのままでは入りません。"
+                + "「64bit 用に直す」で、32bit の部品を外して入れることができます (部品を使うアプリは動きません)。\n\n"
+                : "⚠ このアプリの部品 (" + String.join("・", abis) + ") は、この端末の CPU ("
+                + String.join("・", Build.SUPPORTED_ABIS) + ") に合わないので、入らないか、動きません。\n\n";
+        AlertDialog.Builder ab = new AlertDialog.Builder(this)
                 .setTitle("APK をインストール")
-                .setMessage(about + name + "\n" + (tmp.length() / 1024) + " KB\n\n"
+                .setMessage(about + name + "\n" + (tmp.length() / 1024) + " KB\n\n" + abiNote
                         + (score != null ? score.text() + "\n\n" : "") + how
                         + "\n\n信頼できる入手元の APK だけをインストールしてください。")
                 .setPositiveButton("インストール", (d, w) -> {
@@ -3901,8 +3954,106 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("キャンセル", (d, w) -> tmp.delete())
-                .setOnCancelListener(d -> tmp.delete())
-                .show();
+                .setOnCancelListener(d -> tmp.delete());
+        if (fix32) ab.setNeutralButton("64bit 用に直す", (d, w) -> checkFix32(tmp, name, info, abis));
+        ab.show();
+    }
+
+    // ------------------------------------------------------ 32bit の部品しか無い APK を 64bit 用に直す
+
+    /** 外す部品を、アプリのコードが使っていそうかを調べてから、もう一度確かめる (読み込み用のスレッドで調べる) */
+    private void checkFix32(final File tmp, final String name, final ApkCheck.Info info, final java.util.Set<String> abis) {
+        note("外す部品を、アプリが使っているかを調べています…");
+        new Thread(() -> {
+            java.util.List<String> all = new java.util.ArrayList<>(), used;
+            try {
+                java.util.Map<String, java.util.List<String>> libs = ApkAbi.libs(tmp);
+                java.util.Set<String> seen = new java.util.TreeSet<>();
+                for (java.util.List<String> l : libs.values()) seen.addAll(l);
+                all.addAll(seen);
+                used = ApkAbi.mentioned(tmp, all);
+            } catch (IOException | RuntimeException e) {
+                used = null;
+            }
+            final java.util.List<String> u = used;
+            ui.post(() -> {
+                StringBuilder sb = new StringBuilder();
+                sb.append("32bit の部品 (").append(all.size()).append(" 個) を外し、部品の無いアプリとして入れます。"
+                        + "部品の無いアプリは、Android が 64bit で動かします。\n\n");
+                sb.append("部品 (.so) は CPU の命令そのものなので、64bit に変換することはできません。"
+                        + "そのため、アプリが部品を使っていると、起動したときか、その機能を使ったときに止まります。\n\n");
+                if (u == null) {
+                    sb.append("アプリが部品を使っているかは、調べられませんでした。\n");
+                } else if (u.isEmpty()) {
+                    sb.append("✔ アプリのコードに、部品の名前は見つかりませんでした。動く見込みがあります。\n");
+                } else {
+                    sb.append("⚠ アプリのコードに、次の部品の名前があります (使っている見込みが高く、動かないかもしれません):\n");
+                    for (String s : u) sb.append("・").append(s).append('\n');
+                }
+                sb.append("\n外すと元の署名がこわれるので、この端末の鍵で署名し直します。そのため、元の発行元のアプリとは"
+                        + "別の扱いになります (同じアプリが入っていれば、先に削除が要ります)。"
+                        + "直したものは Download フォルダにも「…-64bit.apk」で残します。");
+                new AlertDialog.Builder(this)
+                        .setTitle("64bit 用に直して入れる")
+                        .setMessage(sb.toString())
+                        .setPositiveButton("直して入れる", (d, w) -> fix32AndInstall(tmp, name, info, abis))
+                        .setNegativeButton("キャンセル", (d, w) -> tmp.delete())
+                        .setOnCancelListener(d -> tmp.delete())
+                        .show();
+            });
+        }, "apk-fix32-check").start();
+    }
+
+    private void fix32AndInstall(final File tmp, final String name, final ApkCheck.Info info, final java.util.Set<String> abis) {
+        note("32bit の部品を外して、署名し直しています…");
+        new Thread(() -> {
+            File work = new File(getCacheDir(), "apkfix-" + System.nanoTime());
+            File fixed = new File(work, "fixed.apk");
+            String err = null;
+            File saved = null;
+            try {
+                if (!work.mkdirs()) throw new IOException("作業用のフォルダを作れません");
+                java.security.KeyStore ks = AiMake.key("bionicrunner-apkfix", "CN=Bionic Runner APK fix, O=springcat");
+                java.security.PrivateKey key = (java.security.PrivateKey) ks.getKey("bionicrunner-apkfix", null);
+                java.security.cert.X509Certificate cert = (java.security.cert.X509Certificate) ks.getCertificate("bionicrunner-apkfix");
+                ApkAbi.stripAbis(tmp, fixed, abis, key, cert);
+                // あとで使えるように Download にも残す (書けなければ残さない)
+                File dl = new File(Environment.getExternalStorageDirectory(), "Download");
+                String base = name.replaceFirst("(?i)\\.apk$", "").replaceAll("[^\\p{L}\\p{N}._-]", "_");
+                File copy = new File(dl, base + "-64bit.apk");
+                try {
+                    copyFile(fixed, copy);
+                    saved = copy;
+                } catch (IOException | RuntimeException e) {
+                    saved = null;
+                }
+            } catch (Exception e) {
+                err = e.getMessage() == null ? e.toString() : e.getMessage();
+            } finally {
+                tmp.delete();
+            }
+            final String e2 = err;
+            final File s2 = saved != null && saved.isFile() ? saved : null;
+            ui.post(() -> {
+                if (e2 != null) {
+                    Archive.deleteTree(work);
+                    note("直せませんでした: " + e2);
+                    return;
+                }
+                note("✔ 64bit 用に直しました" + (s2 != null ? " (" + s2.getAbsolutePath() + " にも残しました)" : "")
+                        + "。インストールします");
+                boolean root = shell != null && shell.isAlive() && shell.isRoot();
+                String pkg = info != null ? info.packageName : "";
+                if (root) {
+                    String p = sq(fixed.getAbsolutePath());
+                    sendLine("cat " + p + " | pm install -r -S " + fixed.length() + "; rm -rf "
+                            + sq(work.getAbsolutePath()));
+                } else {
+                    installBundleSession(fixed, java.util.Collections.singletonList(fixed), work, pkg,
+                            new java.util.ArrayList<>());
+                }
+            });
+        }, "apk-fix32").start();
     }
 
     private void installWithSystemInstaller(Uri source) {

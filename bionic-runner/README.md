@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.92.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.92.0.README.txt`](dist/BionicRunner-1.92.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.93.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.93.0.README.txt`](dist/BionicRunner-1.93.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.92)
+## 最近の主な追加 (1.35〜1.93)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.93 | 32bit の部品 (lib/armeabi-v7a など) しか無い APK を、64bit 専用の端末に入れられるようにした (APK のインストールの「64bit 用に直す」)。部品を外し、この端末の鍵で署名し直して (v2) 入れる。アプリのコードが部品を使っていそうかも調べて知らせる (部品は CPU の命令なので変換はできず、使うアプリは動かない)。直したものは Download に「…-64bit.apk」で残す。分割 APK のまとめでは、端末に合う CPU の分割だけを入れる |
 | 1.92 | 追加機能の「CPU エミュレータ」に「32bit のアプリ (APK) を入れられるか」を追加。小さな 32bit のプログラム (native/arm32check.S) を実際に動かし、CPU のコアの種類・32bit のローダと libc・zygote も見て、そのまま入れられるか・ブートローダーを解除して ROM を入れれば可能になりうるか・CPU に 32bit の命令が無いので不可能か、を表示する (システムは書き換えない) |
 | 1.91 | 追加機能に「CPU エミュレータ」を追加。CPU ごと (arm64・32bit の ARM・x86_64・x86・RISC-V・PowerPC・m68k) に、この端末でそのまま動くか・同梱か・ダウンロードできるかを表示し、同梱していない端末 (x86_64 の端末など) では、その端末用の QEMU を Termux の配布元からダウンロードして入れられる (一覧の SHA-256 で照合、要るライブラリだけ残す)。Box64・MIPS・SPR64/SPR32 の状態も表示 |
 | 1.90 | 独自の CPU の 32bit 版「SPR32」を追加。`mkexe -t spr32 hello.c` で `.Self32` を作り、`./hello.Self32` で動かせる。呼び出し規約は 32bit の ARM の Android (armeabi-v7a) と同じで、端末の 32bit の bionic を呼ぶ (32bit のプログラムを動かせる端末だけ)。SPR64 も `stdatomic.h` (`__atomic_*`) がスレッドで正しく動くようにした。Android 7・8 で同梱のプログラムが毎回出していた `unsupported flags DT_FLAGS_1` の警告を消した。説明は native/spr/SPR32.md |
