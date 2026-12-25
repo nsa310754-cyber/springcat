@@ -30,6 +30,8 @@
 #include <ucontext.h>
 #include <unistd.h>
 
+#include "spr-atomic.h"
+
 #ifndef __aarch64__
 #error "sprvm は 64bit の ARM (arm64-v8a) 用です"
 #endif
@@ -637,7 +639,9 @@ static uint64_t resolve(const char *name, int weak)
     for (i = 0; i < (int)(sizeof own / sizeof own[0]); i++)
         if (!strcmp(name, own[i].n))
             return (uint64_t)&builtin_slots[own[i].b];
-    p = dlsym(RTLD_DEFAULT, name);
+    p = spr_atomic_lookup(name);   /* __atomic_* (C11 の stdatomic.h) は sprvm が用意する */
+    if (!p)
+        p = dlsym(RTLD_DEFAULT, name);
     for (i = 0; !p && i < nhandles; i++)
         p = dlsym(handles[i], name);
     if (p)
