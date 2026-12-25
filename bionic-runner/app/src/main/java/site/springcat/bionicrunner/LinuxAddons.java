@@ -228,10 +228,10 @@ final class LinuxAddons {
             // dosbox-staging は OpenGL (GLX) と、マウスの「相対モード」を使おうとして、アプリの X11 の画面では
             // 起動できずに止まるので、/usr/local/bin/dosbox の包みで、ソフトウェアの描画・マウスなしにして動かす
             new Addon("dosbox", "DOSBox (昔の PC のゲーム)",
-                    "MS-DOS の昔のゲームやソフトを動かします (DOSBox Staging)。音は出ません。マウスは使えません "
-                            + "(この画面ではマウスを捕まえられず、DOSBox が止まるため)。ゲームのファイルは /sdcard に置き、"
-                            + "DOSBox の中で mount c /sdcard/dos のようにして使います。.com・.exe はエクスプローラーから"
-                            + "そのまま開けます。",
+                    "MS-DOS の昔のゲームやソフトを動かします (DOSBox Staging)。X11 とは別の、DOSBox 専用の画面 "
+                            + "(DsBx サーバー) に映ります。音は出ません。マウスは使えません。ネットワークは付けません。"
+                            + ".com・.exe はエクスプローラーからそのまま開けます。DsBx サーバーの「DOS の画面」では、"
+                            + "C: が /root/dos です。",
                     "dosbox-staging", 100, "DOSBox (DOS games)", "dosbox",
                     "mkdir -p /usr/local/bin && printf '%s\\n' '#!/bin/sh'"
                             + " '# Bionic Runner: DOSBox Staging を、アプリの X11 の画面で動く設定で起動する'"
@@ -243,9 +243,9 @@ final class LinuxAddons {
             // 1.95: 古い Mac (PowerPC の PowerMac G4) を丸ごと真似る。Mac OS は入っていない
             // (Mac OS 9・Mac OS X 10.4 などの CD は、持っている人が自分で用意する)。起動の仕組み (OpenBIOS) は QEMU に入っている
             new Addon("oldmac", "古い Mac (PowerMac G4)",
-                    "PowerPC の Mac (PowerMac G4) を、まるごと真似て動かします (QEMU)。Mac OS は入っていないので、"
-                            + "自分で持っている Mac OS 9・Mac OS X 10.4 などの CD (ISO) から入れます: "
-                            + "linux oldmac /sdcard/Download/MacOS9.iso (2 回目からは linux oldmac)。ディスク (10GB まで) は "
+                    "PowerPC の Mac (PowerMac G4) を、まるごと真似て動かします (QEMU)。X11 とは別の、Mac 専用の画面 "
+                            + "(Mc サーバー) に映ります。Mac OS は入っていないので、自分で持っている Mac OS 9・Mac OS X 10.4 "
+                            + "などの CD (ISO) を、Mc サーバーの「CD から起動」で選んで入れます。ディスク (10GB まで) は "
                             + "/root/oldmac に作ります。ネットワークは付けません。とても遅いです。"
                             + ".dmg は dmg2img で、ふつうのディスクの形に直せます。",
                     "qemu-system-ppc qemu-ui-sdl mesa-egl qemu-img dmg2img", 40, "古い Mac (PowerMac G4)", "oldmac",
@@ -510,7 +510,7 @@ final class LinuxAddons {
     static String menuList() {
         StringBuilder sb = new StringBuilder();
         for (Addon a : ALL) {
-            if (a.menuLabel != null) sb.append(a.menuLabel).append('|').append(a.command).append('\n');
+            if (a.menuLabel != null && AppServerActivity.Server.ofAddon(a.id) == null) sb.append(a.menuLabel).append('|').append(a.command).append('\n');
         }
         return sb.toString();
     }

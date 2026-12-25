@@ -972,6 +972,11 @@ public class DesktopActivity extends Activity {
                 break;
             case KIND_LINUX_APP:
                 closeStartMenu();
+                if (AppServerActivity.Server.ofAddon(it.linuxId) != null) {
+                    // DOSBox・古い Mac は、それぞれ専用の画面サーバー (DsBx・Mc) で開く
+                    startActivity(AppServerActivity.intent(this, AppServerActivity.Server.ofAddon(it.linuxId), null));
+                    break;
+                }
                 startActivity(new Intent(this, X11Activity.class)
                         .putExtra(X11Activity.EXTRA_LAUNCH, it.linuxId)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));

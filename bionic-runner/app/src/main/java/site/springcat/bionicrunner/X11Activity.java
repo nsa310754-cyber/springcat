@@ -229,7 +229,7 @@ public class X11Activity extends Activity {
 
     /** id から起動のコマンドを決める (アプリが知っている追加機能だけ。任意のコマンドは受け付けない) */
     private static String commandOf(String id) {
-        if (id == null) return null;
+        if (id == null || AppServerActivity.Server.ofAddon(id) != null) return null;
         for (LinuxAddons.Addon a : LinuxAddons.ALL) if (a.id.equals(id) && a.command != null) return a.command;
         return null;
     }
@@ -237,6 +237,11 @@ public class X11Activity extends Activity {
     @Override
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
+        AppServerActivity.Server own = AppServerActivity.Server.ofAddon(intent.getStringExtra(EXTRA_LAUNCH));
+        if (own != null) {
+            startActivity(AppServerActivity.intent(this, own, null));
+            return;
+        }
         String cmd = commandOf(intent.getStringExtra(EXTRA_LAUNCH));
         if (cmd == null) return;
         if (running() && !starting) launchNow(cmd);
@@ -257,6 +262,13 @@ public class X11Activity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // DOSBox・古い Mac は、X11 ではなく、それぞれ専用の画面サーバー (DsBx・Mc) で開く
+        AppServerActivity.Server own = AppServerActivity.Server.ofAddon(getIntent().getStringExtra(EXTRA_LAUNCH));
+        if (own != null) {
+            startActivity(AppServerActivity.intent(this, own, null));
+            finish();
+            return;
+        }
         pendingLaunch = commandOf(getIntent().getStringExtra(EXTRA_LAUNCH));
         StopAll.register(this); // 「すべて終了」で閉じる
         setTitle("X11");
@@ -413,6 +425,8 @@ public class X11Activity extends Activity {
         labels.add("端末 (xterm)");
         commands.add("xterm");
         for (LinuxAddons.Addon a : LinuxAddons.ALL) {
+            // DOSBox・古い Mac は専用の画面サーバー (DsBx・Mc) で動かすので、ここには出さない
+            if (AppServerActivity.Server.ofAddon(a.id) != null) continue;
             if (a.command != null && LinuxAddons.installed(a, pkgs)) {
                 labels.add(a.title);
                 commands.add(a.command);
@@ -615,7 +629,7 @@ public class X11Activity extends Activity {
      * 準備 (br-x11-setup) を始める。もう動いていれば (前に開いた画面が始めたもの)、新しく始めずに
      * それを使う。apk を 2 つ同時に動かすと、2 つ目が「Failed to open apk database」で失敗するため
      */
-    private static synchronized Process startSetup(android.content.Context app) throws IOException {
+    static synchronized Process startSetup(android.content.Context app) throws IOException {
         if (setup != null) {
             try {
                 setup.exitValue();

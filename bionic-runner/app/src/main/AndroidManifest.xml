@@ -175,6 +175,22 @@
             android:taskAffinity="site.springcat.bionicrunner.terminal"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
+        <!-- Mc サーバー (古い Mac)・DsBx サーバー (DOSBox): X11 とは別の、1 つのアプリ専用の画面 -->
+        <activity
+            android:name=".McServerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="site.springcat.bionicrunner.mcserver"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name=".DsbxServerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="site.springcat.bionicrunner.dsbxserver"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
         <!-- FApp (.fapp): Mac に似せた Bionic Runner 独自のアプリを動かす、専用の画面 -->
         <activity
             android:name=".FAppActivity"

@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.97.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.97.0.README.txt`](dist/BionicRunner-1.97.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-1.98.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.98.0.README.txt`](dist/BionicRunner-1.98.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.97)
+## 最近の主な追加 (1.35〜1.98)
 
 | 版 | 内容 |
 | --- | --- |
+| 1.98 | DOSBox と古い Mac を、X11 (Xサーバー) から分けて、それぞれ専用の画面サーバーにした。「Mc サーバー」は QEMU 自身の画面サーバー (VNC) で Mac の画面 (1024x768) をそのまま映す (X は使わない。「CD から起動」で ISO を選べる)。「DsBx サーバー」は DOSBox だけを映す専用の Xvnc (800x600、窓の枠なし。「プログラムを開く」で .com・.exe を選べる)。DOSBox Staging が最初から有効にしていたネットワーク (NE2000) を切った。TigerVNC の Xvnc には GLX が無く DOSBox が止まっていたので、EGL を使うようにした |
 | 1.97 | 「AI に作らせる」に MS-DOS のプログラム (.com) を追加。DOSBox で動かす。AI がファイルを作れないときは、アセンブリ (NASM) のソースから、この端末の Linux の環境の nasm で作れる (nasm は初めてのときに自動で入れる) |
 | 1.96 | Mac に似せた独自のアプリ「FApp」(.fapp) を追加。専用の画面 (メニューバー・窓・Dock) で動く。中身は HTML か、Swift などで作った実行ファイル (窓の中の文字端末で動く。ゲームモードと同じく色・カーソル移動が使える)。インターネットにはつながらない。「AI に作らせる」に FApp と FApp (Swift) を追加。Mac のアプリ → FApp の変換 (Electron で作ったアプリだけ。ふつうの Mac のアプリは中身が Mac の CPU の命令なので変換できず、わけを知らせる) |
 | 1.95 | QEMU を全部、追加機能から入れる形にした (「よく使う CPU」「Termux に無い CPU」「仮想マシンのエンジン」の 3 つ。アプリの中に圧縮して持ち、入れたときだけ広げる。使わない人は約 150MB の場所が空く)。仮想マシン・x86_64 の Linux 環境は、要るときに自動で入れる。Linux の追加機能に「古い Mac (PowerMac G4)」を追加 (QEMU で PowerPC の Mac をまるごと真似る。Mac OS 9・Mac OS X 10.4 などの CD は自分で用意。ネットワークなし) |

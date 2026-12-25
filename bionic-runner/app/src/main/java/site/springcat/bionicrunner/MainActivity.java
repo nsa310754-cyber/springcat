@@ -1950,7 +1950,7 @@ public class MainActivity extends Activity {
                         .append(r.command.replace("%f", "D:\\" + ExtraRunners.safeFileName(name))).append(")\n");
                 break;
             case DOSBOX:
-                msg.append("動かし方: Linux 環境の DOSBox (X11 の画面に出ます。音は出ません)\n");
+                msg.append("動かし方: Linux 環境の DOSBox (DOSBox 専用の画面「DsBx サーバー」に出ます。音は出ません)\n");
                 break;
             default:
                 msg.append("動かし方: Linux 環境で ").append(r.command.replace("%f", ExtraRunners.safeFileName(name)))
@@ -1982,6 +1982,22 @@ public class MainActivity extends Activity {
 
     /** 写してから、コマンドプロンプトで動かす。x11 が真なら、X の画面を開いてそこで動かす (窓のあるアプリ用) */
     private void runExtra(File tmp, String name, ExtraRunners.Runner r, boolean x11) {
+        if (r.needs == ExtraRunners.Needs.DOSBOX) {
+            // DOSBox は X11 ではなく、専用の画面サーバー (DsBx サーバー) で動かす
+            String dn = ExtraRunners.dosName(ExtraRunners.safeFileName(name));
+            File dir = new File(Linux.rootfs(this), "root/dos");
+            dir.mkdirs();
+            try {
+                copyFile(tmp, new File(dir, dn));
+            } catch (IOException e) {
+                note("写せませんでした: " + e.getMessage());
+                return;
+            } finally {
+                tmp.delete();
+            }
+            startActivity(AppServerActivity.intent(this, AppServerActivity.Server.DSBX, "/root/dos/" + dn));
+            return;
+        }
         if (!shell_ok()) {
             tmp.delete();
             return;

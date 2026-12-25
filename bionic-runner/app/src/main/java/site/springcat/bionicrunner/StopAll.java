@@ -69,6 +69,8 @@ final class StopAll {
         // 3. X11
         boolean x11 = X11Activity.running();
         X11Activity.stopSession(c);
+        boolean servers = AppServerActivity.anyRunning();
+        AppServerActivity.stopAll();
         // 4. 取り残されたもの (このアプリの権限のものだけ見える)
         programs += killStrays();
         // 窓で動いているプログラム (タスク)
@@ -78,6 +80,7 @@ final class StopAll {
         StringBuilder sb = new StringBuilder();
         sb.append(programs > 0 ? programs + " 個のプログラムを終了しました" : "動いているプログラムはありませんでした");
         if (x11) sb.append("。X11 を終了しました");
+        if (servers) sb.append("。Mc・DsBx サーバーを終了しました");
         if (windows > 0) sb.append("。").append(windows).append(" 個の画面を閉じました");
         sb.append("。画面の上への表示も消しました");
         return sb.toString();
