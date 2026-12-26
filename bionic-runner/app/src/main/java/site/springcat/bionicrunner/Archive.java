@@ -457,12 +457,21 @@ final class Archive {
      * 書き出すときにリンクをたどって外へ出ないことは、普通の展開と同じく確かめる。
      */
     static Result extractRootfs(File tarGz, File dest) throws IOException {
+        return extractRootfs(tarGz, dest, null);
+    }
+
+    /**
+     * extractRootfs と同じやり方で、keep が真を返す項目だけを書き出す (keep が null なら全部)。
+     * keep に渡すのは、展開先からの相対パス (cleanPath の結果)。大きな配布物の一部だけを使うときのため
+     */
+    static Result extractRootfs(File tarGz, File dest, java.util.function.Predicate<String> keep)
+            throws IOException {
         if (!dest.isDirectory() && !dest.mkdirs()) throw new IOException("展開先を作れません");
         Result r = new Result();
         r.tree = true;
         try (InputStream in = new BufferedInputStream(new java.util.zip.GZIPInputStream(
                 new FileInputStream(tarGz), 65536), 65536)) {
-            extractTar(in, null, dest, r, new Budget(dest), true);
+            extractTar(in, null, dest, r, new Budget(dest), true, keep);
         }
         return r;
     }
@@ -475,12 +484,12 @@ final class Archive {
         if (!dest.isDirectory() && !dest.mkdirs()) throw new IOException("展開先を作れません");
         Result r = new Result();
         r.tree = true;
-        extractTar(new BufferedInputStream(tar, 65536), null, dest, r, new Budget(dest), true);
+        extractTar(new BufferedInputStream(tar, 65536), null, dest, r, new Budget(dest), true, null);
     }
 
     private static void extractTar(InputStream in, byte[] first, File dest, Result r,
                                    Budget budget) throws IOException {
-        extractTar(in, first, dest, r, budget, false);
+        extractTar(in, first, dest, r, budget, false, null);
     }
 
     /** 権限を tar のとおりにする (setuid などの特別な印は付けない)。できなくても続ける */
@@ -493,7 +502,8 @@ final class Archive {
     }
 
     private static void extractTar(InputStream in, byte[] first, File dest, Result r,
-                                   Budget budget, boolean rootfs) throws IOException {
+                                   Budget budget, boolean rootfs,
+                                   java.util.function.Predicate<String> keep) throws IOException {
         byte[] h = new byte[BLOCK];
         byte[] buf = new byte[65536];
         String longName = null, longLink = null;
@@ -557,6 +567,11 @@ final class Archive {
             paxSize = -1;
 
             String path = cleanPath(name);
+            if (keep != null && (path == null || !keep.test(path))) {
+                // 使わない項目は読み飛ばす
+                skipFully(in, size + pad(size));
+                continue;
+            }
             File out = path == null ? null : new File(dest, path);
             switch (type) {
                 case 0:

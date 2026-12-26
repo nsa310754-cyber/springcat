@@ -294,6 +294,8 @@ public class TermGameActivity extends Activity {
         env.put("HOME", new File(getFilesDir(), "home").getAbsolutePath());
         env.put("TMPDIR", getCacheDir().getAbsolutePath());
         env.put("BR_NATIVE", lib);
+        // 本物の Swift (「追加機能」から入れる) が入っていれば、.swift はそちらで動く
+        env.put("BR_SWIFT", SwiftToolchain.script(this).getAbsolutePath());
         // コマンドプロンプトと同じく、登録したプログラムと同梱のコマンド (br・7z・yara) を使えるように
         String path = env.get("PATH");
         env.put("PATH", new File(getFilesDir(), "bin").getAbsolutePath() + ":"

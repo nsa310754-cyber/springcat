@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.03.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.03.0.README.txt`](dist/BionicRunner-2.03.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.04.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.04.0.README.txt`](dist/BionicRunner-2.04.0.README.txt))
 
-## 最近の主な追加 (1.35〜2.03)
+## 最近の主な追加 (1.35〜2.04)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.04 | 追加機能に「Swift 6.4.4 (本物・swift.org)」を追加。swift.org の公式の Linux 版を、アプリ同梱の glibc の上で動かす (64bit の ARM の端末だけ。ダウンロード約 1.1GB・入れたあと約 450MB・すべて SHA-256 で照合)。入れると `swift ファイル.swift` が本物で動く (Foundation・Codable なども可)。内蔵の小さな Swift は `swiftrun` で使える |
 | 2.03 | プログラム言語に Swift を追加 (`.swift` をそのまま実行・ゲームモードも可)。自作の小さな処理系 (native/swiftrun) で、struct・class・enum・protocol・クロージャ・エラー処理など Swift の一部の書き方が動く。シェルでは `swift ファイル.swift` |
 | 2.02 | Mac のプログラムで Objective-C・Foundation・GCD・AppKit の一部が使えるように (すべて自作)。NSWindow・NSView (drawRect:)・NSButton・NSTextField・NSSlider・NSAlert・NSColor・NSBezierPath・NSImage・NSTimer など。窓はアプリの画面に出て、タッチとキーで操作できる。nib・storyboard・Swift は不可 |
 | 2.01 | Mac のプログラムの部品をさらに追加: CoreText (端末のフォントで文字を描く・並べる・折り返す。日本語の禁則も)、ImageIO (PNG・JPEG・GIF・BMP・TIFF の読み書きを自作。WebP・HEIC は Android 11 から読むだけ)、CGPath、CoreFoundation の文字列・配列・辞書・URL など。図形の縁をなめらかにした |

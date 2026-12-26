@@ -34,6 +34,8 @@ final class Tools {
             {"python", "libmpy.so"},
             {"lua", "liblua.so"},
             {"swift", "libswift.so"},
+            // 本物の Swift を入れたあとも、内蔵の小さな Swift の処理系を使うための名前
+            {"swiftrun", "libswift.so"},
             {"gorun", "libgorun.so"},
             // Mac (Apple シリコン) のコマンドのプログラム (Mach-O) を動かすローダー。arm64 の端末だけ
             {"macho", "libmachorun.so"},

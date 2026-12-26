@@ -1089,6 +1089,9 @@ public class SettingsActivity extends Activity {
                 {"Lua", "MIT License", "https://www.lua.org/"},
                 {"MicroPython", "MIT License", "https://micropython.org/"},
                 {"TypeScript", "Apache License 2.0", "https://www.typescriptlang.org/"},
+                {"Swift " + SwiftToolchain.VERSION + " (「追加機能」から入れたときだけ。swift.org の配布物)",
+                        "Apache License 2.0 (Runtime Library Exception 付き。Copyright (c) Apple Inc. と Swift の作者たち)",
+                        "https://github.com/swiftlang/swift"},
         };
         for (String[] l : list) sb.append("■ ").append(l[0]).append("\n  ").append(l[1]).append("\n  ").append(l[2]).append("\n\n");
         sb.append("─── Box64 のライセンス全文 ───\n").append(BOX64_LICENSE);

@@ -49,8 +49,9 @@ final class Lang {
             new Lang("go", "Go", Type.TERM, "libgorun.so", ".go"),
             new Lang("py", "Python (MicroPython)", Type.TERM, "libmpy.so", ".py"),
             new Lang("lua", "Lua", Type.TERM, "liblua.so", ".lua"),
-            // 自作の小さな Swift の処理系 (native/swiftrun)。Apple の Swift の一部の書き方だけ動く
-            new Lang("swift", "Swift (一部・自作の処理系)", Type.TERM, "libswift.so", ".swift"),
+            // 自作の小さな Swift の処理系 (native/swiftrun)。Apple の Swift の一部の書き方だけ動く。
+            // 追加機能で本物の Swift (SwiftToolchain) を入れると、libswift.so がそちらに任せる
+            new Lang("swift", "Swift (本物は追加機能から)", Type.TERM, "libswift.so", ".swift"),
             new Lang("bash", "bash", Type.TERM, "libbash.so", ".bash"),
             new Lang("sh", "シェルスクリプト", Type.TERM, null, ".sh", ".ksh"),
     };

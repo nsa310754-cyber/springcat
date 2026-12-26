@@ -238,6 +238,8 @@ public class LinuxAddonsActivity extends Activity {
             final long monoSize = mono ? Wine.monoSize(app) : 0;
             final boolean amd64 = Amd64.ready(app);
             final long amd64Size = amd64 ? Amd64.size(app) : 0;
+            final boolean swift = SwiftToolchain.installed(app);
+            final long swiftSize = swift ? SwiftToolchain.size(app) : 0;
             ui.post(() -> {
                 if (destroyed) return;
                 summary.setText((PowerSave.on(app) ? "🔋 バッテリー最適化モードなので、追加機能を入れることはできません "
@@ -261,6 +263,7 @@ public class LinuxAddonsActivity extends Activity {
                         "コマンドプロンプトで「linux コマンド」の形で使います (例: linux python3 hello.py)。"
                                 + "ファイルは /sdcard (端末の内部ストレージ) に置くと、Android 側と受け渡しできます。"));
                 list.addView(bigJsRow());
+                if (SwiftToolchain.supported() || swift) list.addView(swiftRow(swift, swiftSize));
                 for (LinuxAddons.Addon a : LinuxAddons.ALL) {
                     if (a.language) list.addView(row(a, LinuxAddons.installed(a, pkgs)));
                 }
@@ -356,6 +359,58 @@ public class LinuxAddonsActivity extends Activity {
                 refresh();
             }
         });
+    }
+
+    /** 本物の Swift (swift.org)。Linux 環境ではなく、アプリの中に入れて、同梱の glibc で動かす */
+    private View swiftRow(final boolean installed, long size) {
+        String desc = "Apple が作ったプログラミング言語 Swift の、swift.org の公式の Linux 版 (Swift " + SwiftToolchain.VERSION
+                + ")。Linux 環境ではなくアプリの中に入り、アプリに入っている glibc の上で動きます。"
+                + "Foundation (JSONEncoder・Date・String(format:) など)・Codable・ジェネリクス・async/await も使えます。\n"
+                + "使い方: コマンドプロンプトで swift hello.swift (その場でコンパイルして動かします)。"
+                + "エクスプローラーで .swift を開いても、これで動きます。swift --check ファイル で型の誤りまで調べます。\n"
+                + "使えないもの: 対話の画面 (REPL)・実行ファイルを作ること (swiftc)・URLSession (ネットワーク)・"
+                + "SwiftUI と UIKit (Apple の機器だけのもの)。最初の 1 回は、標準の部品の準備に時間がかかります。\n"
+                + "入れたあとも、内蔵の小さな Swift は swiftrun ファイル.swift で使えます。"
+                + "64bit の ARM の端末だけです。";
+        String meta = installed ? "✓ 入っています: Swift " + SwiftToolchain.VERSION + "・使用中 "
+                + (size / 1024 / 1024) + "MB。削除すると容量が戻ります"
+                : "ダウンロード 約 " + SwiftToolchain.downloadMegabytes() + "MB (swift.org と Debian の公式の配布元から。"
+                + "SHA-256 で照合します)・入れたあと約 450MB";
+        return card("Swift " + SwiftToolchain.VERSION + " (本物・swift.org)", desc, meta, installed,
+                installed || SwiftToolchain.supported(), v -> {
+                    if (installed) confirmSwiftRemove();
+                    else confirmSwiftInstall();
+                });
+    }
+
+    private void confirmSwiftInstall() {
+        new AlertDialog.Builder(this)
+                .setTitle("Swift " + SwiftToolchain.VERSION + " (本物・swift.org)")
+                .setMessage("swift.org の公式の配布元 (download.swift.org) から Swift " + SwiftToolchain.VERSION
+                        + " の Linux 版 (約 1.1GB) を、Debian の公式の配布元 (deb.debian.org) から、それが使う部品 "
+                        + "(約 6MB) をダウンロードします。すべて SHA-256 で照合し、合わないものは使いません。\n\n"
+                        + "取ってきた一式のうち、動かすのに要る部分 (約 400MB) だけを残します。途中で 1.7GB ほどの空きが"
+                        + "要ります。Wi-Fi で行うのがおすすめです。\n\n"
+                        + "Swift は Apache License 2.0 のオープンソースのソフトウェアです "
+                        + "(設定 → オープンソースのライセンス)。")
+                .setPositiveButton("ダウンロード", (d, w) -> beginJob("Swift を入れる", app -> {
+                    SwiftToolchain.install(app, line -> log(line + "\n"));
+                    return "完了しました: 新しく開いたコマンドプロンプトで swift hello.swift のように使えます";
+                }))
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
+    private void confirmSwiftRemove() {
+        new AlertDialog.Builder(this)
+                .setTitle("Swift " + SwiftToolchain.VERSION + " (本物・swift.org)")
+                .setMessage("本物の Swift を削除して、容量を戻します。swift コマンドは、内蔵の小さな Swift に戻ります。")
+                .setPositiveButton("削除", (d, w) -> beginJob("Swift を削除", app -> {
+                    SwiftToolchain.remove(app);
+                    return "完了しました: 本物の Swift を削除しました";
+                }))
+                .setNegativeButton("キャンセル", null)
+                .show();
     }
 
     // ------------------------------------------------------------------ CPU エミュレータ
