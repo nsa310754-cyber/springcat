@@ -1,0 +1,716 @@
+/*
+ * brpath: プログラムからも /root と /opt を使えるようにする補助ライブラリ (LD_PRELOAD で読み込ませる)。
+ *
+ * Android には /root と /opt が無い (あっても root でしか見られない)。エクスプローラーの一番上に見せている
+ * /root (= アプリの作業領域, HOME) と /opt (= files/opt) と同じものを、コマンドプロンプトで動かす
+ * プログラム (Android 用 = bionic、glibc 用、Box64) からも使えるよう、ファイルを扱う libc の関数で
+ * 場所を書き換えてから本物を呼ぶ:
+ *   /root, /root/…  → $BR_ROOT_DIR, $BR_ROOT_DIR/…
+ *   /opt,  /opt/…   → $BR_OPT_DIR,  $BR_OPT_DIR/…
+ * 逆に getcwd は、本当の場所を /root/… や /opt/… に直して返す (pwd が Linux らしく見えるように)。
+ *
+ * QEMU (ほかの CPU 用のプログラム) は、中のプログラムのシステムコールを libc を通さずに出すので、ここでは
+ * 書き換えられない。代わりに QEMU の -L (場所の前に付ける場所) に $BR_EMU_ROOT (中に root・opt の
+ * リンクがある) を渡す。QEMU は「$BR_EMU_ROOT/場所 があるか」を access で確かめてから使うので、
+ * まだ無いファイル (これから作るもの) でも「ある」と答えて、リンクの先に作らせる。
+ *
+ * libc にはつながない (DT_NEEDED なし) ので、Android の bionic でも glibc でも musl でも読み込める。
+ * 本物の関数は dlsym(RTLD_NEXT) で探す。環境変数が無ければ何もしない。
+ */
+#include <stddef.h>
+#include <stdarg.h>
+
+typedef long L;
+
+extern void *dlsym(void *handle, const char *name);
+extern char *getenv(const char *name);
+/* bionic だけにある関数 (どの libc の中かを見分けるため) */
+extern int *__errno(void) __attribute__((weak));
+extern int *__errno_location(void) __attribute__((weak));
+
+#define MAXP 4096
+
+static char root_dir[MAXP], opt_dir[MAXP], emu_root[MAXP], fhs_dir[MAXP];
+static size_t root_len, opt_len, emu_len, fhs_len;
+
+static size_t slen(const char *s) {
+    size_t n = 0;
+    while (s[n]) n++;
+    return n;
+}
+
+static void scpy(char *d, const char *s, size_t n) {
+    for (size_t i = 0; i < n; i++) d[i] = s[i];
+    d[n] = 0;
+}
+
+static size_t take(char *dst, const char *name) {
+    const char *v = getenv(name);
+    if (!v || v[0] != '/') return 0;
+    size_t n = slen(v);
+    while (n > 1 && v[n - 1] == '/') n--;
+    if (n >= MAXP / 2) return 0;
+    scpy(dst, v, n);
+    return n;
+}
+
+static int ready;
+
+static void brpath_load(void) {
+    root_len = take(root_dir, "BR_ROOT_DIR");
+    opt_len = take(opt_dir, "BR_OPT_DIR");
+    emu_len = take(emu_root, "BR_EMU_ROOT");
+    fhs_len = take(fhs_dir, "BR_FHS_DIR");
+}
+
+/* 読み込まれたとき。libc の準備より先に呼ばれて環境変数が読めないこともあるので、最初の呼び出しでもう 1 回読む */
+__attribute__((constructor)) static void brpath_init(void) {
+    brpath_load();
+}
+
+static void once(void) {
+    if (!ready) {
+        ready = 1;
+        if (!root_len && !opt_len && !emu_len && !fhs_len) brpath_load();
+    }
+}
+
+static void *next(const char *name) {
+#if defined(__LP64__)
+    void *rtld_next = (void *) -1L;
+#else
+    /* bionic の 32bit だけ RTLD_NEXT の値が違う */
+    void *rtld_next = __errno ? (void *) 0xfffffffeUL : (void *) -1L;
+#endif
+    return dlsym(rtld_next, name);
+}
+
+/* p が prefix そのものか、prefix/… なら、残りの部分 (先頭の / を含む。そのものなら "") を返す */
+static const char *under(const char *p, const char *prefix, size_t n) {
+    for (size_t i = 0; i < n; i++) if (p[i] != prefix[i]) return NULL;
+    if (p[n] == 0 || p[n] == '/') return p + n;
+    return NULL;
+}
+
+/*
+ * 追加機能「Linux のフォルダ一式」(BR_FHS_DIR) で足す、Linux の一番上のフォルダ。
+ * Android に本物があれば (/etc/hosts・/bin/sh など) 本物を、無ければ BR_FHS_DIR の中のものを使う (重ね合わせ)
+ */
+static const char *const FHS[] = {"bin", "boot", "etc", "home", "lib", "lib32", "lib64", "libx32", "media", "mnt",
+                                  "run", "sbin", "srv", "tmp", "usr", "var", NULL};
+
+/* p が /<FHS の名前> か /<FHS の名前>/… なら 1 */
+static int fhs_name(const char *p) {
+    if (!fhs_len || !p || p[0] != '/') return 0;
+    for (int i = 0; FHS[i]; i++) {
+        const char *n = FHS[i];
+        size_t k = slen(n);
+        size_t j = 0;
+        while (j < k && p[1 + j] == n[j]) j++;
+        if (j == k && (p[1 + k] == 0 || p[1 + k] == '/')) return 1;
+    }
+    return 0;
+}
+
+/* 本物の access (この中の書き換えを通さない) */
+static L real_access(const char *p) {
+    static L (*ra)(const char *, L);
+    if (!ra) ra = (L (*)(const char *, L)) next("access");
+    return ra ? ra(p, 0) : -1;
+}
+
+/* /root/… と /opt/… を本当の場所に直す。Linux のフォルダ一式も (本物が無いときだけ)。直したら buf を、そうでなければ p を返す */
+static const char *map(const char *p, char *buf) {
+    once();
+    if (!p || p[0] != '/') return p;
+    const char *rest;
+    const char *base = NULL;
+    size_t blen = 0;
+    if (root_len && (rest = under(p, "/root", 5))) { base = root_dir; blen = root_len; }
+    else if (opt_len && (rest = under(p, "/opt", 4))) { base = opt_dir; blen = opt_len; }
+    else if (fhs_name(p) && real_access(p) != 0) { base = fhs_dir; blen = fhs_len; rest = p; }
+    else return p;
+    size_t r = slen(rest);
+    if (blen + r >= MAXP) return p;
+    scpy(buf, base, blen);
+    scpy(buf + blen, rest, r);
+    return buf;
+}
+
+/* QEMU の -L の場所の中か。中なら、-L を取った残り (/root/… など) を返す */
+static const char *emu_rest(const char *p) {
+    once();
+    if (!emu_len || !p) return NULL;
+    return under(p, emu_root, emu_len);
+}
+
+/*
+ * QEMU の -L 用の答え (QEMU は「-L の場所 + 場所」が access(F_OK) で「ある」なら、そちらを使う)。
+ * 1: ある / 0: 無い / -1: いつもどおり調べる
+ */
+static int emu_answer(const char *p) {
+    const char *rest = emu_rest(p);
+    if (!rest) return -1;
+    /* 一番上 (/) そのものは、本物の / を見せる (-L の場所の中身だけが見えてしまわないように) */
+    if (!rest[0] || (rest[0] == '/' && !rest[1])) return 0;
+    /* /root・/opt は、まだ無いもの (これから作るファイル) も「ある」 */
+    if ((root_len && under(rest, "/root", 5)) || (opt_len && under(rest, "/opt", 4))) return 1;
+    /* Linux のフォルダ一式: 一式の中にあれば「ある」。どちらにも無ければ、本物が無いときだけ一式の中に作らせる */
+    if (fhs_name(rest)) {
+        if (real_access(p) == 0) return 1;
+        return real_access(rest) != 0 ? 1 : 0;
+    }
+    return -1;
+}
+
+/* 引数を 6 個 (整数・ポインタ) まで、そのままの位置で渡し直す */
+typedef L (*fn6)(L, L, L, L, L, L);
+
+#define NEXT(name) static fn6 real; if (!real) real = (fn6) next(#name); if (!real) return -1
+
+/* 1 番目が場所の関数 */
+#define P1(name) \
+    L name(const char *p, L b, L c, L d, L e, L f) { \
+        char buf[MAXP]; NEXT(name); \
+        return real((L) map(p, buf), b, c, d, e, f); \
+    }
+/* 2 番目が場所の関数 (…at の形など) */
+#define P2(name) \
+    L name(L a, const char *p, L c, L d, L e, L f) { \
+        char buf[MAXP]; NEXT(name); \
+        return real(a, (L) map(p, buf), c, d, e, f); \
+    }
+/* 3 番目が場所の関数 */
+#define P3(name) \
+    L name(L a, L b, const char *p, L d, L e, L f) { \
+        char buf[MAXP]; NEXT(name); \
+        return real(a, b, (L) map(p, buf), d, e, f); \
+    }
+/* 1 番目と 2 番目が場所の関数 (rename・link) */
+#define P12(name) \
+    L name(const char *p, const char *q, L c, L d, L e, L f) { \
+        char b1[MAXP], b2[MAXP]; NEXT(name); \
+        return real((L) map(p, b1), (L) map(q, b2), c, d, e, f); \
+    }
+/* 2 番目と 4 番目が場所の関数 (renameat・linkat) */
+#define P24(name) \
+    L name(L a, const char *p, L c, const char *q, L e, L f) { \
+        char b1[MAXP], b2[MAXP]; NEXT(name); \
+        return real(a, (L) map(p, b1), c, (L) map(q, b2), e, f); \
+    }
+
+/* 開く・作る */
+P1(open) P1(open64) P1(__open_2) P1(creat) P1(creat64)
+P2(openat) P2(openat64) P2(__openat_2)
+P1(fopen) P1(fopen64) P1(freopen) P1(freopen64) P1(opendir) P1(scandir) P1(scandir64)
+P1(dlopen) P1(android_dlopen_ext)
+P1(truncate) P1(truncate64) P1(mkfifo) P1(mknod) P2(mkfifoat) P2(mknodat)
+/* 調べる */
+P1(stat) P1(stat64) P1(lstat) P1(lstat64) P2(fstatat) P2(fstatat64) P2(statx)
+P2(__xstat) P2(__xstat64) P2(__lxstat) P2(__lxstat64) P3(__fxstatat) P3(__fxstatat64)
+P1(statfs) P1(statfs64) P1(statvfs) P1(statvfs64)
+P1(euidaccess) P1(eaccess)
+P1(readlink) P2(readlinkat) P1(realpath) P1(__realpath_chk)
+P1(getxattr) P1(lgetxattr) P1(setxattr) P1(lsetxattr) P1(listxattr) P1(llistxattr)
+P1(removexattr) P1(lremovexattr)
+/* 変える */
+P1(mkdir) P2(mkdirat) P1(rmdir) P1(unlink) P2(unlinkat) P1(remove)
+P1(chmod) P2(fchmodat) P1(chown) P1(lchown) P2(fchownat)
+P1(utime) P1(utimes) P1(lutimes) P2(utimensat) P2(futimesat)
+P12(rename) P24(renameat) P24(renameat2) P12(link) P24(linkat)
+/* 場所を移る・動かす */
+P1(chdir) P1(execvpe) P2(posix_spawn) P2(posix_spawnp)
+
+/* symlink は、リンクの中身 (1 番目) はそのまま書き、リンクを作る場所だけ直す */
+L symlink(const char *target, const char *p, L c, L d, L e, L f) {
+    char buf[MAXP]; NEXT(symlink);
+    return real((L) target, (L) map(p, buf), c, d, e, f);
+}
+L symlinkat(const char *target, L fd, const char *p, L d, L e, L f) {
+    char buf[MAXP]; NEXT(symlinkat);
+    return real((L) target, fd, (L) map(p, buf), d, e, f);
+}
+
+/* access は、QEMU の -L の確かめ方 (F_OK = 0) にも答える */
+L access(const char *p, L mode, L c, L d, L e, L f) {
+    char buf[MAXP]; NEXT(access);
+    int a = mode == 0 ? emu_answer(p) : -1;
+    if (a >= 0) return a ? 0 : -1;
+    return real((L) map(p, buf), mode, c, d, e, f);
+}
+L faccessat(L fd, const char *p, L mode, L d, L e, L f) {
+    char buf[MAXP]; NEXT(faccessat);
+    int a = mode == 0 ? emu_answer(p) : -1;
+    if (a >= 0) return a ? 0 : -1;
+    return real(fd, (L) map(p, buf), mode, d, e, f);
+}
+
+/* getcwd: 本当の場所を /root/… や /opt/… に直す (直した形は必ず短いので、同じ場所に書ける) */
+static void unmap_inplace(char *s) {
+    once();
+    const char *rest = NULL;
+    const char *virt = NULL;
+    if (root_len && (rest = under(s, root_dir, root_len))) virt = "/root";
+    else if (opt_len && (rest = under(s, opt_dir, opt_len))) virt = "/opt";
+    else if (fhs_len && (rest = under(s, fhs_dir, fhs_len)) && rest[0]) virt = "";
+    if (!virt) return;
+    size_t v = slen(virt), r = slen(rest);
+    char tmp[MAXP];
+    if (v + r >= MAXP) return;
+    scpy(tmp, virt, v);
+    scpy(tmp + v, rest, r);
+    scpy(s, tmp, v + r);
+}
+
+char *getcwd(char *buf, size_t size) {
+    static char *(*real)(char *, size_t);
+    if (!real) real = (char *(*)(char *, size_t)) next("getcwd");
+    if (!real) return NULL;
+    char *r = real(buf, size);
+    if (r) unmap_inplace(r);
+    return r;
+}
+
+char *get_current_dir_name(void) {
+    static char *(*real)(void);
+    if (!real) real = (char *(*)(void)) next("get_current_dir_name");
+    if (!real) return NULL;
+    char *r = real();
+    if (r) unmap_inplace(r);
+    return r;
+}
+
+/* errno の場所 (bionic と glibc・musl で関数の名前が違う) */
+static int *errno_ptr(void) {
+    if (__errno) return __errno();
+    if (__errno_location) return __errno_location();
+    return NULL;
+}
+
+static char native_dir[MAXP], glibc_lib[MAXP], linux_root[MAXP], exec_cache[MAXP];
+static size_t native_len, glibc_len, linux_len, cache_len;
+static int run_ready;
+
+static void run_load(void) {
+    if (run_ready) return;
+    run_ready = 1;
+    native_len = take(native_dir, "BR_NATIVE");
+    glibc_len = take(glibc_lib, "BR_GLIBC_LIB");
+    linux_len = take(linux_root, "BR_LINUX");
+    cache_len = take(exec_cache, "BR_EXEC_CACHE");
+}
+
+/* 動かせなかった理由を 1 行出す (標準エラー出力へ) */
+static void say(const char *prog, const char *msg) {
+    static L (*rwrite)(L, const char *, L);
+    if (!rwrite) rwrite = (L (*)(L, const char *, L)) next("write");
+    if (!rwrite) return;
+    rwrite(2, prog, (L) slen(prog));
+    rwrite(2, ": ", 2);
+    rwrite(2, msg, (L) slen(msg));
+    rwrite(2, "\n", 1);
+}
+
+/* envp から LD_PRELOAD を外した写し (proot に渡す。Linux 環境の musl はこのライブラリを読めない) */
+static char *const *env_without_preload(char *const envp[]) {
+    static char *out[4096];
+    int k = 0;
+    for (int i = 0; envp && envp[i] && k < 4095; i++) {
+        const char *e = envp[i];
+        const char *pre = "LD_PRELOAD=";
+        int j = 0;
+        while (pre[j] && e[j] == pre[j]) j++;
+        if (!pre[j]) continue;
+        out[k++] = envp[i];
+    }
+    out[k] = NULL;
+    return out;
+}
+
+/*
+ * SPR32 用: envp の LD_PRELOAD (64bit のこの補助) を、32bit 版 (libbrpath32.so) に差し替えた写し。
+ * 32bit の sprvm32 に 64bit のライブラリを読ませると、Android のローダが毎回警告を出すため。
+ * 32bit 版が無ければ LD_PRELOAD を外す
+ */
+static char *const *env_preload32(char *const envp[], const char *lib32) {
+    static char *out[4096];
+    static char val[MAXP + 16];
+    int k = 0, have = 0;
+    if (lib32) {
+        size_t n = slen(lib32);
+        scpy(val, "LD_PRELOAD=", 11);
+        scpy(val + 11, lib32, n);
+        val[11 + n] = 0;
+    }
+    for (int i = 0; envp && envp[i] && k < 4094; i++) {
+        const char *e = envp[i];
+        const char *pre = "LD_PRELOAD=";
+        int j = 0;
+        while (pre[j] && e[j] == pre[j]) j++;
+        if (!pre[j]) {
+            if (lib32 && !have) { out[k++] = val; have = 1; }
+            continue;
+        }
+        out[k++] = envp[i];
+    }
+    out[k] = NULL;
+    return out;
+}
+
+static int contains(const char *s, const char *sub) {
+    for (; *s; s++) {
+        const char *a = s, *b = sub;
+        while (*b && *a == *b) { a++; b++; }
+        if (!*b) return 1;
+    }
+    return 0;
+}
+
+static size_t join2(char *out, const char *a, size_t al, const char *b) {
+    size_t bl = slen(b);
+    if (al + bl >= MAXP) return 0;
+    scpy(out, a, al);
+    scpy(out + al, b, bl);
+    return al + bl;
+}
+
+/* ELF の読み込み先 (PT_INTERP) を head から探す。無ければ "" (静的リンク)、ELF でなければ NULL */
+static const char *elf_interp(const unsigned char *h, L n, int *is64, int *machine) {
+    if (n < 52 || h[0] != 0x7f || h[1] != 'E' || h[2] != 'L' || h[3] != 'F' || h[5] != 1) return NULL;
+    *is64 = h[4] == 2;
+    *machine = h[18] | (h[19] << 8);
+    unsigned long phoff, phent, phnum;
+#define U16(o) ((unsigned long) h[o] | ((unsigned long) h[(o) + 1] << 8))
+#define U32(o) (U16(o) | (U16((o) + 2) << 16))
+#define U64(o) ((unsigned long) ((unsigned long long) U32(o) | ((unsigned long long) U32((o) + 4) << 32)))
+    if (*is64) { if (n < 64) return NULL; phoff = U64(32); phent = U16(54); phnum = U16(56); }
+    else { phoff = U32(28); phent = U16(42); phnum = U16(44); }
+    for (unsigned long i = 0; i < phnum && i < 64; i++) {
+        unsigned long o = phoff + i * phent;
+        if (o + (*is64 ? 56 : 32) > (unsigned long) n) break;
+        if (U32(o) != 3 /* PT_INTERP */) continue;
+        unsigned long off = *is64 ? U64(o + 8) : U32(o + 4);
+        unsigned long sz = *is64 ? U64(o + 32) : U32(o + 16);
+        if (off + sz > (unsigned long) n || sz == 0 || sz > 256) return NULL;
+        if (h[off + sz - 1] != 0) return NULL;
+        return (const char *) h + off;
+    }
+#undef U64
+#undef U32
+#undef U16
+    return "";
+}
+
+/* 内部ストレージ・SD カードの中か (相対の場所なら、今いる場所から考える) */
+static int on_storage(const char *m) {
+    char full[MAXP];
+    const char *path = m;
+    if (m[0] != '/') {
+        static char *(*rgetcwd)(char *, size_t);
+        if (!rgetcwd) rgetcwd = (char *(*)(char *, size_t)) next("getcwd");
+        if (!rgetcwd || !rgetcwd(full, sizeof full)) return 0;
+        path = full;
+    }
+    const char *pre[] = {"/storage/", "/sdcard", "/mnt/media_rw/", "/mnt/user/", "/data/media/", NULL};
+    for (int i = 0; pre[i]; i++) {
+        const char *a = path, *b = pre[i];
+        while (*b && *a == *b) { a++; b++; }
+        if (!*b) return 1;
+    }
+    return 0;
+}
+
+#if defined(__aarch64__)
+#define MY_MACHINE 183
+#elif defined(__x86_64__)
+#define MY_MACHINE 62
+#elif defined(__arm__)
+#define MY_MACHINE 40
+#elif defined(__i386__)
+#define MY_MACHINE 3
+#endif
+
+/*
+ * execve: 場所を直して実行する。失敗したら (Android 10 からは、アプリの作業領域のファイルを直接は
+ * 実行できない。./a.out や ./run.sh がそれで断られる)、ファイルの中身を見て、動かせる形で実行し直す:
+ *   - スクリプト (#!): 1 行目の処理系に読み込ませる。処理系が Linux の場所 (#!/bin/bash・#!/usr/bin/env python3 など。
+ *     Android の本物には無い) なら、その場所も直す
+ *   - Android 用 (bionic) の ELF: Android のローダ (/system/bin/linker64) に読み込ませる
+ *   - glibc 用の ELF (この端末の CPU 用): アプリ同梱の glibc のローダ (libbrld.so) に読み込ませる
+ *   - SPR64 (Bionic Runner 独自の CPU) の ELF: sprvm (libsprvm.so) に動かしてもらう
+ *   - SPR32 (その 32bit 版) の ELF: sprvm32 (libsprvm32.so) に動かしてもらう
+ *   - #! の無いテキスト: sh に読ませる
+ * どれも、実行の権限 (chmod +x) があるファイルだけ (Linux と同じ)。だめなら、最初の失敗の理由を返す
+ */
+L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
+    char buf[MAXP]; NEXT(execve);
+    const char *m = map(p, buf);
+    L r = real((L) m, (L) argv, (L) envp, d, e, f);
+    int *ep = errno_ptr();
+    int saved = ep ? *ep : 0;
+    static L (*ropen)(const char *, L, L);
+    static L (*rread)(L, char *, L);
+    static L (*rclose)(L);
+    static L (*raccess)(const char *, L);
+    if (!ropen) ropen = (L (*)(const char *, L, L)) next("open");
+    if (!rread) rread = (L (*)(L, char *, L)) next("read");
+    if (!rclose) rclose = (L (*)(L)) next("close");
+    if (!raccess) raccess = (L (*)(const char *, L)) next("access");
+    if (!ropen || !rread || !rclose || !raccess || !m) return r;
+    /* 実行の権限 (chmod +x) があるか。access(X_OK) は実行を禁じた場所では必ず断るので、印 (st_mode) を見る */
+    {
+        static L (*rstat)(const char *, void *);
+        if (!rstat) rstat = (L (*)(const char *, void *)) next("stat");
+        unsigned long long sb[32];
+        if (!rstat || rstat(m, sb) != 0) goto fail;
+#if defined(__x86_64__)
+        unsigned int mode = *(unsigned int *) ((char *) sb + 24);
+#else
+        unsigned int mode = *(unsigned int *) ((char *) sb + 16);
+#endif
+        if ((mode & 0170000) != 0100000) goto fail;
+        if (!(mode & 0111)) {
+            /*
+             * 実行の権限が無い。内部ストレージ・SD カード (/sdcard・/storage) は、Android の仕組みで
+             * chmod +x が効かない (いつも権限が無い) ので、そこにあるものは権限が無くても動かす
+             */
+            if (!on_storage(m)) {
+                say(p, "実行の権限がありません。chmod +x で付けてから実行してください (例: chmod +x ./xm)");
+                goto fail;
+            }
+        }
+    }
+    static unsigned char head[4097];
+    L fd = ropen(m, 0x80000 /* O_RDONLY | O_CLOEXEC */, 0);
+    if (fd < 0) {
+        say(p, "ファイルを読めませんでした (権限が無いか、内部ストレージなら「全ファイルへのアクセス」の許可が要ります)");
+        goto fail;
+    }
+    L n = 0, k;
+    while (n < 4096 && (k = rread(fd, (char *) head + n, 4096 - n)) > 0) n += k;
+    rclose(fd);
+    if (n <= 0) goto fail;
+    head[n] = 0;
+
+    int argc = 0;
+    while (argv && argv[argc] && argc < 4000) argc++;
+    if (argc >= 4000) goto fail;
+    const char *nv[4008];
+    int j = 0;
+    char ib[MAXP], lb[MAXP], pb[MAXP];
+    run_load();
+
+    if (head[0] == '#' && head[1] == '!') {
+        char line[512];
+        L ln = 0;
+        while (ln < n && ln < 511 && head[2 + ln] && head[2 + ln] != '\n') { line[ln] = (char) head[2 + ln]; ln++; }
+        line[ln] = 0;
+        char *q = line;
+        while (*q == ' ' || *q == '\t') q++;
+        char *interp = q;
+        while (*q && *q != ' ' && *q != '\t' && *q != '\r') q++;
+        char *arg = NULL;
+        if (*q == ' ' || *q == '\t') {
+            *q++ = 0;
+            while (*q == ' ' || *q == '\t') q++;
+            if (*q && *q != '\r') {
+                arg = q;
+                while (*q && *q != '\r') q++;
+                while (q > arg && (q[-1] == ' ' || q[-1] == '\t')) q--;
+            }
+        }
+        *q = 0;
+        if (!interp[0]) goto fail;
+        const char *mi = map(interp, ib);
+        nv[j++] = interp;
+        if (arg) nv[j++] = arg;
+        nv[j++] = p;
+        for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+        nv[j] = NULL;
+        execve(mi, (char *const *) nv, envp, 0, 0, 0); /* 処理系もアプリの中にあれば、もう一段ここを通る */
+        goto fail;
+    }
+
+    int is64 = 0, machine = 0;
+    const char *in = elf_interp(head, n, &is64, &machine);
+    /*
+     * 内部ストレージ・SD カードの中のプログラムは、Android がメモリに「実行できる形」で読み込ませない
+     * (ローダでも動かせない) ので、アプリの中 ($BR_EXEC_CACHE) に写してから動かす
+     */
+    char cb[MAXP];
+    if (in && machine == MY_MACHINE && on_storage(m)) {
+        const char *base = m;
+        for (const char *t = m; *t; t++) if (*t == '/') base = t + 1;
+        if (!cache_len || !join2(cb, exec_cache, cache_len, "/") || !join2(cb, cb, slen(cb), base)) goto fail;
+        static L (*rwrite2)(L, const char *, L);
+        if (!rwrite2) rwrite2 = (L (*)(L, const char *, L)) next("write");
+        L src = ropen(m, 0x80000, 0);
+        L dst = src >= 0 ? ropen(cb, 0x80000 | 01 | 0100 | 01000 /* O_WRONLY|O_CREAT|O_TRUNC */, 0700) : -1;
+        int ok = src >= 0 && dst >= 0 && rwrite2;
+        static char cpbuf[65536];
+        while (ok) {
+            L got = rread(src, cpbuf, (L) sizeof cpbuf);
+            if (got == 0) break;
+            if (got < 0) { ok = 0; break; }
+            for (L off = 0; off < got;) {
+                L w = rwrite2(dst, cpbuf + off, got - off);
+                if (w <= 0) { ok = 0; break; }
+                off += w;
+            }
+        }
+        if (src >= 0) rclose(src);
+        if (dst >= 0) rclose(dst);
+        if (!ok) {
+            say(p, "内部ストレージのプログラムを、アプリの中に写せませんでした");
+            goto fail;
+        }
+        m = cb;
+    }
+    if (in && machine == 0x5350 && is64) {
+        /*
+         * SPR64 (Bionic Runner 独自の CPU): sprvm が自分でファイルを読んで動かす (実行の許可が無い場所でもよい)。
+         * 中のプログラムは端末の bionic の関数を呼ぶので、LD_PRELOAD (この補助) もそのまま残す
+         */
+        char vm[MAXP];
+        if (!native_len || !join2(vm, native_dir, native_len, "/libsprvm.so") || raccess(vm, 0) != 0) {
+            say(p, "SPR64 (Bionic Runner 独自の CPU) のプログラムです。64bit の ARM 端末の Bionic Runner のコマンドプロンプトから実行してください");
+            goto fail;
+        }
+        nv[j++] = vm;
+        nv[j++] = m;
+        for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+        nv[j] = NULL;
+        real((L) vm, (L) nv, (L) envp, 0, 0, 0);
+        say(p, "sprvm で動かせませんでした");
+        goto fail;
+    }
+    if (in && machine == 0x5351 && !is64) {
+        /*
+         * SPR32 (SPR64 の 32bit 版): sprvm32 (32bit の ARM のプログラム) に動かしてもらう。
+         * 端末が 32bit のプログラムを動かせないとき (64bit 専用の端末) は動かない
+         */
+        char vm[MAXP], b32[MAXP];
+        if (!native_len || !join2(vm, native_dir, native_len, "/libsprvm32.so") || raccess(vm, 0) != 0) {
+            say(p, "SPR32 (Bionic Runner 独自の CPU、32bit) のプログラムです。Bionic Runner のコマンドプロンプトから実行してください");
+            goto fail;
+        }
+        if (raccess("/system/bin/linker", 0) != 0) {
+            say(p, "SPR32 (Bionic Runner 独自の CPU、32bit) のプログラムです。この端末は 32bit のプログラムを動かせないので、動きません (SPR64 で作ってください: mkexe -t spr64)");
+            goto fail;
+        }
+        const char *lib32 = join2(b32, native_dir, native_len, "/libbrpath32.so") && raccess(b32, 0) == 0 ? b32 : NULL;
+        nv[j++] = vm;
+        nv[j++] = m;
+        for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+        nv[j] = NULL;
+        real((L) vm, (L) nv, (L) env_preload32(envp, lib32), 0, 0, 0);
+        say(p, "sprvm32 で動かせませんでした");
+        goto fail;
+    }
+    if (in && machine != MY_MACHINE) {
+        say(p, machine == 62 ? "PC 用 (x86_64) のプログラムなので、そのままでは動きません。エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータ (Box64・QEMU) で動きます"
+               : machine == 3 ? "PC 用 (32bit の x86) のプログラムなので、そのままでは動きません。エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータ (QEMU) で動きます"
+               : machine == 40 ? "32bit の ARM 用のプログラムです。この端末で動かないときは、エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータ (QEMU) で動きます"
+               : "この端末と違う CPU 用のプログラムです。エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータで動くことがあります");
+        goto fail;
+    }
+    if (in && machine == MY_MACHINE && (!in[0] || contains(in, "ld-musl"))) {
+        /*
+         * 静的リンク (読み込み先なし) と musl 用: proot (アプリの lib/ にあるので実行できる) に動かしてもらう。
+         * proot は自分のローダでプログラムを読み込むので、作業領域のファイルでも動く。
+         * musl 用は Linux 環境 (Alpine) の musl を使う (/data などはそのままの場所で見えるようにする)
+         */
+        char cwd[MAXP], prb[MAXP], ldm[MAXP];
+        static char *(*rgetcwd)(char *, size_t);
+        if (!rgetcwd) rgetcwd = (char *(*)(char *, size_t)) next("getcwd");
+        if (!native_len || !join2(prb, native_dir, native_len, "/libproot.so") || !rgetcwd || !rgetcwd(cwd, sizeof cwd))
+            goto fail;
+        int musl = in[0] != 0;
+        if (musl) {
+            const char *base = in;
+            for (const char *t = in; *t; t++) if (*t == '/') base = t + 1;
+            if (!linux_len || !join2(ldm, linux_root, linux_len, "/lib/") || !join2(ldm, ldm, slen(ldm), base)
+                    || raccess(ldm, 0) != 0) {
+                say(p, "musl (Alpine など) 用のプログラムです。動かすには Linux 環境が要ります (追加機能 → Linux の環境を入れてください)");
+                goto fail;
+            }
+        }
+        nv[j++] = prb;
+        nv[j++] = "--kill-on-exit";
+        if (musl) {
+            nv[j++] = "--link2symlink";
+            nv[j++] = "-r";
+            nv[j++] = linux_root;
+            nv[j++] = "-b"; nv[j++] = "/dev";
+            nv[j++] = "-b"; nv[j++] = "/proc";
+            nv[j++] = "-b"; nv[j++] = "/sys";
+            nv[j++] = "-b"; nv[j++] = "/data";
+            nv[j++] = "-b"; nv[j++] = "/storage";
+            nv[j++] = "-b"; nv[j++] = "/system";
+        }
+        nv[j++] = "-w";
+        nv[j++] = cwd;
+        nv[j++] = m;
+        for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+        nv[j] = NULL;
+        real((L) prb, (L) nv, (L) env_without_preload(envp), 0, 0, 0);
+        say(p, "proot で動かせませんでした");
+        goto fail;
+    }
+    if (in && in[0] && machine == MY_MACHINE) {
+        if (contains(in, "/linker")) {
+            /* Android 用: Android のローダに読み込ませる (argv[0] は、ローダが本体の場所にする) */
+            nv[j++] = in;
+            nv[j++] = m;
+            for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+            nv[j] = NULL;
+            real((L) in, (L) nv, (L) envp, 0, 0, 0);
+            say(p, "Android のローダ (linker) で動かせませんでした");
+        } else if (contains(in, "/ld-linux") && (!native_len || !glibc_len)) {
+            say(p, "glibc 用のプログラムです。新しいコマンドプロンプトを開いてから、もう一度実行してください");
+        } else if (contains(in, "/ld-linux") && native_len && glibc_len) {
+            /* glibc 用: 同梱の glibc のローダ。禁止されたシステムコールで落ちないよう、補助ライブラリも読ませる */
+            if (!join2(lb, native_dir, native_len, "/libbrld.so") || !join2(pb, glibc_lib, glibc_len, "/libbrshim.so"))
+                goto fail;
+            if (raccess(pb, 0) != 0) {
+                say(p, "glibc 用のプログラムです。glibc を準備しているところなので、少し待ってからもう一度実行してください (新しいコマンドプロンプトで)");
+                goto fail;
+            }
+            nv[j++] = lb;
+            nv[j++] = "--preload";
+            nv[j++] = pb;
+            nv[j++] = "--library-path";
+            nv[j++] = glibc_lib;
+            nv[j++] = m;
+            for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+            nv[j] = NULL;
+            real((L) lb, (L) nv, (L) envp, 0, 0, 0);
+            say(p, "同梱の glibc のローダで動かせませんでした");
+        }
+        goto fail;
+    }
+    if (!in) {
+        /* #! の無いテキスト (NUL を含まない) は sh のスクリプト */
+        for (L i = 0; i < n; i++) if (head[i] == 0) goto fail;
+        nv[j++] = "sh";
+        nv[j++] = p;
+        for (int i = 1; i < argc; i++) nv[j++] = argv[i];
+        nv[j] = NULL;
+        real((L) "/system/bin/sh", (L) nv, (L) envp, 0, 0, 0);
+    }
+fail:
+    if (ep) *ep = saved;
+    return r;
+}
+
+extern char **environ;
+
+/* execv・execvp (/ を含む場所のとき) も、上の execve を通す */
+L execv(const char *p, char *const argv[], L c, L d, L e, L f) {
+    return execve(p, argv, environ, 0, 0, 0);
+}
+L execvp(const char *file, char *const argv[], L c, L d, L e, L f) {
+    if (file && contains(file, "/")) return execve(file, argv, environ, 0, 0, 0);
+    NEXT(execvp);
+    return real((L) file, (L) argv, c, d, e, f);
+}

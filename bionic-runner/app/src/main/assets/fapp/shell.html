@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>FApp</title>
+<!--
+  FApp のデスクトップ (Bionic Runner)。Mac に似せた画面: 上にメニューバー、真ん中に窓、下に Dock。
+  アプリ (Android) とは、最初に受け取る通り道 (MessagePort) だけで話す。FApp の窓 (iframe) とは postMessage で話し、
+  送り主の場所 (origin) をかならず確かめる。
+-->
+<style>
+  :root { --bar: 28px; --dock: 74px; --ui: -apple-system, "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: var(--ui); font-size: 13px; color: #1d1d1f;
+    user-select: none; -webkit-user-select: none; }
+  body { background: radial-gradient(ellipse at 30% 20%, #6aa7ff 0%, #3b5fc4 35%, #29306e 70%, #1a1838 100%); }
+  #wall { position: absolute; inset: 0; overflow: hidden; }
+  #wall::before { content: ""; position: absolute; width: 140vmax; height: 60vmax; left: -20vmax; bottom: -25vmax;
+    background: radial-gradient(ellipse at center, rgba(255,140,200,.55), rgba(255,140,200,0) 60%); filter: blur(10px); }
+  #wall::after { content: ""; position: absolute; width: 120vmax; height: 50vmax; right: -30vmax; top: 10vmax;
+    background: radial-gradient(ellipse at center, rgba(120,255,230,.35), rgba(120,255,230,0) 60%); filter: blur(10px); }
+
+  /* メニューバー */
+  #bar { position: fixed; top: 0; left: 0; right: 0; height: var(--bar); display: flex; align-items: center;
+    padding: 0 6px; background: rgba(246,246,248,.78); backdrop-filter: blur(20px) saturate(1.6);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 1px 0 rgba(0,0,0,.12); z-index: 10000; gap: 2px;
+    white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #bar::-webkit-scrollbar { display: none; }
+  .mb { padding: 3px 9px; border-radius: 5px; cursor: default; }
+  .mb.on { background: rgba(0,0,0,.12); }
+  .mb.logo { font-size: 15px; padding: 1px 9px; }
+  .mb.app { font-weight: 700; }
+  #clock { margin-left: auto; padding: 0 8px; font-variant-numeric: tabular-nums; }
+
+  /* プルダウンメニュー */
+  .menu { position: fixed; top: calc(var(--bar) + 1px); min-width: 210px; padding: 5px; border-radius: 8px;
+    background: rgba(240,240,242,.92); backdrop-filter: blur(24px) saturate(1.8); -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    box-shadow: 0 10px 30px rgba(0,0,0,.28), 0 0 0 .5px rgba(0,0,0,.18); z-index: 10001; }
+  .mi { display: flex; padding: 5px 10px; border-radius: 5px; }
+  .mi .k { margin-left: auto; padding-left: 24px; color: #6e6e73; }
+  .mi:active, .mi.hover { background: #2f6fec; color: #fff; }
+  .mi:active .k, .mi.hover .k { color: #e8eefc; }
+  .mi.off { color: #a0a0a5; pointer-events: none; }
+  .sep { height: 1px; margin: 5px 8px; background: rgba(0,0,0,.12); }
+
+  /* 窓 */
+  .win { position: absolute; display: flex; flex-direction: column; border-radius: 11px; overflow: hidden;
+    background: #fff; box-shadow: 0 22px 60px rgba(0,0,0,.42), 0 0 0 .5px rgba(0,0,0,.35); transition: box-shadow .2s; }
+  .win.back { box-shadow: 0 10px 28px rgba(0,0,0,.28), 0 0 0 .5px rgba(0,0,0,.25); }
+  .win.anim { transition: left .28s ease, top .28s ease, width .28s ease, height .28s ease, transform .28s ease, opacity .28s ease; }
+  .tb { height: 30px; flex: none; display: flex; align-items: center; padding: 0 10px;
+    background: linear-gradient(#ececee, #dcdcde); border-bottom: 1px solid #c8c8ca; position: relative; touch-action: none; }
+  .win.back .tb { background: #f2f2f4; }
+  .dots { display: flex; gap: 8px; z-index: 1; }
+  .dot { width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.25); position: relative; }
+  .dot::after { content: ""; position: absolute; inset: -8px; }
+  .dot.c { background: #ff5f57; } .dot.m { background: #febc2e; } .dot.z { background: #28c840; }
+  .win.back .dot { background: #d0d0d2; }
+  .ttl { position: absolute; left: 0; right: 0; text-align: center; font-weight: 600; color: #3a3a3c; pointer-events: none;
+    overflow: hidden; text-overflow: ellipsis; padding: 0 80px; }
+  .win.back .ttl { color: #9a9a9e; }
+  .body { flex: 1; position: relative; background: #fff; }
+  .body iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .grip { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; touch-action: none; z-index: 2;
+    background: linear-gradient(135deg, transparent 55%, rgba(0,0,0,.25) 55%, rgba(0,0,0,.25) 62%, transparent 62%,
+    transparent 72%, rgba(0,0,0,.25) 72%, rgba(0,0,0,.25) 79%, transparent 79%); }
+  .shield { position: absolute; inset: 0; display: none; z-index: 1; }
+  body.drag .shield { display: block; }
+
+  /* 文字端末 (Swift などの実行ファイルの FApp) */
+  .term { position: absolute; inset: 0; background: #1e1e1e; color: #e5e5e5; overflow: hidden; padding: 4px 6px;
+    font: 13px/1.25 Menlo, "DejaVu Sans Mono", "Noto Sans Mono CJK JP", monospace; white-space: pre; }
+  .term .cur { background: #e5e5e5; color: #1e1e1e; }
+  .keys { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 4px; padding: 5px; overflow-x: auto;
+    background: rgba(40,40,40,.92); }
+  .keys button { flex: none; min-width: 38px; height: 30px; border: 0; border-radius: 6px; background: #4a4a4c; color: #fff;
+    font: 600 12px var(--ui); }
+  .tin { position: absolute; opacity: 0; width: 1px; height: 1px; left: -10px; }
+
+  /* シート (知らせ・確かめ・入力) */
+  .sheetbg { position: absolute; inset: 30px 0 0 0; background: rgba(0,0,0,.18); display: flex; justify-content: center;
+    align-items: flex-start; z-index: 5; }
+  .sheet { margin-top: 0; width: min(330px, 92%); padding: 18px 18px 14px; border-radius: 0 0 12px 12px;
+    background: rgba(246,246,248,.97); box-shadow: 0 14px 40px rgba(0,0,0,.35); text-align: center;
+    animation: drop .22s ease; }
+  @keyframes drop { from { transform: translateY(-40px); opacity: 0; } }
+  .sheet .ico { font-size: 40px; line-height: 1; margin-bottom: 8px; }
+  .sheet .msg { white-space: pre-wrap; user-select: text; -webkit-user-select: text; margin-bottom: 14px; line-height: 1.5; }
+  .sheet input { width: 100%; padding: 6px 8px; margin-bottom: 12px; border: 1px solid #c7c7cc; border-radius: 6px; font-size: 14px; }
+  .btns { display: flex; gap: 8px; justify-content: flex-end; }
+  .btn { padding: 5px 16px; border-radius: 6px; border: .5px solid rgba(0,0,0,.2); background: #fff; font: 13px var(--ui); }
+  .btn.def { background: linear-gradient(#5b9cff, #2f6fec); color: #fff; border-color: #2a62d4; }
+
+  /* Dock */
+  #dock { position: fixed; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: flex-end;
+    gap: 6px; padding: 6px 8px 8px; border-radius: 18px; background: rgba(255,255,255,.28);
+    backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    box-shadow: 0 0 0 .5px rgba(255,255,255,.4) inset, 0 8px 24px rgba(0,0,0,.25); z-index: 9000; max-width: 96vw;
+    overflow-x: auto; scrollbar-width: none; }
+  #dock::-webkit-scrollbar { display: none; }
+  .di { position: relative; flex: none; width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center;
+    justify-content: center; font-size: 34px; transition: transform .15s; }
+  .di img { width: 50px; height: 50px; border-radius: 11px; object-fit: cover; }
+  .di:active { transform: scale(1.18) translateY(-6px); }
+  .di.run::after { content: ""; position: absolute; bottom: -6px; left: 50%; width: 4px; height: 4px; margin-left: -2px;
+    border-radius: 50%; background: rgba(0,0,0,.65); }
+  .di.bounce { animation: bounce .5s ease 2; }
+  @keyframes bounce { 50% { transform: translateY(-14px); } }
+  .dsep { width: 1px; align-self: stretch; margin: 4px 2px; background: rgba(255,255,255,.45); }
+  .tip { position: fixed; padding: 3px 9px; border-radius: 6px; background: rgba(30,30,30,.85); color: #fff; font-size: 12px;
+    z-index: 9500; pointer-events: none; transform: translateX(-50%); }
+
+  #busy { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 14px 20px; border-radius: 12px;
+    background: rgba(30,30,30,.85); color: #fff; z-index: 20000; display: none; }
+  #hello { position: absolute; left: 0; right: 0; top: 30%; text-align: center; color: rgba(255,255,255,.85);
+    text-shadow: 0 2px 12px rgba(0,0,0,.4); pointer-events: none; }
+  #hello b { font-size: 30px; font-weight: 300; letter-spacing: .02em; display: block; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div id="wall"></div>
+<div id="hello"><b>FApp</b>Dock のアプリを押して開きます</div>
+<div id="bar">
+  <div class="mb logo" data-m="logo">◆</div>
+  <div class="mb app" data-m="app" id="appName">FApp</div>
+  <span id="menus"></span>
+  <div id="clock"></div>
+</div>
+<div id="dock"></div>
+<div id="busy"></div>
+<script>
+"use strict";
+const SHELL_ORIGIN = location.origin;
+let port = null;
+let apps = [];             // 入っている FApp
+const wins = [];           // 開いている窓 (前のものほど後ろ)
+let nextWid = 1, nextReq = 1;
+const fileWaits = {};      // ファイルの保存・読み込みの返事を待つもの
+let openMenu = null;
+
+// ---------------------------------------------------------------- アプリ (Android) との通り道
+window.addEventListener("message", e => {
+  // アプリ (Android) から来たものは送り主の窓が無い (FApp の窓から来たものには source がある)
+  if (e.data === "fapp-port" && e.source == null && e.ports && e.ports[0] && !port) {
+    port = e.ports[0];
+    port.onmessage = ev => onNative(JSON.parse(ev.data));
+    native({ t: "apps" });
+    return;
+  }
+  onApp(e);
+});
+function native(o) { if (port) port.postMessage(JSON.stringify(o)); }
+
+function onNative(m) {
+  switch (m.t) {
+    case "apps":
+      apps = m.list || [];
+      renderDock();
+      if (m.launch) launch(m.launch);
+      break;
+    case "file": {
+      const w = fileWaits[m.req]; delete fileWaits[m.req];
+      if (w) w(m);
+      break;
+    }
+    case "busy": busy(m.text); break;
+    case "report": busy(null); sheet(frontWin(), { icon: "ℹ️", text: m.text, buttons: ["OK"] }); break;
+    case "stdout": { const w = byWid(m.wid); if (w && w.term) w.term.write(m.data); break; }
+    case "exit": {
+      const w = byWid(m.wid);
+      if (w && w.term) w.term.text("\r\n\x1b[90m[" + (m.error ? "起動できませんでした: " + m.error : "終わりました (" + m.code + ")") + "。窓を閉じてください]\x1b[0m\r\n");
+      break;
+    }
+    case "back": back(); break;
+  }
+}
+function back() {
+  if (openMenu) { closeMenu(); return; }
+  const f = frontWin();
+  const sh = (f && f.sheetEl) || document.querySelector("body > .sheetbg");
+  if (sh) { (sh.querySelector(".btn:not(.def)") || sh.querySelector(".btn")).click(); return; }
+  if (f) { closeWin(f); return; }
+  native({ t: "quit" });
+}
+function busy(t) { const b = document.getElementById("busy"); b.textContent = t || ""; b.style.display = t ? "block" : "none"; }
+
+// ---------------------------------------------------------------- 時計
+function tick() {
+  const d = new Date(), w = "日月火水木金土"[d.getDay()];
+  document.getElementById("clock").textContent =
+    (d.getMonth() + 1) + "月" + d.getDate() + "日(" + w + ") " + d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+tick(); setInterval(tick, 10000);
+
+// ---------------------------------------------------------------- Dock
+function iconHtml(a) {
+  const ic = a.icon || "🐱";
+  if (/\.(png|svg|jpe?g|webp|gif)$/i.test(ic)) return '<img src="' + a.origin + "/" + encodeURI(ic) + '" alt="">';
+  return esc(ic);
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function renderDock() {
+  const d = document.getElementById("dock");
+  d.innerHTML = "";
+  for (const a of apps) {
+    const el = document.createElement("div");
+    el.className = "di" + (wins.some(w => w.app.id === a.id) ? " run" : "");
+    el.innerHTML = iconHtml(a);
+    el.title = a.name;
+    press(el, () => launch(a.id), () => dockMenu(a, el));
+    d.appendChild(el);
+  }
+  const sep = document.createElement("div"); sep.className = "dsep"; d.appendChild(sep);
+  const add = document.createElement("div"); add.className = "di"; add.textContent = "📂"; add.title = "FApp を開く";
+  press(add, () => native({ t: "install" }));
+  d.appendChild(add);
+  const mac = document.createElement("div"); mac.className = "di"; mac.textContent = "🔄"; mac.title = "Mac のアプリを変換";
+  press(mac, () => convertMac());
+  d.appendChild(mac);
+  document.getElementById("hello").style.display = wins.length ? "none" : "block";
+}
+/** 押す (長押しは別の動き) */
+function press(el, tap, long) {
+  let t = null, longed = false;
+  el.addEventListener("pointerdown", () => { longed = false; if (long) t = setTimeout(() => { longed = true; long(); }, 550); });
+  el.addEventListener("pointerup", () => { clearTimeout(t); if (!longed) tap(); });
+  el.addEventListener("pointerleave", () => clearTimeout(t));
+}
+function dockMenu(a, el) {
+  const r = el.getBoundingClientRect();
+  showMenu([
+    { title: "開く", run: () => launch(a.id) },
+    { title: "「" + a.name + "」について", run: () => about(a) },
+    "-",
+    { title: "このアプリを削除…", run: () => sheet(frontWin(), { icon: "🗑", text: "「" + a.name + "」を削除しますか?\n保存した内容も消えます。",
+        buttons: ["キャンセル", "削除"] }).then(b => { if (b === 1) { wins.filter(w => w.app.id === a.id).forEach(closeWin); native({ t: "remove", id: a.id }); } }) },
+  ], r.left, Math.max(40, r.top - 150), null);
+}
+function convertMac() {
+  sheet(frontWin(), { icon: "🔄", text: "Mac のアプリ (.app を zip にしたもの・.dmg) を選ぶと、FApp に変換します。\n\n"
+    + "変換できるのは、中身が HTML と JavaScript でできたもの (Electron で作ったアプリ) だけです。"
+    + "Swift などで作ったふつうの Mac のアプリは、中身が Mac の CPU の命令なので変換できません (調べた結果を表示します)。",
+    buttons: ["キャンセル", "選ぶ"] }).then(b => { if (b === 1) native({ t: "convertMac" }); });
+}
+
+// ---------------------------------------------------------------- 窓
+function frontWin() { return wins.length ? wins[wins.length - 1] : null; }
+function byWid(id) { return wins.find(w => w.wid === id); }
+function area() {
+  const bar = 28, dock = 74;
+  return { x: 0, y: bar, w: innerWidth, h: innerHeight - bar - dock };
+}
+function launch(id) {
+  const a = apps.find(x => x.id === id);
+  if (!a) return;
+  const open = wins.filter(w => w.app.id === id);
+  if (open.length) { const w = open[open.length - 1]; if (w.min) restore(w); focus(w); return; }
+  const el = document.querySelector('#dock .di[title="' + CSS.escape(a.name) + '"]');
+  if (el) { el.classList.add("bounce"); setTimeout(() => el.classList.remove("bounce"), 1000); }
+  newWin(a);
+}
+function newWin(a) {
+  const ar = area(), wid = "w" + nextWid++;
+  const w = { wid, app: a, title: a.name, min: false, zoom: false };
+  const W = Math.min(a.width, ar.w - 12), H = Math.min(a.height + 30, ar.h - 12);
+  const n = wins.length;
+  w.rect = { x: Math.max(6, (ar.w - W) / 2 + n * 18), y: ar.y + Math.max(6, (ar.h - H) / 3 + n * 18), w: W, h: H };
+  const el = document.createElement("div");
+  el.className = "win";
+  el.innerHTML = '<div class="tb"><div class="dots"><div class="dot c"></div><div class="dot m"></div><div class="dot z"></div></div>'
+    + '<div class="ttl"></div></div><div class="body"><div class="shield"></div></div><div class="grip"></div>';
+  w.el = el;
+  el.querySelector(".ttl").textContent = a.name;
+  const body = el.querySelector(".body");
+  if (a.terminal) {
+    w.term = new Term(body, w);
+  } else {
+    const f = document.createElement("iframe");
+    f.src = a.origin + "/";
+    // 自分の場所 (FApp ごとに別) の中だけで動く。ほかのページへの移動・新しい窓は不可
+    f.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-pointer-lock allow-downloads");
+    f.setAttribute("allow", "autoplay; fullscreen");
+    body.appendChild(f);
+    w.frame = f;
+  }
+  el.addEventListener("pointerdown", () => focus(w), true);
+  el.querySelector(".dot.c").addEventListener("click", e => { e.stopPropagation(); closeWin(w); });
+  el.querySelector(".dot.m").addEventListener("click", e => { e.stopPropagation(); minimize(w); });
+  el.querySelector(".dot.z").addEventListener("click", e => { e.stopPropagation(); zoom(w); });
+  dragger(el.querySelector(".tb"), w, false);
+  dragger(el.querySelector(".grip"), w, true);
+  el.querySelector(".tb").addEventListener("dblclick", () => zoom(w));
+  document.body.appendChild(el);
+  wins.push(w);
+  place(w);
+  el.style.transform = "scale(.85)"; el.style.opacity = "0"; el.classList.add("anim");
+  requestAnimationFrame(() => { el.style.transform = ""; el.style.opacity = "1"; setTimeout(() => el.classList.remove("anim"), 300); });
+  focus(w);
+  renderDock();
+  if (w.term) setTimeout(() => w.term.start(), 320);
+}
+function place(w) {
+  const r = w.zoom ? (() => { const a = area(); return { x: a.x + 0, y: a.y + 0, w: a.w, h: a.h }; })() : w.rect;
+  Object.assign(w.el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+}
+function focus(w) {
+  const i = wins.indexOf(w);
+  if (i < 0) return;
+  wins.splice(i, 1); wins.push(w);
+  wins.forEach((x, k) => { x.el.style.zIndex = 100 + k; x.el.classList.toggle("back", x !== w); });
+  renderMenus();
+  if (w.term) w.term.focus();
+}
+function closeWin(w) {
+  const i = wins.indexOf(w);
+  if (i < 0) return;
+  if (w.term) native({ t: "kill", wid: w.wid });
+  wins.splice(i, 1);
+  w.el.classList.add("anim"); w.el.style.transform = "scale(.9)"; w.el.style.opacity = "0";
+  setTimeout(() => w.el.remove(), 280);
+  const f = frontWin();
+  if (f) focus(f); else renderMenus();
+  renderDock();
+}
+function minimize(w) {
+  const di = [...document.querySelectorAll("#dock .di")].find(d => d.title === w.app.name);
+  const r = di ? di.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight };
+  w.min = true;
+  w.el.classList.add("anim");
+  Object.assign(w.el.style, { left: r.left + "px", top: r.top + "px", width: "52px", height: "52px", opacity: "0" });
+  setTimeout(() => { w.el.style.display = "none"; w.el.classList.remove("anim"); }, 300);
+  const others = wins.filter(x => !x.min);
+  if (others.length) focus(others[others.length - 1]); else renderMenus();
+}
+function restore(w) {
+  w.min = false;
+  w.el.style.display = "flex";
+  w.el.classList.add("anim");
+  requestAnimationFrame(() => { place(w); w.el.style.opacity = "1"; setTimeout(() => w.el.classList.remove("anim"), 300); });
+}
+function zoom(w) {
+  w.zoom = !w.zoom;
+  w.el.classList.add("anim"); place(w); setTimeout(() => w.el.classList.remove("anim"), 300);
+}
+function dragger(h, w, resize) {
+  let sx, sy, r0, id = null;
+  h.addEventListener("pointerdown", e => {
+    if (e.target.classList.contains("dot")) return;
+    id = e.pointerId; h.setPointerCapture(id); sx = e.clientX; sy = e.clientY;
+    if (w.zoom) { w.zoom = false; }
+    r0 = Object.assign({}, w.rect); document.body.classList.add("drag");
+  });
+  h.addEventListener("pointermove", e => {
+    if (e.pointerId !== id) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy, a = area();
+    if (resize) {
+      w.rect.w = Math.max(200, Math.min(a.w - r0.x, r0.w + dx));
+      w.rect.h = Math.max(120, Math.min(a.y + a.h - r0.y, r0.h + dy));
+    } else {
+      w.rect.x = Math.max(-w.rect.w + 80, Math.min(a.w - 80, r0.x + dx));
+      w.rect.y = Math.max(a.y, Math.min(a.y + a.h - 30, r0.y + dy));
+    }
+    place(w);
+  });
+  const end = e => { if (e.pointerId !== id) return; id = null; document.body.classList.remove("drag"); if (resize && w.term) w.term.fit(); };
+  h.addEventListener("pointerup", end); h.addEventListener("pointercancel", end);
+}
+
+// ---------------------------------------------------------------- メニューバー
+function renderMenus() {
+  const w = frontWin(), a = w && !w.min ? w.app : null;
+  document.getElementById("appName").textContent = a ? a.name : "FApp";
+  const box = document.getElementById("menus");
+  box.innerHTML = "";
+  const list = a ? (a.menus || []) : [{ title: "ファイル", items: [] }];
+  list.forEach((m, i) => {
+    const el = document.createElement("span");
+    el.className = "mb"; el.textContent = m.title; el.dataset.m = "u" + i;
+    box.appendChild(el);
+  });
+  const win = document.createElement("span"); win.className = "mb"; win.textContent = "ウインドウ"; win.dataset.m = "win";
+  box.appendChild(win);
+}
+document.getElementById("bar").addEventListener("click", e => {
+  const t = e.target.closest(".mb");
+  if (!t) return;
+  if (openMenu && openMenu.src === t) { closeMenu(); return; }
+  const r = t.getBoundingClientRect();
+  showMenu(menuFor(t.dataset.m), r.left, null, t);
+});
+function menuFor(key) {
+  const w = frontWin(), a = w && !w.min ? w.app : null;
+  if (key === "logo") return [
+    { title: "この FApp について", run: () => a ? about(a) : aboutDesk(), off: false },
+    { title: "FApp デスクトップについて", run: aboutDesk },
+    "-",
+    { title: "FApp を開く…", run: () => native({ t: "install" }) },
+    { title: "Mac のアプリを変換…", run: convertMac },
+    "-",
+    { title: "デスクトップを閉じる", key: "Q", run: () => native({ t: "quit" }) },
+  ];
+  if (key === "app") return a ? [
+    { title: "「" + a.name + "」について", run: () => about(a) },
+    "-",
+    { title: "「" + a.name + "」を隠す", key: "H", run: () => minimize(w) },
+    { title: "「" + a.name + "」を終了", key: "Q", run: () => wins.filter(x => x.app.id === a.id).forEach(closeWin) },
+  ] : [{ title: "FApp デスクトップについて", run: aboutDesk }, { title: "閉じる", run: () => native({ t: "quit" }) }];
+  if (key === "win") {
+    const items = [
+      { title: "しまう", key: "M", run: () => w && minimize(w), off: !w },
+      { title: "拡大/縮小", run: () => w && zoom(w), off: !w },
+      { title: "閉じる", key: "W", run: () => w && closeWin(w), off: !w },
+    ];
+    if (wins.length) items.push("-");
+    for (const x of wins.slice().reverse()) items.push({ title: (x === w ? "✓ " : "　 ") + x.title, run: () => { if (x.min) restore(x); focus(x); } });
+    return items;
+  }
+  if (key && key[0] === "u" && a) {
+    const m = (a.menus || [])[+key.slice(1)];
+    if (!m) return [];
+    return m.items.map(it => it.title === "-" ? "-" : { title: it.title, key: it.key, run: () => sendMenu(w, it.action) });
+  }
+  return [{ title: "FApp を開く…", run: () => native({ t: "install" }) }, { title: "Mac のアプリを変換…", run: convertMac }];
+}
+function showMenu(items, x, y, src) {
+  closeMenu();
+  const m = document.createElement("div");
+  m.className = "menu";
+  for (const it of items) {
+    if (it === "-") { const s = document.createElement("div"); s.className = "sep"; m.appendChild(s); continue; }
+    const d = document.createElement("div");
+    d.className = "mi" + (it.off ? " off" : "");
+    d.innerHTML = esc(it.title) + (it.key ? '<span class="k">⌘' + esc(it.key) + "</span>" : "");
+    d.addEventListener("click", ev => { ev.stopPropagation(); closeMenu(); it.run && it.run(); });
+    m.appendChild(d);
+  }
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + "px";
+  if (y != null) m.style.top = y + "px";
+  if (src) src.classList.add("on");
+  openMenu = { el: m, src };
+}
+function closeMenu() {
+  if (!openMenu) return;
+  openMenu.el.remove();
+  if (openMenu.src) openMenu.src.classList.remove("on");
+  openMenu = null;
+}
+document.addEventListener("pointerdown", e => {
+  if (openMenu && !openMenu.el.contains(e.target) && !e.target.closest("#bar")) closeMenu();
+}, true);
+function sendMenu(w, action) {
+  if (w.frame) w.frame.contentWindow.postMessage({ fapp: "menu", action }, w.app.origin);
+  else if (w.term) w.term.menu(action);
+}
+function about(a) {
+  sheet(frontWin(), { iconHtml: iconHtml(a), text: a.name + "\n版 " + a.version + "\n" + a.id + (a.description ? "\n\n" + a.description : "")
+    + "\n\n" + (a.terminal ? "実行ファイル (Swift など) の FApp" : "HTML の FApp"), buttons: ["OK"] });
+}
+function aboutDesk() {
+  sheet(frontWin(), { icon: "◆", text: "FApp デスクトップ\nBionic Runner の、Mac に似せたアプリ (.fapp) の画面です。\n\n"
+    + "FApp は、アプリごとに分かれた場所で動き、インターネットにはつながりません。", buttons: ["OK"] });
+}
+
+// ---------------------------------------------------------------- シート (知らせ・確かめ・入力)
+function sheet(w, o) {
+  return new Promise(res => {
+    const host = w && !w.min ? w.el : document.body;
+    const bg = document.createElement("div");
+    bg.className = "sheetbg";
+    if (!w || w.min) { bg.style.position = "fixed"; bg.style.inset = "28px 0 74px 0"; bg.style.zIndex = 15000; }
+    const s = document.createElement("div"); s.className = "sheet";
+    s.innerHTML = '<div class="ico">' + (o.iconHtml || esc(o.icon || "")) + '</div><div class="msg"></div>'
+      + (o.input != null ? "<input>" : "") + '<div class="btns"></div>';
+    s.querySelector(".msg").textContent = o.text;
+    const inp = s.querySelector("input");
+    if (inp) inp.value = o.input;
+    const bs = s.querySelector(".btns");
+    o.buttons.forEach((t, i) => {
+      const b = document.createElement("button");
+      b.className = "btn" + (i === o.buttons.length - 1 ? " def" : ""); b.textContent = t;
+      b.addEventListener("click", () => { bg.remove(); if (w) w.sheetEl = null; res(inp ? (i === o.buttons.length - 1 ? inp.value : null) : i); });
+      bs.appendChild(b);
+    });
+    bg.appendChild(s); host.appendChild(bg);
+    if (w) w.sheetEl = bg;
+    if (inp) setTimeout(() => inp.focus(), 50);
+  });
+}
+
+// ---------------------------------------------------------------- FApp の窓からの頼みごと
+function onApp(e) {
+  const w = wins.find(x => x.frame && x.frame.contentWindow === e.source);
+  if (!w || e.origin !== w.app.origin) return;       // 送り主を確かめる
+  const m = e.data || {};
+  if (typeof m.fapp !== "string") return;
+  const reply = v => w.frame.contentWindow.postMessage({ fapp: "reply", id: m.id, value: v }, w.app.origin);
+  switch (m.fapp) {
+    case "title":
+      w.title = String(m.text || w.app.name).slice(0, 60);
+      w.el.querySelector(".ttl").textContent = w.title; reply(true); break;
+    case "alert": focus(w); sheet(w, { icon: "⚠️", text: String(m.text), buttons: ["OK"] }).then(() => reply(true)); break;
+    case "confirm": focus(w); sheet(w, { icon: "❓", text: String(m.text), buttons: ["キャンセル", "OK"] }).then(b => reply(b === 1)); break;
+    case "prompt": focus(w); sheet(w, { icon: "✏️", text: String(m.text), input: String(m.value || ""), buttons: ["キャンセル", "OK"] }).then(reply); break;
+    case "toast": native({ t: "toast", text: String(m.text).slice(0, 200) }); reply(true); break;
+    case "save": { const r = "r" + nextReq++; fileWaits[r] = res => reply(res.ok ? { ok: true, name: res.name } : { ok: false, error: res.error || "" });
+      native({ t: "save", req: r, name: String(m.name || "名称未設定.txt").slice(0, 100), text: String(m.text) }); break; }
+    case "open": { const r = "r" + nextReq++; fileWaits[r] = res => reply(res.ok ? { ok: true, name: res.name, text: res.text } : { ok: false });
+      native({ t: "open", req: r }); break; }
+    case "quit": closeWin(w); break;
+  }
+}
+
+// ---------------------------------------------------------------- 文字端末 (ゲームモードと同じく、色とカーソル移動が使える)
+const PALETTE = ["#1e1e1e", "#ff5f57", "#28c840", "#febc2e", "#3b82f6", "#c678dd", "#22d3ee", "#e5e5e5",
+  "#6b7280", "#ff7b72", "#56d364", "#ffd866", "#79b8ff", "#d2a8ff", "#67e8f9", "#ffffff"];
+class Term {
+  constructor(body, w) {
+    this.w = w; this.body = body;
+    this.el = document.createElement("div"); this.el.className = "term"; body.appendChild(this.el);
+    this.keys = document.createElement("div"); this.keys.className = "keys"; body.appendChild(this.keys);
+    this.inp = document.createElement("textarea"); this.inp.className = "tin"; this.inp.setAttribute("autocapitalize", "off");
+    body.appendChild(this.inp);
+    const K = [["↑", "\x1b[A"], ["↓", "\x1b[B"], ["←", "\x1b[D"], ["→", "\x1b[C"], ["Enter", "\r"], ["Space", " "],
+      ["Esc", "\x1b"], ["Tab", "\t"], ["⌫", "\x7f"], ["^C", "\x03"], ["⌨", null]];
+    for (const [t, s] of K) {
+      const b = document.createElement("button"); b.textContent = t;
+      b.addEventListener("pointerdown", e => { e.preventDefault(); if (s == null) { this.inp.focus(); } else this.send(s); });
+      this.keys.appendChild(b);
+    }
+    this.el.addEventListener("click", () => this.inp.focus());
+    this.inp.addEventListener("input", () => { const v = this.inp.value; this.inp.value = ""; if (v) this.send(v.replace(/\n/g, "\r")); });
+    this.inp.addEventListener("keydown", e => {
+      const map = { ArrowUp: "\x1b[A", ArrowDown: "\x1b[B", ArrowRight: "\x1b[C", ArrowLeft: "\x1b[D", Enter: "\r",
+        Backspace: "\x7f", Escape: "\x1b", Tab: "\t" };
+      if (map[e.key]) { e.preventDefault(); this.send(map[e.key]); }
+      else if (e.ctrlKey && e.key.length === 1) { e.preventDefault(); this.send(String.fromCharCode(e.key.toUpperCase().charCodeAt(0) - 64)); }
+    });
+    this.dec = new TextDecoder("utf-8");
+    this.fg = 7; this.bg = -1; this.bold = false; this.rev = false; this.curOn = true; this.state = 0; this.esc = "";
+  }
+  measure() {
+    const s = document.createElement("span"); s.textContent = "MMMMMMMMMM"; this.el.appendChild(s);
+    const r = s.getBoundingClientRect(); s.remove();
+    this.cw = r.width / 10 || 7.8; this.ch = parseFloat(getComputedStyle(this.el).lineHeight) || 16;
+    const W = this.el.clientWidth - 12, H = this.body.clientHeight - this.keys.offsetHeight - 8;
+    this.cols = Math.max(20, Math.floor(W / this.cw)); this.rows = Math.max(5, Math.floor(H / this.ch));
+    this.el.style.bottom = this.keys.offsetHeight + "px";
+  }
+  start() {
+    this.measure();
+    this.reset();
+    native({ t: "run", wid: this.w.wid, id: this.w.app.id, cols: this.cols, rows: this.rows });
+  }
+  fit() { /* 大きさは起動のときに決まる (起動後に窓を変えても、中のプログラムの文字の数は変わらない) */ }
+  reset() {
+    this.grid = []; for (let i = 0; i < this.rows; i++) this.grid.push(this.blank());
+    this.x = 0; this.y = 0; this.top = 0; this.bot = this.rows - 1; this.draw();
+  }
+  blank() { const r = []; for (let i = 0; i < this.cols; i++) r.push([" ", 7, -1, false]); return r; }
+  focus() { /* タップで文字を打てる */ }
+  menu(action) { this.send(action + "\n"); }
+  send(s) { native({ t: "stdin", wid: this.w.wid, data: s }); }
+  write(b64) {
+    const bin = atob(b64), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    this.text(this.dec.decode(u, { stream: true }));
+  }
+  text(s) {
+    for (const c of s) this.put(c);
+    if (!this.pending) { this.pending = true; requestAnimationFrame(() => { this.pending = false; this.draw(); }); }
+  }
+  scroll() {
+    this.grid.splice(this.top, 1); this.grid.splice(this.bot, 0, this.blank());
+  }
+  put(c) {
+    if (this.state === 1) {
+      if (c === "[") { this.state = 2; this.esc = ""; return; }
+      if (c === "]") { this.state = 3; return; }
+      this.state = 0;
+      if (c === "M") { if (this.y === this.top) { this.grid.splice(this.bot, 1); this.grid.splice(this.top, 0, this.blank()); } else this.y--; }
+      else if (c === "c") this.reset();
+      return;
+    }
+    if (this.state === 2) {
+      if (/[\x40-\x7e]/.test(c)) { this.state = 0; this.csi(this.esc, c); } else this.esc += c;
+      return;
+    }
+    if (this.state === 3) { if (c === "\x07" || c === "\x1b") this.state = c === "\x1b" ? 1 : 0; return; }
+    switch (c) {
+      case "\x1b": this.state = 1; return;
+      case "\r": this.x = 0; return;
+      case "\n": if (this.y === this.bot) this.scroll(); else this.y = Math.min(this.rows - 1, this.y + 1); return;
+      case "\b": this.x = Math.max(0, this.x - 1); return;
+      case "\t": this.x = Math.min(this.cols - 1, (this.x + 8) & ~7); return;
+      case "\x07": return;
+    }
+    if (c < " ") return;
+    if (this.x >= this.cols) { this.x = 0; if (this.y === this.bot) this.scroll(); else this.y++; }
+    const wide = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|[\u{1f300}-\u{1faff}]/u.test(c);
+    let fg = this.bold && this.fg < 8 ? this.fg + 8 : this.fg, bg = this.bg;
+    if (this.rev) { const t = fg; fg = bg < 0 ? 0 : bg; bg = t; }
+    this.grid[this.y][this.x] = [c, fg, bg, wide];
+    this.x++;
+    if (wide && this.x < this.cols) { this.grid[this.y][this.x] = ["", fg, bg, false]; this.x++; }
+  }
+  csi(p, f) {
+    const priv = p[0] === "?";
+    const a = (priv ? p.slice(1) : p).split(";").map(v => parseInt(v, 10));
+    const n = (i, d) => (isNaN(a[i]) || a[i] === 0 ? d : a[i]);
+    switch (f) {
+      case "A": this.y = Math.max(0, this.y - n(0, 1)); break;
+      case "B": this.y = Math.min(this.rows - 1, this.y + n(0, 1)); break;
+      case "C": this.x = Math.min(this.cols - 1, this.x + n(0, 1)); break;
+      case "D": this.x = Math.max(0, this.x - n(0, 1)); break;
+      case "G": this.x = Math.min(this.cols - 1, n(0, 1) - 1); break;
+      case "d": this.y = Math.min(this.rows - 1, n(0, 1) - 1); break;
+      case "H": case "f": this.y = Math.min(this.rows - 1, n(0, 1) - 1); this.x = Math.min(this.cols - 1, n(1, 1) - 1); break;
+      case "J": {
+        const m = isNaN(a[0]) ? 0 : a[0];
+        if (m === 2 || m === 3) { for (let i = 0; i < this.rows; i++) this.grid[i] = this.blank(); }
+        else if (m === 0) { this.clearLine(this.y, this.x, this.cols); for (let i = this.y + 1; i < this.rows; i++) this.grid[i] = this.blank(); }
+        else { this.clearLine(this.y, 0, this.x + 1); for (let i = 0; i < this.y; i++) this.grid[i] = this.blank(); }
+        break;
+      }
+      case "K": { const m = isNaN(a[0]) ? 0 : a[0]; if (m === 0) this.clearLine(this.y, this.x, this.cols); else if (m === 1) this.clearLine(this.y, 0, this.x + 1); else this.clearLine(this.y, 0, this.cols); break; }
+      case "r": this.top = Math.max(0, n(0, 1) - 1); this.bot = Math.min(this.rows - 1, n(1, this.rows) - 1); this.x = 0; this.y = 0; break;
+      case "m": this.sgr(p === "" ? [0] : a); break;
+      case "h": case "l":
+        if (priv && a[0] === 25) this.curOn = f === "h";
+        if (priv && (a[0] === 1049 || a[0] === 47)) { for (let i = 0; i < this.rows; i++) this.grid[i] = this.blank(); this.x = 0; this.y = 0; }
+        break;
+      case "n": if (a[0] === 6) this.send("\x1b[" + (this.y + 1) + ";" + (this.x + 1) + "R"); break;
+    }
+  }
+  clearLine(y, from, to) { for (let i = from; i < to && i < this.cols; i++) this.grid[y][i] = [" ", 7, -1, false]; }
+  sgr(a) {
+    for (let i = 0; i < a.length; i++) {
+      const v = isNaN(a[i]) ? 0 : a[i];
+      if (v === 0) { this.fg = 7; this.bg = -1; this.bold = false; this.rev = false; }
+      else if (v === 1) this.bold = true;
+      else if (v === 22) this.bold = false;
+      else if (v === 7) this.rev = true;
+      else if (v === 27) this.rev = false;
+      else if (v >= 30 && v <= 37) this.fg = v - 30;
+      else if (v >= 90 && v <= 97) this.fg = v - 82;
+      else if (v === 39) this.fg = 7;
+      else if (v >= 40 && v <= 47) this.bg = v - 40;
+      else if (v >= 100 && v <= 107) this.bg = v - 92;
+      else if (v === 49) this.bg = -1;
+      else if ((v === 38 || v === 48) && a[i + 1] === 5) { const c = a[i + 2] < 16 ? a[i + 2] : 7; if (v === 38) this.fg = c; else this.bg = c; i += 2; }
+    }
+  }
+  draw() {
+    let h = "";
+    for (let y = 0; y < this.rows; y++) {
+      let run = "", key = null;
+      const flush = () => { if (run) h += key === "7|-1" ? esc(run) : '<span style="' + style(key) + '">' + esc(run) + "</span>"; run = ""; };
+      for (let x = 0; x < this.cols; x++) {
+        const c = this.grid[y][x];
+        const cur = this.curOn && x === this.x && y === this.y;
+        const k = cur ? "cur" : c[1] + "|" + c[2];
+        if (k !== key) { flush(); key = k; }
+        run += c[0];
+      }
+      flush();
+      h += "\n";
+    }
+    this.el.innerHTML = h;
+    function style(k) {
+      if (k === "cur") return "background:#e5e5e5;color:#1e1e1e";
+      const [f, b] = k.split("|").map(Number);
+      return "color:" + PALETTE[f] + (b >= 0 ? ";background:" + PALETTE[b] : "");
+    }
+  }
+}
+</script>
+</body>
+</html>
