@@ -15,7 +15,8 @@ import java.util.List;
  * Apple シリコン (arm64) の Mac と、この端末は CPU が同じなので、機械語はそのまま動く。Mac の部品
  * (libSystem の printf・malloc・open など) は、ローダーが Android の同じ働きの関数につなぐ。
  * C++ の部品 (libc++.1.dylib) は Mac と同じ形に作った libc++ を入れてあり、例外も使える。
- * Security・CommonCrypto・CoreGraphics・CoreFoundation・zlib は、よく使う関数の一部を自作して入れてある。
+ * Security・CommonCrypto・CoreGraphics・CoreFoundation・CoreText・ImageIO・zlib は、よく使う関数の一部を自作して入れてある。
+ * 文字は端末のフォントで描き、画像は PNG・JPEG・GIF・BMP・TIFF を自作の仕組みで読み書きする。
  * 画面のあるアプリ・Swift・Intel Mac (x86_64) 用は動かせない (正直にそう知らせる)。
  */
 final class MachORun {
@@ -165,7 +166,9 @@ final class MachORun {
     /** 関数の一部だけ入っている部品 */
     static boolean partLib(String d) {
         return d.contains("/Security.framework/") || d.contains("/CoreGraphics.framework/")
-                || d.contains("/CoreFoundation.framework/") || d.startsWith("/usr/lib/libobjc");
+                || d.contains("/CoreFoundation.framework/") || d.startsWith("/usr/lib/libobjc")
+                || d.contains("/CoreText.framework/") || d.contains("/ImageIO.framework/")
+                || d.contains("/CoreServices.framework/") || d.contains("/ApplicationServices.framework/");
     }
 
     /** 一部だけ入っている部品の名前 */
@@ -190,7 +193,7 @@ final class MachORun {
         List<String> part = partLibs(in), extra = extraLibs(in);
         if (!part.isEmpty()) {
             sb.append("△ ").append(String.join("・", part))
-                    .append(" は、よく使う関数の一部だけ入っています (乱数・ハッシュ・図形の計算・画像に描くなど)。"
+                    .append(" は、よく使う関数の一部だけ入っています (乱数・ハッシュ・図形の計算・画像に描く・文字を描く・画像ファイルの読み書きなど)。"
                             + "入っていない関数を使うと止まります。");
         }
         if (!extra.isEmpty()) {

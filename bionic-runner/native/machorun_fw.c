@@ -4,9 +4,11 @@
  * - Security.framework: 乱数 (SecRandomCopyBytes)。キーチェーン (SecItem…) は「使えません」の答えを返す
  * - CommonCrypto (libSystem の中): MD5・SHA-1・SHA-224/256/384/512・HMAC・乱数
  * - CoreGraphics: 画面の大きさを聞く関数、図形の計算 (CGRect・CGAffineTransform)、
- *   メモリの中の絵 (CGBitmapContext) への描画 (四角・線・円・弧・曲線・塗り・画像の貼り付け)
- *   画面に窓を出すもの・文字の描画 (CoreText)・画像ファイルの保存 (ImageIO) は無い
- * - CoreFoundation: CFRetain・CFRelease・CFData だけ (上の部品の物を扱うため)
+ *   メモリの中の絵 (CGBitmapContext) への描画 (四角・線・円・弧・曲線・塗り・画像の貼り付け・なめらかな縁)、CGPath
+ *   画面に窓を出すものは無い
+ * - CoreText (machorun_ct.inc・machorun_font.inc): 端末のフォントで文字を描く・並べる・折り返す
+ * - ImageIO (machorun_imageio.inc): PNG・JPEG・GIF・BMP・TIFF を読む・書く
+ * - CoreFoundation (machorun_cf.inc): CFString・CFNumber・CFArray・CFDictionary・CFData・CFURL・CFAttributedString
  * - zlib (libz.1.dylib): Android の libz に、そのままつなぐ (中身の作りが同じ)
  */
 #define _GNU_SOURCE
@@ -21,54 +23,8 @@
 
 #include "machorun.h"
 
-/* ------------------------------------------------------------------ CoreFoundation のごく一部 */
+#include "machorun_cf.inc"
 
-#define CF_MAGIC 0x4d52434fu
-struct cfhdr { uint32_t magic; int32_t rc; void (*fin)(void *); };
-
-static void *cf_new(size_t size, void (*fin)(void *)) {
-    struct cfhdr *h = calloc(1, size);
-    if (!h) return NULL;
-    h->magic = CF_MAGIC;
-    h->rc = 1;
-    h->fin = fin;
-    return h;
-}
-static int is_cf(const void *p) { return p && ((const struct cfhdr *) p)->magic == CF_MAGIC; }
-
-static const void *sh_CFRetain(const void *p) {
-    if (is_cf(p) && ((struct cfhdr *) p)->rc > 0) ((struct cfhdr *) p)->rc++;
-    return p;
-}
-static void sh_CFRelease(const void *p) {
-    struct cfhdr *h = (struct cfhdr *) p;
-    if (!is_cf(h) || h->rc <= 0) return; /* rc <= 0 は、ずっとある物 */
-    if (--h->rc == 0) {
-        if (h->fin) h->fin(h);
-        h->magic = 0;
-        free(h);
-    }
-}
-static long sh_CFGetRetainCount(const void *p) { return is_cf(p) ? ((const struct cfhdr *) p)->rc : 1; }
-
-struct cfdata { struct cfhdr h; uint8_t *bytes; long len; };
-static void cfdata_fin(void *p) { free(((struct cfdata *) p)->bytes); }
-static struct cfdata *cfdata_make(const void *b, long n) {
-    struct cfdata *d = cf_new(sizeof(*d), cfdata_fin);
-    if (!d) return NULL;
-    d->bytes = malloc(n > 0 ? (size_t) n : 1);
-    if (n > 0 && b) memcpy(d->bytes, b, (size_t) n);
-    d->len = n;
-    return d;
-}
-static void *sh_CFDataCreate(void *alloc, const void *b, long n) { (void) alloc; return cfdata_make(b, n); }
-static const uint8_t *sh_CFDataGetBytePtr(const struct cfdata *d) { return is_cf(d) ? d->bytes : NULL; }
-static long sh_CFDataGetLength(const struct cfdata *d) { return is_cf(d) ? d->len : 0; }
-static void *kCFAllocatorDefault_v = NULL;
-
-/* 名前 (CFString の代わり。CGColorSpace の名前などに使う。ずっとある物) */
-struct cfname { struct cfhdr h; const char *s; };
-#define NAME(v, str) static struct cfname v = {{CF_MAGIC, 0, NULL}, str}; static void *v##_p = &v;
 NAME(cs_srgb, "kCGColorSpaceSRGB")
 NAME(cs_generic_rgb, "kCGColorSpaceGenericRGB")
 NAME(cs_linear_srgb, "kCGColorSpaceLinearSRGB")
@@ -564,11 +520,11 @@ static int sh_CGDisplayIsActive(uint32_t d) { return d == 1; }
 struct cgcs { struct cfhdr h; int n; };
 struct cgcolor { struct cfhdr h; struct cgcs *cs; double c[5]; int n; };
 
-static struct cgcs *cs_new(int n) { struct cgcs *s = cf_new(sizeof(*s), NULL); if (s) s->n = n; return s; }
+static struct cgcs *cs_new(int n) { struct cgcs *s = cf_newt(sizeof(*s), NULL, T_CS); if (s) s->n = n; return s; }
 static void *sh_CGColorSpaceCreateDeviceRGB(void) { return cs_new(3); }
 static void *sh_CGColorSpaceCreateDeviceGray(void) { return cs_new(1); }
-static void *sh_CGColorSpaceCreateWithName(const struct cfname *nm) {
-    if (is_cf(nm) && nm->h.fin == NULL && nm->h.rc == 0 && strstr(nm->s, "Gray")) return cs_new(1);
+static void *sh_CGColorSpaceCreateWithName(const void *nm) {
+    if (strstr(str_c(nm), "Gray")) return cs_new(1);
     return cs_new(3);
 }
 static size_t sh_CGColorSpaceGetNumberOfComponents(const struct cgcs *s) { return is_cf(s) ? (size_t) s->n : 3; }
@@ -576,7 +532,7 @@ static int sh_CGColorSpaceGetModel(const struct cgcs *s) { return is_cf(s) && s-
 
 static void color_fin(void *p) { sh_CFRelease(((struct cgcolor *) p)->cs); }
 static struct cgcolor *color_new(int n, const double *c) {
-    struct cgcolor *k = cf_new(sizeof(*k), color_fin);
+    struct cgcolor *k = cf_newt(sizeof(*k), color_fin, T_COLOR);
     if (!k) return NULL;
     k->cs = cs_new(n);
     k->n = n + 1;
@@ -674,14 +630,14 @@ static void prov_fin(void *o) {
 }
 static void *sh_CGDataProviderCreateWithData(void *info, const void *data, size_t len,
                                              void (*rel)(void *, const void *, size_t)) {
-    struct cgprov *p = cf_new(sizeof(*p), prov_fin);
+    struct cgprov *p = cf_newt(sizeof(*p), prov_fin, T_PROV);
     if (!p) return NULL;
     p->data = (uint8_t *) data; p->len = len; p->info = info; p->rel = rel;
     return p;
 }
 static void *sh_CGDataProviderCreateWithCFData(const struct cfdata *d) {
     if (!is_cf(d)) return NULL;
-    struct cgprov *p = cf_new(sizeof(*p), prov_fin);
+    struct cgprov *p = cf_newt(sizeof(*p), prov_fin, T_PROV);
     if (!p) return NULL;
     p->data = malloc(d->len > 0 ? (size_t) d->len : 1);
     memcpy(p->data, d->bytes, (size_t) d->len);
@@ -698,7 +654,7 @@ static void image_fin(void *o) {
     sh_CFRelease(i->provider);
 }
 static struct cgimage *image_from(const struct pix *src, struct cgcs *cs, uint32_t info) {
-    struct cgimage *i = cf_new(sizeof(*i), image_fin);
+    struct cgimage *i = cf_newt(sizeof(*i), image_fin, T_IMAGE);
     if (!i) return NULL;
     i->p = *src;
     i->p.data = malloc(src->bpr * src->h + 1);
@@ -753,7 +709,10 @@ static void *sh_CGImageCreateWithImageInRect(const struct cgimage *i, CGRect r) 
 
 /* ------------------------------------------------------------------ CoreGraphics: 描く (CGContext) */
 
-struct gst { CGAT ctm; double fill[4], stroke[4], lw, alpha; double clip[4]; };
+struct gst {
+    CGAT ctm; double fill[4], stroke[4], lw, alpha; double clip[4];
+    CGAT tm; int tmode; double fsize; void *font; int aa; /* 文字の行列 (位置も)・描き方・大きさ・CGFont・なめらか */
+};
 struct sub { int start, n, closed; };
 struct cgctx {
     struct cfhdr h;
@@ -787,7 +746,7 @@ static void *sh_CGBitmapContextCreate(void *data, size_t w, size_t h, size_t bpc
         fprintf(stderr, "machorun: CGBitmapContextCreate: この形の絵には対応していません (8bit の RGBA・灰色だけ)\n");
         return NULL;
     }
-    struct cgctx *c = cf_new(sizeof(*c), ctx_fin);
+    struct cgctx *c = cf_newt(sizeof(*c), ctx_fin, T_CTX);
     if (!c) return NULL;
     p.w = w; p.h = h;
     p.bpr = bpr ? bpr : w * (size_t) p.bpp;
@@ -806,6 +765,9 @@ static void *sh_CGBitmapContextCreate(void *data, size_t w, size_t h, size_t bpc
     c->g.fill[3] = c->g.stroke[3] = 1;
     c->g.lw = 1;
     c->g.alpha = 1;
+    c->g.tm = at_identity;
+    c->g.fsize = 12;
+    c->g.aa = 1;
     c->g.clip[0] = 0; c->g.clip[1] = 0; c->g.clip[2] = (double) w; c->g.clip[3] = (double) h;
     return c;
 }
@@ -852,6 +814,7 @@ static void sh_SetLineWidth(struct cgctx *c, double w) { if (is_cf(c)) c->g.lw =
 static void sh_ignore_int(struct cgctx *c, int v) { (void) c; (void) v; }
 static void sh_ignore_dbl(struct cgctx *c, double v) { (void) c; (void) v; }
 static void sh_ignore(struct cgctx *c) { (void) c; }
+static void sh_SetAA(struct cgctx *c, int v) { if (is_cf(c)) c->g.aa = v != 0; }
 
 /* 道 (path)。点は「画面の向き」(左下が 0、上が +) の画素の場所で持つ */
 static void add_pt_dev(struct cgctx *c, double x, double y) {
@@ -960,12 +923,21 @@ static void sh_AddArcToPoint(struct cgctx *c, double x1, double y1, double x2, d
         line_to(c, ccx + r * cos(t), ccy + r * sin(t));
     }
 }
+/* 曲線をいくつの線に分けるか (画面の上の長さで決める) */
+static int curve_segs(struct cgctx *c, double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3) {
+    CGAT t = c->g.ctm;
+    double sc = sqrt(fabs(t.a * t.d - t.b * t.c));
+    double l = (hypot(x1 - x0, y1 - y0) + hypot(x2 - x1, y2 - y1) + hypot(x3 - x2, y3 - y2)) * sc;
+    int n = (int) ceil(sqrt(l) * 1.5);
+    return n < 2 ? 2 : n > 64 ? 64 : n;
+}
 static void sh_AddCurveToPoint(struct cgctx *c, double ax, double ay, double bx, double by, double x, double y) {
     if (!is_cf(c)) return;
     if (!c->cur) move_to(c, ax, ay);
     double sx = c->cx, sy = c->cy;
-    for (int i = 1; i <= 32; i++) {
-        double t = i / 32.0, u = 1 - t;
+    int nseg = curve_segs(c, sx, sy, ax, ay, bx, by, x, y);
+    for (int i = 1; i <= nseg; i++) {
+        double t = (double) i / nseg, u = 1 - t;
         line_to(c, u * u * u * sx + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * x,
                 u * u * u * sy + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * y);
     }
@@ -974,8 +946,9 @@ static void sh_AddQuadCurveToPoint(struct cgctx *c, double ax, double ay, double
     if (!is_cf(c)) return;
     if (!c->cur) move_to(c, ax, ay);
     double sx = c->cx, sy = c->cy;
-    for (int i = 1; i <= 24; i++) {
-        double t = i / 24.0, u = 1 - t;
+    int nseg = curve_segs(c, sx, sy, ax, ay, ax, ay, x, y);
+    for (int i = 1; i <= nseg; i++) {
+        double t = (double) i / nseg, u = 1 - t;
         line_to(c, u * u * sx + 2 * u * t * ax + t * t * x, u * u * sy + 2 * u * t * ay + t * t * y);
     }
 }
@@ -1007,45 +980,85 @@ static int cmp_cross(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
+/* 塗る。なめらか (aa) なら 1 画素を縦 4 本の線で調べ、横は重なった長さで、色の濃さを決める */
 static void fill_poly(struct cgctx *c, struct poly *P, int eo, const double *col) {
     if (P->n < 3) return;
     double a = col[3] * c->g.alpha;
     if (a <= 0) return;
-    double cc[4] = {col[0], col[1], col[2], a};
     double ymin = DBL_MAX, ymax = -DBL_MAX;
     for (int i = 0; i < P->n; i++) { ymin = fmin(ymin, P->v[i * 2 + 1]); ymax = fmax(ymax, P->v[i * 2 + 1]); }
-    struct cross *xs = malloc(sizeof(struct cross) * (size_t) P->n + 1);
     double cx0 = fmax(0, c->g.clip[0]), cy0 = fmax(0, c->g.clip[1]);
     double cx1 = fmin((double) c->p.w, c->g.clip[2]), cy1 = fmin((double) c->p.h, c->g.clip[3]);
-    for (size_t row = 0; row < c->p.h; row++) {
-        double yc = (double) c->p.h - (double) row - 0.5;
-        if (yc < ymin || yc > ymax || yc < cy0 || yc > cy1) continue;
-        int nx = 0;
-        for (int r = 0; r < P->nr; r++) {
-            int s = P->ring[r], e = r + 1 < P->nr ? P->ring[r + 1] : P->n;
-            for (int i = s; i < e; i++) {
-                int j = i + 1 < e ? i + 1 : s;
-                double x0 = P->v[i * 2], y0 = P->v[i * 2 + 1], x1 = P->v[j * 2], y1 = P->v[j * 2 + 1];
-                if (y0 == y1) continue;
-                if ((yc >= y0 && yc < y1) || (yc >= y1 && yc < y0)) {
-                    xs[nx].x = x0 + (yc - y0) * (x1 - x0) / (y1 - y0);
-                    xs[nx].w = y1 > y0 ? 1 : -1;
-                    nx++;
+    if (cx1 <= cx0 || cy1 <= cy0) return;
+    double H = (double) c->p.h;
+    long r0 = (long) floor(H - fmin(ymax, cy1)), r1 = (long) ceil(H - fmax(ymin, cy0));
+    if (r0 < 0) r0 = 0;
+    if (r1 > (long) c->p.h) r1 = (long) c->p.h;
+    int S = c->g.aa ? 4 : 1;
+    struct cross *xs = malloc(sizeof(struct cross) * (size_t) P->n + 1);
+    float *cov = calloc(c->p.w + 2, sizeof(float));
+    /* 横線ごとに、かかる辺だけを調べるため、辺を y の範囲で持っておく */
+    for (long row = r0; row < r1; row++) {
+        long xmin = (long) c->p.w, xmax = -1;
+        for (int k = 0; k < S; k++) {
+            double yc = H - (double) row - (k + 0.5) / S;
+            if (yc < cy0 || yc > cy1 || yc < ymin || yc > ymax) continue;
+            int nx = 0;
+            for (int r = 0; r < P->nr; r++) {
+                int s0 = P->ring[r], e = r + 1 < P->nr ? P->ring[r + 1] : P->n;
+                for (int i = s0; i < e; i++) {
+                    int j = i + 1 < e ? i + 1 : s0;
+                    double y0 = P->v[i * 2 + 1], y1 = P->v[j * 2 + 1];
+                    if (y0 == y1) continue;
+                    if ((yc >= y0 && yc < y1) || (yc >= y1 && yc < y0)) {
+                        double x0 = P->v[i * 2], x1 = P->v[j * 2];
+                        xs[nx].x = x0 + (yc - y0) * (x1 - x0) / (y1 - y0);
+                        xs[nx].w = y1 > y0 ? 1 : -1;
+                        nx++;
+                    }
                 }
             }
+            if (nx < 2) continue;
+            qsort(xs, (size_t) nx, sizeof(*xs), cmp_cross);
+            int w = 0;
+            for (int i = 0; i + 1 < nx; i++) {
+                w += eo ? 1 : xs[i].w;
+                int inside = eo ? (w & 1) : (w != 0);
+                if (!inside) continue;
+                double xa = fmax(xs[i].x, cx0), xb = fmin(xs[i + 1].x, cx1);
+                if (xb <= xa) continue;
+                if (S == 1) {
+                    /* なめらかでない: 画素の真ん中が中にあれば塗る */
+                    long p0 = lrint(ceil(xa - 0.5)), p1 = lrint(ceil(xb - 0.5));
+                    if (p0 < 0) p0 = 0;
+                    for (long x = p0; x < p1 && x < (long) c->p.w; x++) cov[x] += 1;
+                    if (p0 < xmin) xmin = p0;
+                    if (p1 - 1 > xmax) xmax = p1 - 1;
+                    continue;
+                }
+                long ia = (long) floor(xa), ib = (long) floor(xb);
+                float wt = 1.0f / (float) S;
+                if (ia == ib) {
+                    cov[ia] += (float) (xb - xa) * wt;
+                } else {
+                    cov[ia] += (float) (ia + 1 - xa) * wt;
+                    for (long x = ia + 1; x < ib; x++) cov[x] += wt;
+                    if (ib < (long) c->p.w) cov[ib] += (float) (xb - ib) * wt;
+                }
+                if (ia < xmin) xmin = ia;
+                if (ib > xmax) xmax = ib;
+            }
         }
-        if (nx < 2) continue;
-        qsort(xs, (size_t) nx, sizeof(*xs), cmp_cross);
-        int w = 0;
-        for (int i = 0; i + 1 < nx; i++) {
-            w += eo ? 1 : xs[i].w;
-            int inside = eo ? (w & 1) : (w != 0);
-            if (!inside) continue;
-            double xa = fmax(xs[i].x, cx0), xb = fmin(xs[i + 1].x, cx1);
-            long p0 = lrint(ceil(xa - 0.5)), p1 = lrint(ceil(xb - 0.5));
-            for (long x = p0 < 0 ? 0 : p0; x < p1 && x < (long) c->p.w; x++) pix_blend(&c->p, (size_t) x, row, cc);
+        if (xmax >= (long) c->p.w) xmax = (long) c->p.w - 1;
+        for (long x = xmin < 0 ? 0 : xmin; x <= xmax; x++) {
+            float v = cov[x];
+            cov[x] = 0;
+            if (v <= 0.002f) continue;
+            double cc[4] = {col[0], col[1], col[2], a * (v > 1 ? 1 : v)};
+            pix_blend(&c->p, (size_t) x, (size_t) row, cc);
         }
     }
+    free(cov);
     free(xs);
 }
 static void poly_free(struct poly *P) { free(P->v); free(P->ring); }
@@ -1191,6 +1204,12 @@ static void sh_DrawImage(struct cgctx *c, CGRect r, const struct cgimage *im) {
     }
 }
 
+/* ------------------------------------------------------------------ フォント・CoreText・ImageIO */
+
+#include "machorun_font.inc"
+#include "machorun_ct.inc"
+#include "machorun_imageio.inc"
+
 /* ------------------------------------------------------------------ zlib */
 
 static int sh_gzprintf(gzFile f, const char *fmt, ...) {
@@ -1212,10 +1231,8 @@ static int sh_gzprintf(gzFile f, const char *fmt, ...) {
 #define F(n) {"_" #n, (void *) n}
 #define S(n, f) {n, (void *) f}
 static const struct { const char *name; void *addr; } fw[] = {
-    /* CoreFoundation (ごく一部) */
-    S("_CFRetain", sh_CFRetain), S("_CFRelease", sh_CFRelease), S("_CFGetRetainCount", sh_CFGetRetainCount),
-    S("_CFDataCreate", sh_CFDataCreate), S("_CFDataGetBytePtr", sh_CFDataGetBytePtr),
-    S("_CFDataGetLength", sh_CFDataGetLength), S("_kCFAllocatorDefault", &kCFAllocatorDefault_v),
+    /* CoreFoundation (一部) */
+    CF_ENTRIES
     /* CommonCrypto */
     S("_CC_MD5", sh_MD5), S("_CC_MD5_Init", sh_MD5_Init), S("_CC_MD5_Update", sh_MD5_Update), S("_CC_MD5_Final", sh_MD5_Final),
     S("_CC_SHA1", sh_SHA1), S("_CC_SHA1_Init", sh_SHA1_Init), S("_CC_SHA1_Update", sh_SHA1_Update),
@@ -1306,7 +1323,7 @@ static const struct { const char *name; void *addr; } fw[] = {
     S("_CGContextSetStrokeColor", sh_SetStrokeColor), S("_CGContextSetAlpha", sh_SetAlpha),
     S("_CGContextSetLineWidth", sh_SetLineWidth), S("_CGContextSetLineCap", sh_ignore_int),
     S("_CGContextSetLineJoin", sh_ignore_int), S("_CGContextSetMiterLimit", sh_ignore_dbl),
-    S("_CGContextSetShouldAntialias", sh_ignore_int), S("_CGContextSetAllowsAntialiasing", sh_ignore_int),
+    S("_CGContextSetShouldAntialias", sh_SetAA), S("_CGContextSetAllowsAntialiasing", sh_ignore_int),
     S("_CGContextSetInterpolationQuality", sh_ignore_int), S("_CGContextSetBlendMode", sh_ignore_int),
     S("_CGContextFlush", sh_ignore), S("_CGContextSynchronize", sh_ignore),
     S("_CGContextBeginPath", sh_BeginPath), S("_CGContextMoveToPoint", sh_MoveToPoint),
@@ -1323,6 +1340,10 @@ static const struct { const char *name; void *addr; } fw[] = {
     S("_CGContextStrokeLineSegments", sh_StrokeLineSegments), S("_CGContextClearRect", sh_ClearRect),
     S("_CGContextClipToRect", sh_ClipToRect), S("_CGContextClip", sh_Clip), S("_CGContextEOClip", sh_Clip),
     S("_CGContextDrawImage", sh_DrawImage),
+    /* CGPath・CoreText・CGFont・文字 */
+    CT_ENTRIES
+    /* ImageIO */
+    IMG_ENTRIES
     /* zlib (Android の libz) */
     F(zlibVersion), F(deflateInit_), F(deflateInit2_), F(deflate), F(deflateEnd), F(deflateReset), F(deflateBound),
     F(deflateSetDictionary), F(deflateParams), F(inflateInit_), F(inflateInit2_), F(inflate), F(inflateEnd),

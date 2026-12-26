@@ -643,7 +643,8 @@ static const char *basename_of(const char *p);
 /* このローダーが (一部でも) 持っている部品か */
 static int supported_dylib(const char *d) {
     static const char *const ok[] = {"/usr/lib/libSystem", "/usr/lib/libc++", "/usr/lib/libz", "/Security.framework/",
-                                     "/CoreGraphics.framework/", "/CoreFoundation.framework/", "/usr/lib/libobjc", NULL};
+                                     "/CoreGraphics.framework/", "/CoreFoundation.framework/", "/usr/lib/libobjc", "/CoreText.framework/",
+                                     "/ImageIO.framework/", "/CoreServices.framework/", "/ApplicationServices.framework/", NULL};
     for (int i = 0; ok[i]; i++) if (strstr(d, ok[i])) return 1;
     return 0;
 }
