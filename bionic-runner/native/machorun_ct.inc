@@ -895,7 +895,17 @@ struct ctline { struct cfhdr h; struct cfarr *runs; double width, asc, desc, lea
 static void line_fin(void *p) { struct ctline *l = p; sh_CFRelease(l->runs); sh_CFRelease(l->as); }
 static int is_line(const void *p) { return is_cf(p) && ((const struct cfhdr *) p)->type == T_LINE; }
 
+/* AppKit の NSColor から色を取る (machorun_appkit.inc が入れる) */
+static int (*nscolor_rgba)(const void *k, double *d);
+CSTR(k_nsfg, "NSColor")
+CSTR(k_nsulcol, "NSUnderlineColor")
+CSTR(k_nsbaseoff, "NSBaselineOffset")
+static const void *dict_get2(const void *d, const void *a, const void *b) {
+    const void *v = dict_get(d, a);
+    return v ? v : dict_get(d, b);
+}
 static int col_of(const void *k, double *d) {
+    if (k && nscolor_rgba && !is_cf(k) && nscolor_rgba(k, d)) return 1;
     if (cf_type(k) != T_COLOR) return 0;
     double c[4] = {0, 0, 0, 1};
     color_to(c, k);
@@ -954,16 +964,16 @@ static struct ctline *line_make(const struct cfastr *as, CFRange r) {
             cur->col[0] = cur->col[1] = cur->col[2] = 0;
             cur->col[3] = 1;
             const void *fc = dict_get(d, &k_fgctx);
-            if (!col_of(dict_get(d, &k_fg), cur->col) || (fc && sh_CFBooleanGetValue(fc))) {
-                if (!dict_get(d, &k_fg) && !fc) { /* 色の指定なし: 黒 */ }
+            if (!col_of(dict_get2(d, &k_fg, &k_nsfg), cur->col) || (fc && sh_CFBooleanGetValue(fc))) {
+                if (!dict_get2(d, &k_fg, &k_nsfg) && !fc) { /* 色の指定なし: 黒 */ }
                 else if (fc && sh_CFBooleanGetValue(fc)) cur->ctxcol = 1;
             }
             int64_t ul = 0;
             num_get(dict_get(d, &k_ul), NULL, &ul);
             cur->ul = (int) ul;
-            cur->hasulcol = col_of(dict_get(d, &k_ulcol), cur->ulcol);
+            cur->hasulcol = col_of(dict_get2(d, &k_ulcol, &k_nsulcol), cur->ulcol);
             num_get(dict_get(d, &k_strokew), &cur->strokew, NULL);
-            num_get(dict_get(d, &k_baseoff), &cur->base, NULL);
+            num_get(dict_get2(d, &k_baseoff, &k_nsbaseoff), &cur->base, NULL);
             arr_push(l->runs, cur);
             sh_CFRelease(cur);
             cur_d = d;

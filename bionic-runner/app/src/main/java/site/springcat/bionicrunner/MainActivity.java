@@ -1493,8 +1493,8 @@ public class MainActivity extends Activity {
             msg.append("\n\n✖ この端末の CPU は arm64 ではないので、Mac のプログラムの機械語を動かせません");
         } else {
             msg.append("\n\nこの端末と Apple シリコンの Mac は CPU が同じなので、Mac の部品 (printf・open など) を Android の"
-                    + "同じ働きのものにつないで、本当に動かします。動くのは、コマンドのプログラムです "
-                    + "(C / C++ (例外も可))。足りない関数を使うと「未対応の Mac の関数」と出て止まります。");
+                    + "同じ働きのものにつないで、本当に動かします。動くのは、コマンドのプログラム "
+                    + "(C / C++ (例外も可)・Objective-C) と、AppKit の一部を使う窓のアプリです (窓はこのアプリの画面に出ます)。足りない関数を使うと「未対応の Mac の関数」と出て止まります。");
             String note = MachORun.libNote(info);
             if (!note.isEmpty()) msg.append("\n\n").append(note);
             msg.append("\n\nコマンドプロンプトで動かしますか? (あとから macho ファイル 引数… でも動かせます)");

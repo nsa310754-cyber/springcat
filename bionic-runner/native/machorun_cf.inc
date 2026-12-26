@@ -26,14 +26,27 @@ static void *cf_newt(size_t size, void (*fin)(void *), int type) {
 }
 static int is_cf(const void *p) { return p && ((const struct cfhdr *) p)->magic == CF_MAGIC; }
 static int cf_type(const void *p);
+/* Objective-C の物 (machorun_objc.inc が入れる): CF の関数に渡されたときに使う */
+static struct objc_hooks {
+    int (*is_obj)(const void *);
+    void *(*retain)(void *);
+    void (*release)(void *);
+    void *(*autorelease)(void *);
+    int (*equal)(const void *, const void *);
+    unsigned long (*hash)(const void *);
+    char *(*desc)(const void *);
+} oh;
+static int is_oobj(const void *p) { return p && !((uintptr_t) p & 7) && oh.is_obj && oh.is_obj(p); }
 
 static const void *sh_CFRetain(const void *p) {
-    if (is_cf(p) && ((struct cfhdr *) p)->rc > 0) __atomic_add_fetch(&((struct cfhdr *) p)->rc, 1, __ATOMIC_RELAXED);
+    if (is_cf(p)) { if (((struct cfhdr *) p)->rc > 0) __atomic_add_fetch(&((struct cfhdr *) p)->rc, 1, __ATOMIC_RELAXED); }
+    else if (is_oobj(p)) oh.retain((void *) p);
     return p;
 }
 static void sh_CFRelease(const void *p) {
     struct cfhdr *h = (struct cfhdr *) p;
-    if (!is_cf(h) || h->rc <= 0) return; /* rc <= 0 は、ずっとある物 */
+    if (!is_cf(h)) { if (is_oobj(p)) oh.release((void *) p); return; }
+    if (h->rc <= 0) return; /* rc <= 0 は、ずっとある物 */
     if (__atomic_sub_fetch(&h->rc, 1, __ATOMIC_ACQ_REL) == 0) {
         if (h->fin) h->fin(h);
         h->magic = 0;
@@ -41,7 +54,7 @@ static void sh_CFRelease(const void *p) {
     }
 }
 static long sh_CFGetRetainCount(const void *p) { return is_cf(p) ? ((const struct cfhdr *) p)->rc : 1; }
-static const void *sh_CFAutorelease(const void *p) { return p; } /* 自動で放すしくみは無い (少しメモリが残るだけ) */
+static const void *sh_CFAutorelease(const void *p) { return oh.autorelease && p ? oh.autorelease((void *) p) : p; }
 static void *cf_retain(const void *p) { return (void *) sh_CFRetain(p); }
 
 static void *kCFAllocatorDefault_v = NULL;
@@ -181,6 +194,7 @@ static struct cfstr *str_new_c(const char *c) {
 }
 /* 決まった名前の文字列 (ずっとある物) */
 #define CSTR(v, text) static struct cfstr v = {{CF_MAGIC, 0, NULL, T_STR}, NULL, 0, (char *) text}; static void *v##_p = &v;
+CSTR(cf_empty_str, "")
 #define NAME CSTR
 
 static int enc_is_16(uint32_t e) { return e == 0x100 || e == 0x10000100 || e == 0x14000100 || e == 0x18000100; }
@@ -869,6 +883,7 @@ static long tid_astr(void) { return T_ASTR; }
 static int sh_CFEqual(const void *a, const void *b) {
     if (a == b) return 1;
     if (!a || !b) return 0;
+    if (!is_cf(a) && !is_cconst(a) && is_oobj(a)) return oh.equal(a, b);
     if (is_str(a) && is_str(b)) return str_eq(a, b);
     double x, y;
     if (num_get(a, &x, NULL) && num_get(b, &y, NULL)) return x == y;
@@ -880,6 +895,7 @@ static int sh_CFEqual(const void *a, const void *b) {
     return 0;
 }
 static unsigned long sh_CFHash(const void *p) {
+    if (p && !is_cf(p) && !is_cconst(p) && is_oobj(p)) return oh.hash(p);
     if (is_str(p)) {
         const uint16_t *u; long n;
         str_get(p, &u, &n);
@@ -895,6 +911,7 @@ static char *cf_desc(const void *p) {
     char *r = NULL;
     if (!p) return strdup("(null)");
     if (is_str(p)) return strdup(str_c(p));
+    if (!is_cf(p) && is_oobj(p) && (r = oh.desc(p))) return r;
     switch (cf_type(p)) {
         case T_NUM: {
             const struct cfnum *n = p;

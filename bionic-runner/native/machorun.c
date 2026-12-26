@@ -13,8 +13,9 @@
  *   4. main を呼ぶ
  * 知らない関数は、呼ばれた (読まれた) ときに「未対応の Mac の関数: 名前」と出して止める。
  *
- * 動かせるのは、libSystem の基本的な関数だけを使う、コマンドのプログラム。画面のあるアプリ (AppKit)・
- * Objective-C・Swift の部品を使うもの・Intel Mac 用 (x86_64) は動かせない。
+ * 動かせるのは、libSystem の基本的な関数を使うコマンドのプログラムと、Objective-C・Foundation・GCD・
+ * AppKit の一部 (自作。窓は Bionic Runner の画面に出す) を使うもの。nib・storyboard・Swift・
+ * iPhone のアプリ (UIKit)・Intel Mac 用 (x86_64) は動かせない。
  * Apple のものは何も含まない (Mac の部品の中身は使わず、同じ働きを bionic でしている)。
  *
  * 使い方: libmachorun.so プログラム [引数…]
@@ -496,7 +497,6 @@ static struct sym syms[] = {
     F(rint), F(nearbyint), F(remainder), F(copysign), F(nan), F(erf), F(erfc), F(tgamma), F(lgamma),
     F(sinf), F(cosf), F(tanf), F(atan2f), F(sqrtf), F(powf), F(expf), F(logf), F(floorf), F(ceilf), F(fabsf),
     F(fmodf), F(roundf), F(truncf), F(fminf), F(fmaxf), F(hypotf), F(atanf), F(asinf), F(acosf), F(log10f), F(log2f),
-    S("___sincos_stret", NULL),
     /* 時間 */
     F(time), F(clock), F(difftime), F(mktime), F(localtime), F(localtime_r), F(gmtime), F(gmtime_r),
     F(strftime), F(asctime), F(ctime), F(ctime_r), F(timegm), F(tzset), F(gettimeofday), F(sleep), F(usleep),
@@ -644,7 +644,8 @@ static const char *basename_of(const char *p);
 static int supported_dylib(const char *d) {
     static const char *const ok[] = {"/usr/lib/libSystem", "/usr/lib/libc++", "/usr/lib/libz", "/Security.framework/",
                                      "/CoreGraphics.framework/", "/CoreFoundation.framework/", "/usr/lib/libobjc", "/CoreText.framework/",
-                                     "/ImageIO.framework/", "/CoreServices.framework/", "/ApplicationServices.framework/", NULL};
+                                     "/ImageIO.framework/", "/CoreServices.framework/", "/ApplicationServices.framework/",
+                                     "/Foundation.framework/", "/AppKit.framework/", "/Cocoa.framework/", "/QuartzCore.framework/", NULL};
     for (int i = 0; ok[i]; i++) if (strstr(d, ok[i])) return 1;
     return 0;
 }
@@ -872,6 +873,22 @@ static uint8_t *find_sect(const char *seg, const char *sect, uint64_t *size) {
     return NULL;
 }
 
+/* 区切りを名前だけで探す (Objective-C の表は __DATA・__DATA_CONST のどちらにもある) */
+uint8_t *machorun_sect(const char *name, uint64_t *size) {
+    for (int i = 0; i < nseg; i++) {
+        const uint8_t *sp = segs[i].sects;
+        for (uint32_t k = 0; k < segs[i].nsects; k++, sp += 80) {
+            if (strncmp((const char *) sp, name, 16) == 0) {
+                *size = le64(sp + 40);
+                return (uint8_t *) (uintptr_t) (le64(sp + 32) + slide);
+            }
+        }
+    }
+    *size = 0;
+    return NULL;
+}
+const char *machorun_exec_path(void) { return mac_exec_path; }
+
 static void setup_sections(void) {
     uint64_t uis, ehs;
     uint8_t *ui = find_sect("__TEXT", "__unwind_info", &uis);
@@ -1005,8 +1022,8 @@ int main(int argc, char **argv) {
     /* 画面のある Mac アプリの部品などは無い */
     for (int i = 0; i < dylib_count; i++) {
         const char *d = dylibs[i];
-        if (strstr(d, "AppKit") || strstr(d, "UIKit") || strstr(d, "SwiftUI") || strstr(d, "Cocoa.framework")) {
-            die("画面のある Mac のアプリです (%s を使います)。動かせるのは、コマンドのプログラムだけです", basename_of(d));
+        if (strstr(d, "UIKit") || strstr(d, "SwiftUI")) {
+            die("iPhone・SwiftUI のアプリです (%s を使います)。動かせるのは、コマンドのプログラムと、AppKit の一部を使うアプリだけです", basename_of(d));
         }
     }
     if (min_vm >= max_vm) die("読み込むセグメントがありません");
@@ -1067,6 +1084,13 @@ int main(int argc, char **argv) {
     }
     /* C++ の例外のための表と、スレッドごとの変数 */
     setup_sections();
+    /* 引数: Mac のプログラムから見て argv[0] はプログラム自身 */
+    mac_argc = argc - 1;
+    mac_argv = argv + 1;
+    mac_exec_path = realpath(path, NULL);
+    if (!mac_exec_path) mac_exec_path = (char *) path;
+    /* Objective-C のクラス・名前・約束を読む (書けるうちに) */
+    machorun_objc_start(&mac_argc, &mac_argv);
 
     /* 守りを元に戻す (実行するところは、書けなくしてから実行できるようにする) */
     for (int i = 0; i < nseg; i++) {
@@ -1095,12 +1119,7 @@ int main(int argc, char **argv) {
     }
     __builtin___clear_cache((char *) base, (char *) base + span);
 
-    /* 引数: Mac のプログラムから見て argv[0] はプログラム自身 */
-    mac_argc = argc - 1;
-    mac_argv = argv + 1;
     mac_envp = environ;
-    mac_exec_path = realpath(path, NULL);
-    if (!mac_exec_path) mac_exec_path = (char *) path;
     prog_name = basename_of(path);
     char *apple_buf = malloc(strlen(mac_exec_path) + 32);
     sprintf(apple_buf, "executable_path=%s", mac_exec_path);
@@ -1108,6 +1127,8 @@ int main(int argc, char **argv) {
     apple[0] = apple_buf;
     apple[1] = NULL;
 
+    /* Objective-C の +load */
+    machorun_objc_load();
     /* 初期化の関数 (C++ の大域変数など) */
     typedef void (*initf)(int, char **, char **, char **);
     for (int i = 0; i < nseg; i++) {

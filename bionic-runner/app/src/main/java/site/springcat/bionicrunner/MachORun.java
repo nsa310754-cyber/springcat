@@ -17,7 +17,7 @@ import java.util.List;
  * C++ の部品 (libc++.1.dylib) は Mac と同じ形に作った libc++ を入れてあり、例外も使える。
  * Security・CommonCrypto・CoreGraphics・CoreFoundation・CoreText・ImageIO・zlib は、よく使う関数の一部を自作して入れてある。
  * 文字は端末のフォントで描き、画像は PNG・JPEG・GIF・BMP・TIFF を自作の仕組みで読み書きする。
- * 画面のあるアプリ・Swift・Intel Mac (x86_64) 用は動かせない (正直にそう知らせる)。
+ * AppKit の窓は一部だけ (自作)。nib・storyboard・Swift・iPhone のアプリ・Intel Mac (x86_64) 用は動かせない (正直にそう知らせる)。
  */
 final class MachORun {
     static final String LOADER = "libmachorun.so";
@@ -149,8 +149,8 @@ final class MachORun {
         } else {
             in.arm64Exe = true;
             for (String d : in.dylibs) {
-                if (d.contains("AppKit") || d.contains("UIKit") || d.contains("SwiftUI") || d.contains("Cocoa.framework")) {
-                    in.problem = "画面のある Mac のアプリです (" + shortName(d) + " を使います)。動かせるのは、コマンドのプログラムだけです";
+                if (d.contains("UIKit") || d.contains("SwiftUI")) {
+                    in.problem = "iPhone・SwiftUI のアプリです (" + shortName(d) + " を使います)。動かせるのは、コマンドのプログラムと、AppKit の一部を使うアプリだけです";
                     break;
                 }
             }
@@ -168,7 +168,9 @@ final class MachORun {
         return d.contains("/Security.framework/") || d.contains("/CoreGraphics.framework/")
                 || d.contains("/CoreFoundation.framework/") || d.startsWith("/usr/lib/libobjc")
                 || d.contains("/CoreText.framework/") || d.contains("/ImageIO.framework/")
-                || d.contains("/CoreServices.framework/") || d.contains("/ApplicationServices.framework/");
+                || d.contains("/CoreServices.framework/") || d.contains("/ApplicationServices.framework/")
+                || d.contains("/Foundation.framework/") || d.contains("/AppKit.framework/")
+                || d.contains("/Cocoa.framework/") || d.contains("/QuartzCore.framework/");
     }
 
     /** 一部だけ入っている部品の名前 */
@@ -193,8 +195,9 @@ final class MachORun {
         List<String> part = partLibs(in), extra = extraLibs(in);
         if (!part.isEmpty()) {
             sb.append("△ ").append(String.join("・", part))
-                    .append(" は、よく使う関数の一部だけ入っています (乱数・ハッシュ・図形の計算・画像に描く・文字を描く・画像ファイルの読み書きなど)。"
-                            + "入っていない関数を使うと止まります。");
+                    .append(" は、よく使う関数の一部だけ入っています (乱数・ハッシュ・図形の計算・画像に描く・文字を描く・画像ファイルの読み書き・"
+                            + "Objective-C・Foundation・GCD・AppKit の窓やボタンなど)。入っていない関数を使うと止まります。"
+                            + "AppKit の窓は Bionic Runner の画面に出ます (nib・storyboard は読めません)。");
         }
         if (!extra.isEmpty()) {
             if (sb.length() > 0) sb.append("\n");

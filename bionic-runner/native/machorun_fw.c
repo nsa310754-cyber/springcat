@@ -20,6 +20,19 @@
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
+#include <arpa/inet.h>
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <limits.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#include <pthread.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "machorun.h"
 
@@ -1210,6 +1223,85 @@ static void sh_DrawImage(struct cgctx *c, CGRect r, const struct cgimage *im) {
 #include "machorun_ct.inc"
 #include "machorun_imageio.inc"
 
+/* ------------------------------------------------------------------ Objective-C・Foundation・GCD・AppKit */
+
+#include "machorun_objc.inc"
+#include "machorun_dispatch.inc"
+#include "machorun_foundation.inc"
+#include "machorun_appkit.inc"
+
+static uint8_t *sect_any(const char *name, uint64_t *sz) { return machorun_sect(name, sz); }
+static const char *exec_path_c(void) { const char *p = machorun_exec_path(); return p ? p : ""; }
+static void *nsnull_get(void *c, SEL s) { (void) c; (void) s; return &cf_null; }
+static char *oh_desc(const void *p) { return objc_is_obj(p) ? objc_desc_c(p) : NULL; }
+static int oh_equal(const void *a, const void *b) { return a == b || (b && callL1(a, s_isEqual, b) != 0); }
+static unsigned long oh_hash(const void *p) { return (unsigned long) callL0(p, s_hash); }
+static void objc_boot(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+#define SI(v, n) v = sel_intern(n);
+    SI(s_alloc, "alloc") SI(s_init, "init") SI(s_dealloc, "dealloc") SI(s_description, "description")
+    SI(s_isEqual, "isEqual:") SI(s_hash, "hash") SI(s_copy, "copy") SI(s_mutableCopy, "mutableCopy")
+    SI(s_copyWithZone, "copyWithZone:") SI(s_mutableCopyWithZone, "mutableCopyWithZone:") SI(s_retain, "retain")
+    SI(s_release, "release") SI(s_autorelease, "autorelease") SI(s_initialize, "initialize") SI(s_load, "load")
+    SI(s_cxx_destruct, ".cxx_destruct") SI(s_cxx_construct, ".cxx_construct") SI(s_class, "class")
+    SI(s_respondsTo, "respondsToSelector:") SI(s_drawRect, "drawRect:") SI(s_UTF8String, "UTF8String")
+    SI(s_length, "length") SI(s_count, "count") SI(s_objectAtIndex, "objectAtIndex:") SI(s_new, "new")
+    SI(s_isKindOfClass, "isKindOfClass:")
+#undef SI
+    ocls *c = C_NSObject = bclass("NSObject", NULL, 0);
+    bproto(c, "NSObject");
+    bmeth(c, "+alloc", o_alloc); bmeth(c, "+allocWithZone:", o_allocZ); bmeth(c, "+new", o_new); bmeth(c, "-init", o_self);
+    bmeth(c, "+class", o_class_c); bmeth(c, "-class", o_class); bmeth(c, "-superclass", o_superclass);
+    bmeth(c, "+superclass", o_superclass_c); bmeth(c, "-dealloc", o_dealloc); bmeth(c, "-retain", o_retain);
+    bmeth(c, "-release", o_release); bmeth(c, "-autorelease", o_autorelease); bmeth(c, "-retainCount", o_retainCount);
+    bmeth(c, "+retain", o_self); bmeth(c, "+release", o_nop); bmeth(c, "+autorelease", o_self);
+    bmeth(c, "-zone", o_zone); bmeth(c, "-self", o_self); bmeth(c, "+self", o_self); bmeth(c, "+initialize", o_nop);
+    bmeth(c, "+load", o_nop); bmeth(c, "-isKindOfClass:", o_isKindOf); bmeth(c, "-isMemberOfClass:", o_isMemberOf);
+    bmeth(c, "+isSubclassOfClass:", o_isSubclassOf); bmeth(c, "+isKindOfClass:", o_isKindOf);
+    bmeth(c, "-respondsToSelector:", o_responds); bmeth(c, "+respondsToSelector:", o_responds);
+    bmeth(c, "+instancesRespondToSelector:", o_instResponds); bmeth(c, "-conformsToProtocol:", o_conforms);
+    bmeth(c, "+conformsToProtocol:", o_conforms_c); bmeth(c, "-isEqual:", o_isEqual); bmeth(c, "+isEqual:", o_isEqual);
+    bmeth(c, "-hash", o_hash); bmeth(c, "+hash", o_hash); bmeth(c, "-description", o_desc);
+    bmeth(c, "-debugDescription", o_desc); bmeth(c, "+description", o_desc_c); bmeth(c, "+debugDescription", o_desc_c);
+    bmeth(c, "-copy", o_copy); bmeth(c, "-mutableCopy", o_mcopy); bmeth(c, "+copy", o_self); bmeth(c, "+copyWithZone:", o_self);
+    bmeth(c, "-performSelector:", o_perform0); bmeth(c, "-performSelector:withObject:", o_perform1);
+    bmeth(c, "-performSelector:withObject:withObject:", o_perform2); bmeth(c, "+performSelector:", o_perform0);
+    bmeth(c, "+performSelector:withObject:", o_perform1); bmeth(c, "-methodForSelector:", o_methodFor);
+    bmeth(c, "+methodForSelector:", o_methodFor); bmeth(c, "+instanceMethodForSelector:", o_instMethodFor);
+    bmeth(c, "-doesNotRecognizeSelector:", o_dnr); bmeth(c, "-isProxy", o_no); bmeth(c, "-awakeFromNib", o_nop);
+    bmeth(c, "-finalize", o_nop); bmeth(c, "-willChangeValueForKey:", o_nop1); bmeth(c, "-didChangeValueForKey:", o_nop1);
+    bmeth(c, "-addObserver:forKeyPath:options:context:", o_nop4); bmeth(c, "-removeObserver:forKeyPath:", o_nop2);
+    bmeth(c, "-removeObserver:forKeyPath:context:", o_nop3); bmeth(c, "-allowsWeakReference", o_yes);
+    bmeth(c, "-retainWeakReference", o_yes); bmeth(c, "+allowsWeakReference", o_yes);
+    C_Protocol = bclass("Protocol", c, 0);
+    C_NSCFType = bclass("__NSCFType", c, 0);
+    C_GlobalBlock = bclass_at((ocls *) sym_global_block, "__NSGlobalBlock__", c, 0);
+    C_StackBlock = bclass_at((ocls *) sym_stack_block, "__NSStackBlock__", c, 0);
+    C_MallocBlock = bclass_at((ocls *) sym_malloc_block, "__NSMallocBlock__", c, 0);
+    bclass("NSBlock", c, 0);
+    fnd_init();
+    bmeth(C_NSNull, "+null", nsnull_get);
+    dispatch_init();
+    sync_init();
+    appkit_init();
+    oh.is_obj = objc_is_obj;
+    oh.retain = objc_retain;
+    oh.release = objc_release;
+    oh.autorelease = objc_autorelease;
+    oh.equal = oh_equal;
+    oh.hash = oh_hash;
+    oh.desc = oh_desc;
+}
+void machorun_objc_start(int *argc, char ***argv) {
+    objc_boot();
+    mac_argc_p = argc;
+    mac_argv_p = argv;
+    objc_image_setup();
+}
+void machorun_objc_load(void) { objc_image_load(); }
+
 /* ------------------------------------------------------------------ zlib */
 
 static int sh_gzprintf(gzFile f, const char *fmt, ...) {
@@ -1225,6 +1317,14 @@ static int sh_gzprintf(gzFile f, const char *fmt, ...) {
     free(s);
     return r;
 }
+
+/* Mac の数の関数で、Android に無いもの */
+struct sc_d { double s, c; };
+struct sc_f { float s, c; };
+static struct sc_d sh_sincos_stret(double x) { return (struct sc_d) {sin(x), cos(x)}; }
+static struct sc_f sh_sincosf_stret(float x) { return (struct sc_f) {sinf(x), cosf(x)}; }
+static struct sc_d sh_sincospi_stret(double x) { return (struct sc_d) {sin(M_PI * x), cos(M_PI * x)}; }
+static double sh_exp10(double x) { return pow(10, x); }
 
 /* ------------------------------------------------------------------ 名前の表 */
 
@@ -1344,6 +1444,11 @@ static const struct { const char *name; void *addr; } fw[] = {
     CT_ENTRIES
     /* ImageIO */
     IMG_ENTRIES
+    /* Objective-C・GCD・Foundation・AppKit */
+    OBJC_ENTRIES
+    DISPATCH_ENTRIES
+    FND_ENTRIES
+    APPKIT_ENTRIES
     /* zlib (Android の libz) */
     F(zlibVersion), F(deflateInit_), F(deflateInit2_), F(deflate), F(deflateEnd), F(deflateReset), F(deflateBound),
     F(deflateSetDictionary), F(deflateParams), F(inflateInit_), F(inflateInit2_), F(inflate), F(inflateEnd),
@@ -1352,9 +1457,20 @@ static const struct { const char *name; void *addr; } fw[] = {
     F(gzopen), F(gzdopen), F(gzread), F(gzwrite), F(gzclose), F(gzgets), F(gzputs), F(gzgetc), F(gzputc),
     F(gzeof), F(gzerror), F(gzflush), F(gzseek), F(gztell), F(gzrewind), F(gzbuffer), F(gzungetc),
     S("_gzprintf", sh_gzprintf),
+    S("___sincos_stret", sh_sincos_stret), S("___sincosf_stret", sh_sincosf_stret), S("___sincospi_stret", sh_sincospi_stret),
+    S("___exp10", sh_exp10),
 };
 
 void *fw_lookup(const char *name, int *found) {
+    objc_boot();
+    if (strncmp(name, "_OBJC_CLASS_$_", 14) == 0 || strncmp(name, "_OBJC_METACLASS_$_", 18) == 0) {
+        int meta = name[6] == 'M';
+        const char *cn = name + (meta ? 18 : 14);
+        ocls *k = class_named(cn);
+        if (!k) k = stub_class(cn);
+        *found = 1;
+        return meta ? (void *) k->isa : (void *) k;
+    }
     for (size_t i = 0; i < sizeof(fw) / sizeof(fw[0]); i++) {
         if (strcmp(fw[i].name, name) == 0) {
             *found = 1;
