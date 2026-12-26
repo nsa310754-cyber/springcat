@@ -52,7 +52,8 @@ public class AiMakeActivity extends Activity {
     private AiMake.Kind kind = AiMake.Kind.APK;
     /** 使う人が種類を選んだか (共有で開かれたばかりなら、頼んだ種類は分からない) */
     private boolean chosen;
-    private final Button[] kindButtons = new Button[AiMake.Kind.values().length];
+    /** 「▼作りたい種類を選ぶ」のボタン (押すと一覧が開く) */
+    private Button kindButton;
     private TextView kindNote, nameHint, toolsStatus;
     private EditText nameField, wantField, problemField;
     private LinearLayout examples, toolsBox;
@@ -75,19 +76,12 @@ public class AiMakeActivity extends Activity {
                 + "AI はこのアプリに入っていないので、API キーは要りません。", 0xFFCBD5E1, 13));
 
         col.addView(heading("1. 作るもの"));
-        LinearLayout kinds = new LinearLayout(this);
-        for (AiMake.Kind k : AiMake.Kind.values()) {
-            Button b = small(k == AiMake.Kind.APK ? "APK" : k == AiMake.Kind.BELF ? "Belf" : k == AiMake.Kind.GELF ? "Gelf"
-                            : k == AiMake.Kind.FAPP ? "FApp" : k == AiMake.Kind.SWIFT ? "FApp (Swift)"
-                            : k == AiMake.Kind.DOS ? "MS-DOS" : "EXE",
-                    v -> {
-                        chosen = true;
-                        select(k);
-                    });
-            kindButtons[k.ordinal()] = b;
-            kinds.addView(b);
-        }
-        col.addView(scroll(kinds));
+        // 種類は 1 つのボタンにまとめ、押すと一覧から選ぶ (横に並べると、増えたときに画面からはみ出すため)
+        kindButton = button("▼作りたい種類を選ぶ", v -> chooseKind());
+        kindButton.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
+        kindButton.setPadding(dp(14), 0, dp(14), 0);
+        kindButton.setBackground(bg(0xFF2563EB));
+        col.addView(kindButton);
         kindNote = body("", 0xFF94A3B8, 12);
         col.addView(kindNote);
 
@@ -258,11 +252,25 @@ public class AiMakeActivity extends Activity {
 
     // ------------------------------------------------------------------ 選ぶ
 
+    /** 作りたい種類の一覧を出して選ばせる */
+    private void chooseKind() {
+        AiMake.Kind[] all = AiMake.Kind.values();
+        String[] labels = new String[all.length];
+        for (int i = 0; i < all.length; i++) labels[i] = all[i].label;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("作りたい種類を選ぶ")
+                .setSingleChoiceItems(labels, kind.ordinal(), (d, which) -> {
+                    chosen = true;
+                    select(all[which]);
+                    d.dismiss();
+                })
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
     private void select(AiMake.Kind k) {
         kind = k;
-        for (AiMake.Kind x : AiMake.Kind.values()) {
-            kindButtons[x.ordinal()].setBackground(bg(x == k ? 0xFF2563EB : 0xFF1F2937));
-        }
+        kindButton.setText(chosen ? "▼ " + k.label : "▼作りたい種類を選ぶ (いま: " + k.label + ")");
         RootCheck.Result rc = RootCheck.last();
         boolean root = rc != null && rc.state == RootCheck.State.GRANTED;
         String what;

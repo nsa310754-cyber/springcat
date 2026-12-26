@@ -28,6 +28,9 @@ static char *read_all(const char *path, size_t *n) {
  * 最初の引数が --mini のときは、任せずにこの処理系で動かす。
  */
 static void hand_over(int argc, char **argv) {
+#ifdef __wasi__
+    (void)argc; (void)argv; /* ブラウザ用 (WebAssembly) には任せる先が無い */
+#else
     const char *me = strrchr(argv[0], '/');
     me = me ? me + 1 : argv[0];
     if (!strcmp(me, "swiftrun")) return;
@@ -41,6 +44,7 @@ static void hand_over(int argc, char **argv) {
     execv("/system/bin/sh", a);
     execv("/bin/sh", a);
     free(a); /* 動かせなければ、この処理系で続ける */
+#endif
 }
 
 int main(int argc, char **argv) {
