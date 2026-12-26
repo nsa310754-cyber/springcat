@@ -136,6 +136,8 @@ public class FilesActivity extends Activity {
 
         modeView.setText("準備中… su の許可ダイアログが出たら「許可」してください");
         worker.execute(() -> {
+            // Windows・Mac の標準のフォルダ (/root/Windows・/root/Mac) を作り、消せないようにする
+            StdFolders.ensure(new File(appFiles, "home"));
             try {
                 session.start();
                 ops.setRootStarted(true);

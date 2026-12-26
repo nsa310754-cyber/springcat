@@ -14,6 +14,9 @@ S=@BOX64_SUPPORT@
 PROBE=@BOX64_PROBE@
 XROOT=@LINUX_ROOTFS@
 VERSION=@WINE_VERSION@
+# C: ドライブの本当の場所: アプリの作業領域の Windows フォルダ (/root/Windows)。Windows のプログラムが
+# C:\download などに保存したものは /root/Windows/download に入る。Wine の環境の drive_c はここへのリンク
+WC=@WIN_DRIVE@
 # 32bit の exe のための部品 (試験中。追加機能の「32bit の exe も動かす」で入れる、i386 の Windows の DLL)
 I32="$D/usr/lib/x86_64-linux-gnu/wine/i386-windows"
 has32() { [ -f "$I32/ntdll.dll" ] && [ -f "$I32/kernel32.dll" ]; }
@@ -60,7 +63,7 @@ if [ $# -eq 0 ] || [ "$1" = --help ]; then
     say '  wine rundll32 ファイル.dll,関数名 で、DLL の中の関数を呼ぶ (rundll32 だけでもよい)'
     say '  wine --stop で、動いている Windows のプログラムをすべて止める'
     say '  wine --diag で、動かないときの原因を調べる'
-    say '  wine --reset で、Windows の環境 (C: ドライブ) を消して作り直す'
+    say '  wine --reset で、Windows の環境 (設定など) を消して作り直す (C: = /root/Windows の中身は残る)'
     say '  wine --log で、前回の Windows の環境づくりの記録を Download/wine-log.txt に保存する'
     say '  32bit の exe は、追加機能の「32bit の exe も動かす (試験中)」を入れると動く'
     say '  .NET (C# など) のプログラムは、追加機能の「.NET のプログラムも動かす (Wine Mono)」を入れると動く'
@@ -426,8 +429,9 @@ if [ "$1" = --log ]; then
 fi
 
 if [ "$1" = --reset ]; then
+    # drive_c は /root/Windows へのリンクなので、rm -rf はリンクだけを消す (C: の中身は残る)
     if rm -rf "$P" "$W/run"; then
-        echo 'Windows の環境を消しました (次に動かすときに作り直します。D: の中身は残っています)'
+        echo 'Windows の環境を消しました (次に動かすときに作り直します。C: (/root/Windows) と D: の中身は残っています)'
         exit 0
     fi
     say '消せないファイルがあります (前の版が root モードで作ったものです)。'
@@ -650,9 +654,47 @@ zlib32() {
         cat "$D/usr/i686-w64-mingw32/lib/zlib1.dll" > "$P/drive_c/windows/syswow64/zlib1.dll"
 }
 
+# src の中身を dst へ移す (同じ名前のフォルダは中身をまとめる。同じ名前のファイルがあれば、src に残す)
+mergedir() {
+    for f in "$1"/* "$1"/.[!.]*; do
+        [ -e "$f" ] || [ -L "$f" ] || continue
+        n=${f##*/}
+        if [ ! -e "$2/$n" ] && [ ! -L "$2/$n" ]; then
+            mv "$f" "$2/$n"
+        elif [ -d "$f" ] && [ ! -L "$f" ] && [ -d "$2/$n" ] && [ ! -L "$2/$n" ]; then
+            # 移し先が空のフォルダ (形だけ作ったもの) なら、まるごと入れ替える (1 つずつ移すより速い)
+            if rmdir "$2/$n" 2>/dev/null; then mv "$f" "$2/$n"; else (mergedir "$f" "$2/$n"); rmdir "$f" 2>/dev/null; fi
+        fi
+    done
+}
+
+# C: ドライブ (drive_c) を /root/Windows へのリンクにする。前の版が Wine の環境の中に作った drive_c は、
+# 中身を /root/Windows へ移してから (1 回だけ) リンクに置き換える
+cdrive() {
+    mkdir -p "$WC" "$P" || return 1
+    if [ -L "$P/drive_c" ]; then
+        [ "$(readlink "$P/drive_c")" = "$WC" ] && return 0
+        rm -f "$P/drive_c"
+    elif [ -d "$P/drive_c" ]; then
+        echo 'C: ドライブを /root/Windows に移しています (1 回だけ)…'
+        mergedir "$P/drive_c" "$WC"
+        if ! rmdir "$P/drive_c" 2>/dev/null; then
+            # 同じ名前のファイルが両方にあって移せなかったもの (消さずに別の場所に残す)
+            o="$W/drive_c-old-$(date +%Y%m%d%H%M%S)"
+            mv "$P/drive_c" "$o" || return 1
+            say "移せなかったファイルを $o に残しました (/root/Windows に同じ名前のものがあったため)"
+        fi
+    fi
+    ln -s "$WC" "$P/drive_c"
+}
+
 # 前に作った Windows の環境 (C: ドライブ) が無ければ作る (初回だけ)。
 # 作ったはずなのに中身 (kernel32.dll) が無いときは、途中で失敗した環境なので作り直す
 K="$P/drive_c/windows/system32/kernel32.dll"
+if [ -f "$P/.br-ready" ] && ! cdrive; then
+    say "C: ドライブ ($WC) を用意できませんでした"
+    exit 1
+fi
 if [ -f "$P/.br-ready" ] && [ ! -e "$K" ]; then
     echo '前に作った Windows の環境が壊れているので、作り直します'
 fi
@@ -663,7 +705,7 @@ if [ ! -f "$P/.br-ready" ]; then
         say 'root モード (/su) にして wine --reset と打ってから、もう一度試してください'
         exit 1
     fi
-    if ! mkdir -p "$P/drive_c/windows/system32"; then
+    if ! cdrive || ! mkdir -p "$P/drive_c/windows/system32"; then
         say "フォルダを作れませんでした: $P (利用者: $(id -u))"
         exit 1
     fi

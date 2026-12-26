@@ -607,7 +607,8 @@ public class LinuxAddonsActivity extends Activity {
                 + "(例: wine cmd /c echo hello、wine notepad)。\n"
                 + "rundll32 も付いています: rundll32 ファイル.dll,関数名 で DLL の中の関数を呼べます"
                 + " (例: rundll32 shell32.dll,Control_RunDLL)。\n"
-                + "ドライブは C: (Windows の環境) と D: (共有フォルダ " + Wine.shared(this).getAbsolutePath()
+                + "ドライブは C: (= 作業領域の /root/Windows。C:\\download に保存したものは /root/Windows/download に入ります) と "
+                + "D: (共有フォルダ " + Wine.shared(this).getAbsolutePath()
                 + ") だけです。32bit の exe はまだ動きません。";
         String meta = !usable ? "Wine は使えません (この端末では Box64 が使えないためです)"
                 : update ? "更新があります: 足りない部品 (字体の設定 fontconfig、約 0.5MB) を足します"
@@ -1052,8 +1053,8 @@ public class LinuxAddonsActivity extends Activity {
     private void confirmWineRemove() {
         new AlertDialog.Builder(this)
                 .setTitle("Windows のプログラム (Wine)")
-                .setMessage("Wine と Windows の環境 (C: ドライブ) を削除します。D: ドライブ (共有フォルダ) の"
-                        + "ファイルは残します。")
+                .setMessage("Wine と Windows の環境 (設定など) を削除します。C: ドライブの中身 (/root/Windows) と "
+                        + "D: ドライブ (共有フォルダ) のファイルは残します。")
                 .setPositiveButton("削除", (d, w) -> beginJob("Wine を削除", app -> {
                     Wine.remove(app);
                     return "完了しました: Wine を削除しました";

@@ -297,6 +297,9 @@ public class WorkspaceProvider extends DocumentsProvider {
         boolean full = check("削除", documentId, true);
         File f = file(documentId, full);
         if (f.equals(home()) || f.getPath().equals("/")) throw new FileNotFoundException("いちばん上は消せません");
+        StdFolders.ensure(home());
+        String why = StdFolders.protectedReason(f.getAbsolutePath());
+        if (why != null) throw new FileNotFoundException(why);
         if (!deleteTree(f)) throw new FileNotFoundException("消せませんでした");
     }
 
@@ -313,6 +316,9 @@ public class WorkspaceProvider extends DocumentsProvider {
         boolean full = check("名前の変更", documentId, true);
         File f = file(documentId, full);
         if (f.equals(home()) || f.getPath().equals("/")) throw new FileNotFoundException("いちばん上の名前は変えられません");
+        StdFolders.ensure(home());
+        String why = StdFolders.protectedReason(f.getAbsolutePath());
+        if (why != null) throw new FileNotFoundException(why);
         File to = new File(f.getParentFile(), safeName(displayName, full));
         if (to.exists()) throw new FileNotFoundException("同じ名前があります");
         if (!f.renameTo(to)) throw new FileNotFoundException("名前を変えられませんでした");

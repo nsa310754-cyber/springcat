@@ -938,6 +938,17 @@ int main(int argc, char **argv) {
     const char *path = argv[1];
     FILE *f = fopen(path, "rb");
     if (!f) die("開けません: %s (%s)", path, strerror(errno));
+    /*
+     * Mac のフォルダ (/Users・/Applications など。補助ライブラリ libbrpath.so が作業領域の Mac フォルダに
+     * 書き換える) が使えるときは、ホームを Mac と同じ /Users/user にする (~/Downloads などがそこに入る)
+     */
+    {
+        const char *mac = getenv("BR_MAC_DIR"), *pre = getenv("LD_PRELOAD");
+        if (mac && *mac && pre && strstr(pre, "libbrpath")) {
+            setenv("HOME", "/Users/user", 1);
+            setenv("USER", "user", 1);
+        }
+    }
     fseek(f, 0, SEEK_END);
     long fl = ftell(f);
     fseek(f, 0, SEEK_SET);

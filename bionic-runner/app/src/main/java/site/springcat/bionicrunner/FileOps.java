@@ -90,6 +90,8 @@ final class FileOps {
     }
 
     void move(final String from, final String to) throws IOException {
+        // Windows・Mac の標準のフォルダは、移すことも名前を変えることもできない
+        StdFolders.check(from);
         either(() -> root.move(from, to), () -> {
             File src = new File(from), dst = new File(to);
             requireAbsent(dst);
@@ -109,6 +111,7 @@ final class FileOps {
     }
 
     void delete(final String path) throws IOException {
+        StdFolders.check(path);
         either(() -> root.delete(path), () -> deleteTree(new File(path)));
     }
 

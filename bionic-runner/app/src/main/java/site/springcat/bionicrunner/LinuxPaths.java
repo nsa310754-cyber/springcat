@@ -58,6 +58,8 @@ final class LinuxPaths {
         opt.mkdirs();
         //noinspection ResultOfMethodCallIgnored
         emu.mkdirs();
+        // Windows・Mac の標準のフォルダ (/root/Windows・/root/Mac)
+        StdFolders.ensure(root);
         link(new File(emu, "root"), canonical(root));
         link(new File(emu, "opt"), canonical(opt));
         // 追加機能「Linux のフォルダ一式」: QEMU にも /usr・/etc などを見せる (無いものは本物へ)
@@ -110,6 +112,7 @@ final class LinuxPaths {
         m.put("BR_OPT_DIR", canonical(optDir(c)));
         m.put("BR_EMU_ROOT", canonical(emuRoot(c)));
         m.put("LD_PRELOAD", lib.getAbsolutePath());
+        m.put("BR_MAC_DIR", canonical(StdFolders.mac(rootDir(c))));
         if (LinuxFhs.enabled(c)) m.put("BR_FHS_DIR", canonical(LinuxFhs.dir(c)));
         m.put("BR_NATIVE", c.getApplicationInfo().nativeLibraryDir);
         m.put("BR_EXEC_CACHE", execCache(c).getAbsolutePath());
@@ -142,7 +145,7 @@ final class LinuxPaths {
     static String shellExports(Context c) {
         String lib = new File(c.getApplicationInfo().nativeLibraryDir, "libbrpath.so").getAbsolutePath();
         if (!on(c) || !new File(lib).isFile()) {
-            return "unset BR_ROOT_DIR BR_OPT_DIR BR_EMU_ROOT BR_FHS_DIR; [ \"$LD_PRELOAD\" = " + MainActivity.sq(lib)
+            return "unset BR_ROOT_DIR BR_OPT_DIR BR_EMU_ROOT BR_FHS_DIR BR_MAC_DIR; [ \"$LD_PRELOAD\" = " + MainActivity.sq(lib)
                     + " ] && unset LD_PRELOAD";
         }
         prepare(c);
@@ -150,6 +153,8 @@ final class LinuxPaths {
                 + "; export BR_OPT_DIR=" + MainActivity.sq(canonical(optDir(c)))
                 + "; export BR_EMU_ROOT=" + MainActivity.sq(canonical(emuRoot(c)))
                 + "; export LD_PRELOAD=" + MainActivity.sq(lib)
+                // Mac のプログラムに見せる /Applications・/Users など (作業領域の Mac フォルダ)
+                + "; export BR_MAC_DIR=" + MainActivity.sq(canonical(StdFolders.mac(rootDir(c))))
                 + "; export BR_EXEC_CACHE=" + MainActivity.sq(execCache(c).getAbsolutePath())
                 + (glibcLib(c) != null ? "; export BR_GLIBC_LIB=" + MainActivity.sq(glibcLib(c).getAbsolutePath()) : "")
                 // Linux のフォルダ一式: /usr/bin などをコマンドを探す場所の最後に足す (Android のコマンドが先)

@@ -9,6 +9,10 @@
  *   /opt,  /opt/…   → $BR_OPT_DIR,  $BR_OPT_DIR/…
  * 逆に getcwd は、本当の場所を /root/… や /opt/… に直して返す (pwd が Linux らしく見えるように)。
  *
+ * Mac のフォルダ (BR_MAC_DIR = 作業領域の Mac フォルダ。Mac のプログラム (machorun) のため):
+ *   /Applications・/Library・/System・/Users・/Volumes (と、その中)  → $BR_MAC_DIR/…
+ * Android と Linux には、この名前 (大文字で始まる) のものは無いので、ほかのプログラムには影響しない。
+ *
  * QEMU (ほかの CPU 用のプログラム) は、中のプログラムのシステムコールを libc を通さずに出すので、ここでは
  * 書き換えられない。代わりに QEMU の -L (場所の前に付ける場所) に $BR_EMU_ROOT (中に root・opt の
  * リンクがある) を渡す。QEMU は「$BR_EMU_ROOT/場所 があるか」を access で確かめてから使うので、
@@ -30,8 +34,8 @@ extern int *__errno_location(void) __attribute__((weak));
 
 #define MAXP 4096
 
-static char root_dir[MAXP], opt_dir[MAXP], emu_root[MAXP], fhs_dir[MAXP];
-static size_t root_len, opt_len, emu_len, fhs_len;
+static char root_dir[MAXP], opt_dir[MAXP], emu_root[MAXP], fhs_dir[MAXP], mac_dir[MAXP];
+static size_t root_len, opt_len, emu_len, fhs_len, mac_len;
 
 static size_t slen(const char *s) {
     size_t n = 0;
@@ -61,6 +65,7 @@ static void brpath_load(void) {
     opt_len = take(opt_dir, "BR_OPT_DIR");
     emu_len = take(emu_root, "BR_EMU_ROOT");
     fhs_len = take(fhs_dir, "BR_FHS_DIR");
+    mac_len = take(mac_dir, "BR_MAC_DIR");
 }
 
 /* 読み込まれたとき。libc の準備より先に呼ばれて環境変数が読めないこともあるので、最初の呼び出しでもう 1 回読む */
@@ -71,7 +76,7 @@ __attribute__((constructor)) static void brpath_init(void) {
 static void once(void) {
     if (!ready) {
         ready = 1;
-        if (!root_len && !opt_len && !emu_len && !fhs_len) brpath_load();
+        if (!root_len && !opt_len && !emu_len && !fhs_len && !mac_len) brpath_load();
     }
 }
 
@@ -112,6 +117,22 @@ static int fhs_name(const char *p) {
     return 0;
 }
 
+/* Mac の一番上のフォルダ */
+static const char *const MAC[] = {"Applications", "Library", "System", "Users", "Volumes", NULL};
+
+/* p が /<Mac の名前> か /<Mac の名前>/… なら 1 */
+static int mac_name(const char *p) {
+    if (!mac_len || !p || p[0] != '/') return 0;
+    for (int i = 0; MAC[i]; i++) {
+        const char *n = MAC[i];
+        size_t k = slen(n);
+        size_t j = 0;
+        while (j < k && p[1 + j] == n[j]) j++;
+        if (j == k && (p[1 + k] == 0 || p[1 + k] == '/')) return 1;
+    }
+    return 0;
+}
+
 /* 本物の access (この中の書き換えを通さない) */
 static L real_access(const char *p) {
     static L (*ra)(const char *, L);
@@ -128,6 +149,7 @@ static const char *map(const char *p, char *buf) {
     size_t blen = 0;
     if (root_len && (rest = under(p, "/root", 5))) { base = root_dir; blen = root_len; }
     else if (opt_len && (rest = under(p, "/opt", 4))) { base = opt_dir; blen = opt_len; }
+    else if (mac_name(p)) { base = mac_dir; blen = mac_len; rest = p; }
     else if (fhs_name(p) && real_access(p) != 0) { base = fhs_dir; blen = fhs_len; rest = p; }
     else return p;
     size_t r = slen(rest);
@@ -250,7 +272,9 @@ static void unmap_inplace(char *s) {
     once();
     const char *rest = NULL;
     const char *virt = NULL;
-    if (root_len && (rest = under(s, root_dir, root_len))) virt = "/root";
+    /* Mac のフォルダの中は /Users/… などの形に (Mac のプログラムが自分の場所を正しく受け取れるように) */
+    if (mac_len && (rest = under(s, mac_dir, mac_len)) && mac_name(rest)) virt = "";
+    else if (root_len && (rest = under(s, root_dir, root_len))) virt = "/root";
     else if (opt_len && (rest = under(s, opt_dir, opt_len))) virt = "/opt";
     else if (fhs_len && (rest = under(s, fhs_dir, fhs_len)) && rest[0]) virt = "";
     if (!virt) return;
