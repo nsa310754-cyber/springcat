@@ -248,7 +248,7 @@ final class ShellRc {
                 + "  7z a 名前.7z 対象 圧縮 (7z l で中身の一覧)\n"
                 + "  yara ルール 対象  YARA ルールでファイルを調べる (フォルダの中すべては yara -r)\n"
                 + "                    例: yara $BR_YARA_RULES/my.yar /sdcard/Download/app\n"
-                + "  macho ファイル    Mac (Apple シリコン・arm64) のコマンドのプログラムを動かす (画面のアプリは不可)\n"
+                + "  macho ファイル    Mac (Apple シリコン・arm64) のコマンドのプログラムを動かす (C++ も可・画面のアプリは不可)\n"
                 + "  mkexe [ソース.c]  C のソースから実行ファイルを作る (bionic 用・glibc 用)。mkexe help で使い方\n"
                 + "  x11               X11 (Xサーバー) の画面を開く。初回は Linux 環境と X を用意する\n"
                 + "  x11 addons        Linux の追加機能 (ブラウザなど) を選んでダウンロードする画面\n"

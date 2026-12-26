@@ -489,6 +489,8 @@ public class FAppActivity extends Activity {
                 ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
                 Map<String, String> env = pb.environment();
                 env.put("BR_COLS", String.valueOf(cols));
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                env.put("MACHORUN_SCREEN", dm.widthPixels + "x" + dm.heightPixels);
                 env.put("BR_ROWS", String.valueOf(rows));
                 env.put("COLUMNS", String.valueOf(cols));
                 env.put("LINES", String.valueOf(rows));

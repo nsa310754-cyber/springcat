@@ -249,14 +249,12 @@ final class MacConvert {
         File keep = pack(cacheDir, work, safeId, info, files, exeName, exe);
         Result r = new Result();
         r.fapp = keep;
-        java.util.List<String> extra = MachORun.extraLibs(mi);
+        String note = MachORun.libNote(mi);
         r.report = rep + "✔ 変換して、Dock に入れました。\n\n中身は Apple シリコン (arm64) 用の、画面の部品 (AppKit) を使わない"
                 + "プログラムでした。この端末と CPU が同じなので、Mac の機械語のまま、Mach-O のローダーで本当に動かします "
                 + "(FApp の窓の中の文字端末に映ります)。\n\n"
-                + (extra.isEmpty() ? "使う部品は libSystem だけなので、動く見込みがあります。足りない関数を使うと、"
-                + "「未対応の Mac の関数」と出て止まります。"
-                : "⚠ libSystem 以外の部品 (" + String.join("・", extra) + ") を使います。その部品の関数は入っていないので、"
-                + "途中で止まるかもしれません。");
+                + (note.isEmpty() ? "使う部品 (libSystem・libc++ など) は全部入っているので、動く見込みがあります。"
+                + "足りない関数を使うと、「未対応の Mac の関数」と出て止まります。" : note);
         return r;
     }
 

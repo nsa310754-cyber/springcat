@@ -14,8 +14,9 @@ import java.util.List;
  * 中身を動かすのは、アプリに入れた小さなローダー libmachorun.so (native/machorun.c)。
  * Apple シリコン (arm64) の Mac と、この端末は CPU が同じなので、機械語はそのまま動く。Mac の部品
  * (libSystem の printf・malloc・open など) は、ローダーが Android の同じ働きの関数につなぐ。
- * 動かせるのは、基本的な関数だけを使うコマンドのプログラム。画面のあるアプリ・Swift・C++ の部品を使う
- * もの・Intel Mac (x86_64) 用は動かせない (正直にそう知らせる)。
+ * C++ の部品 (libc++.1.dylib) は Mac と同じ形に作った libc++ を入れてあり、例外も使える。
+ * Security・CommonCrypto・CoreGraphics・CoreFoundation・zlib は、よく使う関数の一部を自作して入れてある。
+ * 画面のあるアプリ・Swift・Intel Mac (x86_64) 用は動かせない (正直にそう知らせる)。
  */
 final class MachORun {
     static final String LOADER = "libmachorun.so";
@@ -156,13 +157,48 @@ final class MachORun {
         return in;
     }
 
-    /** 動かせるかもしれないが、足りない部品があるかもしれないもの (libSystem 以外の部品) */
+    /** 入っている部品 (ほぼ全部の関数がある) */
+    static boolean fullLib(String d) {
+        return d.startsWith("/usr/lib/libSystem") || d.startsWith("/usr/lib/libc++") || d.startsWith("/usr/lib/libz.");
+    }
+
+    /** 関数の一部だけ入っている部品 */
+    static boolean partLib(String d) {
+        return d.contains("/Security.framework/") || d.contains("/CoreGraphics.framework/")
+                || d.contains("/CoreFoundation.framework/") || d.startsWith("/usr/lib/libobjc");
+    }
+
+    /** 一部だけ入っている部品の名前 */
+    static List<String> partLibs(Info in) {
+        List<String> r = new ArrayList<>();
+        for (String d : in.dylibs) if (partLib(d)) r.add(shortName(d));
+        return r;
+    }
+
+    /** 入っていない部品 (この部品の関数を使うと止まる) */
     static List<String> extraLibs(Info in) {
         List<String> r = new ArrayList<>();
         for (String d : in.dylibs) {
-            if (!d.startsWith("/usr/lib/libSystem")) r.add(shortName(d));
+            if (!fullLib(d) && !partLib(d)) r.add(shortName(d));
         }
         return r;
+    }
+
+    /** 部品のようすの知らせ (空なら、全部入っている) */
+    static String libNote(Info in) {
+        StringBuilder sb = new StringBuilder();
+        List<String> part = partLibs(in), extra = extraLibs(in);
+        if (!part.isEmpty()) {
+            sb.append("△ ").append(String.join("・", part))
+                    .append(" は、よく使う関数の一部だけ入っています (乱数・ハッシュ・図形の計算・画像に描くなど)。"
+                            + "入っていない関数を使うと止まります。");
+        }
+        if (!extra.isEmpty()) {
+            if (sb.length() > 0) sb.append("\n");
+            sb.append("⚠ ").append(String.join("・", extra))
+                    .append(" は入っていない部品です。この部品の関数を使うと止まります。");
+        }
+        return sb.toString();
     }
 
     static String shortName(String d) {
@@ -191,7 +227,7 @@ final class MachORun {
         if (!in.dylibs.isEmpty()) {
             sb.append("\n使う Mac の部品: ");
             List<String> names = new ArrayList<>();
-            for (String d : in.dylibs) names.add(shortName(d));
+            for (String d : in.dylibs) names.add(shortName(d) + (fullLib(d) ? " ✔" : partLib(d) ? " △" : " ✖"));
             sb.append(String.join("・", names));
         }
         return sb.toString();

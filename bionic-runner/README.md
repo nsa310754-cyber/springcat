@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-1.99.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-1.99.0.README.txt`](dist/BionicRunner-1.99.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.00.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.00.0.README.txt`](dist/BionicRunner-2.00.0.README.txt))
 
-## 最近の主な追加 (1.35〜1.99)
+## 最近の主な追加 (1.35〜2.00)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.00 | Mac のプログラムの部品を追加: C++ (libc++.1.dylib を Mac と同じ形で作り直して入れた・例外・thread_local も可)、Security (乱数) と CommonCrypto (MD5・SHA・HMAC)、CoreGraphics の一部 (図形の計算・画面の大きさ・画像に描く)、CoreFoundation の一部、zlib、シグナル・posix_spawn など。本物の jsonnet・astyle・ninja が動くのを確かめた |
 | 1.99 | Mac (Apple シリコン・arm64) の実行ファイル (Mach-O) を、自作のローダー (libmachorun.so) で本当に動かす。Mac の libSystem の関数を Android の同じ働きの関数につなぐ (コマンドのプログラムだけ。画面のアプリ・Intel Mac 用は不可)。コマンド `macho`。本物の .app の中身が arm64 のコマンドのプログラムなら、FApp に変換して動かす |
 | 1.98 | DOSBox と古い Mac を、X11 (Xサーバー) から分けて、それぞれ専用の画面サーバーにした。「Mc サーバー」は QEMU 自身の画面サーバー (VNC) で Mac の画面 (1024x768) をそのまま映す (X は使わない。「CD から起動」で ISO を選べる)。「DsBx サーバー」は DOSBox だけを映す専用の Xvnc (800x600、窓の枠なし。「プログラムを開く」で .com・.exe を選べる)。DOSBox Staging が最初から有効にしていたネットワーク (NE2000) を切った。TigerVNC の Xvnc には GLX が無く DOSBox が止まっていたので、EGL を使うようにした |
 | 1.97 | 「AI に作らせる」に MS-DOS のプログラム (.com) を追加。DOSBox で動かす。AI がファイルを作れないときは、アセンブリ (NASM) のソースから、この端末の Linux の環境の nasm で作れる (nasm は初めてのときに自動で入れる) |

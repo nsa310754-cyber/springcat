@@ -1493,13 +1493,10 @@ public class MainActivity extends Activity {
             msg.append("\n\n✖ この端末の CPU は arm64 ではないので、Mac のプログラムの機械語を動かせません");
         } else {
             msg.append("\n\nこの端末と Apple シリコンの Mac は CPU が同じなので、Mac の部品 (printf・open など) を Android の"
-                    + "同じ働きのものにつないで、本当に動かします。動くのは、基本的な関数だけを使うコマンドのプログラムです。"
-                    + "足りない関数を使うと「未対応の Mac の関数」と出て止まります。");
-            java.util.List<String> extra = MachORun.extraLibs(info);
-            if (!extra.isEmpty()) {
-                msg.append("\n\n⚠ libSystem 以外の部品 (").append(String.join("・", extra))
-                        .append(") を使います。この部品の関数は入っていないので、途中で止まるかもしれません");
-            }
+                    + "同じ働きのものにつないで、本当に動かします。動くのは、コマンドのプログラムです "
+                    + "(C / C++ (例外も可))。足りない関数を使うと「未対応の Mac の関数」と出て止まります。");
+            String note = MachORun.libNote(info);
+            if (!note.isEmpty()) msg.append("\n\n").append(note);
             msg.append("\n\nコマンドプロンプトで動かしますか? (あとから macho ファイル 引数… でも動かせます)");
         }
         ui.post(() -> {
@@ -1546,7 +1543,9 @@ public class MainActivity extends Activity {
         } finally {
             tmp.delete();
         }
-        String line = "macho " + sq(dest.getAbsolutePath()) + (args.trim().isEmpty() ? "" : " " + args.trim());
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        // CoreGraphics の「画面の大きさ」は、この端末の画面の大きさにする
+        String line = "MACHORUN_SCREEN=" + dm.widthPixels + "x" + dm.heightPixels + " macho " + sq(dest.getAbsolutePath()) + (args.trim().isEmpty() ? "" : " " + args.trim());
         appendOutput("> " + line + "\n");
         shell.send(line);
     }

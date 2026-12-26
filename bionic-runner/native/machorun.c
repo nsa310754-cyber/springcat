@@ -35,6 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <ucontext.h>
 #include <sys/mman.h>
 #include <malloc.h>
 #include <sys/stat.h>
@@ -48,10 +49,14 @@
 #include <setjmp.h>
 #include <wchar.h>
 #include <libgen.h>
+#include <dlfcn.h>
+
+#include "machorun.h"
 
 /* ------------------------------------------------------------------ 知らせ */
 
 static const char *prog_name = "machorun";
+const char *machorun_progname(void) { return prog_name; }
 
 static void die(const char *fmt, ...) {
     va_list ap;
@@ -183,6 +188,7 @@ static int oflags(int m) {
     if (m & 0x1000000) f |= O_CLOEXEC;
     return f;
 }
+int machorun_oflags(int m) { return oflags(m); }
 static int oflags_back(int f) {
     int m = f & 3;
     if (f & O_NONBLOCK) m |= 0x4;
@@ -258,19 +264,7 @@ static struct mac_dirent *sh_readdir(DIR *d) {
     return &mac_de;
 }
 
-/* シグナルの番号 (Mac → Linux) */
-static int sigmap(int s) {
-    static const int t[32] = {0, 1, 2, 3, 4, 5, 6, 0, 8, 9, 7, 11, 31, 13, 14, 15, 23, 19, 20, 18, 17, 21, 22, 29,
-                              24, 25, 26, 27, 28, 0, 10, 12};
-    return s >= 0 && s < 32 ? t[s] : 0;
-}
-static void (*sh_signal(int s, void (*h)(int)))(int) {
-    int l = sigmap(s);
-    if (l == 0) { errno = EINVAL; return SIG_ERR; }
-    return signal(l, h);
-}
-static int sh_raise(int s) { return raise(sigmap(s)); }
-static int sh_kill(pid_t p, int s) { return kill(p, s ? sigmap(s) : 0); }
+/* シグナル (番号・sigaction など) は machorun_posix.c */
 
 /* 時計の番号 (Mac → Linux) */
 static int sh_clock_gettime(int id, struct timespec *t) {
@@ -402,6 +396,30 @@ static int sh_cond_init(pthread_cond_t *c, const void *a) { (void) a; return pth
 static int sh_pthread_create(pthread_t *t, const void *a, void *(*f)(void *), void *arg) {
     (void) a; return pthread_create(t, NULL, f, arg);
 }
+/*
+ * 中の libc++ が呼ぶ pthread の関数も、ここを通す (build-machorun.sh の --wrap)。Mac のプログラムの中で
+ * 「最初から決まった値」で作られた std::mutex などを、libc++ が直接使うことがあるため。
+ */
+#define WRAP1(fn, T, fix)                                                \
+    int __real_##fn(T *);                                                \
+    int __wrap_##fn(T *a);                                               \
+    int __wrap_##fn(T *a) { fix(a); return __real_##fn(a); }
+WRAP1(pthread_mutex_lock, pthread_mutex_t, fix_mutex)
+WRAP1(pthread_mutex_trylock, pthread_mutex_t, fix_mutex)
+WRAP1(pthread_mutex_unlock, pthread_mutex_t, fix_mutex)
+WRAP1(pthread_mutex_destroy, pthread_mutex_t, fix_mutex)
+WRAP1(pthread_cond_signal, pthread_cond_t, fix_cond)
+WRAP1(pthread_cond_broadcast, pthread_cond_t, fix_cond)
+WRAP1(pthread_cond_destroy, pthread_cond_t, fix_cond)
+int __real_pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m);
+int __wrap_pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m);
+int __wrap_pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m) { fix_cond(c); fix_mutex(m); return __real_pthread_cond_wait(c, m); }
+int __real_pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *t);
+int __wrap_pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *t);
+int __wrap_pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *t) {
+    fix_cond(c); fix_mutex(m); return __real_pthread_cond_timedwait(c, m, t);
+}
+
 /* pthread_once (Mac の形は 16 バイトで、2 つめの 8 バイトを使う) */
 static pthread_mutex_t once_lock = PTHREAD_MUTEX_INITIALIZER;
 static int sh_pthread_once(long *o, void (*f)(void)) {
@@ -499,9 +517,9 @@ static struct sym syms[] = {
     F(acosh), F(asinh), F(atanh), F(dirname), F(basename), F(fdim), F(j0), F(j1), F(jn), F(y0), F(y1), F(yn),
     F(lgamma_r), F(logb), F(nextafter), F(scalbln), F(scalbn), F(strptime), F(ilogb), F(fma), F(nexttowardf),
     F(getenv), F(setenv), F(unsetenv), F(putenv), S("_system", sh_system), F(fork), F(waitpid), F(wait),
-    F(execv), F(execvp), F(execve), F(_exit), S("__exit", _exit), S("_exit", sh_exit), F(abort),
+    F(_exit), S("__exit", _exit), S("_exit", sh_exit), F(abort),
     S("_atexit", sh_atexit), S("___cxa_atexit", sh_cxa_atexit),
-    S("_signal", sh_signal), S("_raise", sh_raise), S("_kill", sh_kill), F(alarm), F(pause),
+    F(alarm), F(pause),
     S("_mmap", sh_mmap), F(munmap), F(mprotect), F(sysconf), F(gethostname), F(getpagesize),
     F(getopt), F(getopt_long), S("_optarg", &optarg), S("_optind", &optind), S("_opterr", &opterr),
     S("_optopt", &optopt),
@@ -536,9 +554,16 @@ static void *lookup(const char *name, int *found) {
             if (strcmp(syms[i].name, n) == 0 && syms[i].addr) { *found = 1; return syms[i].addr; }
         }
     }
-    *found = 0;
-    return NULL;
+    /* POSIX の残り (シグナル・プロセスなど)、Mac の部品の一部 (Security・CoreGraphics など)、C++ (libc++) */
+    void *a = posix_lookup(name, found);
+    if (*found) return a;
+    a = fw_lookup(name, found);
+    if (*found) return a;
+    return cxx_lookup(name, found);
 }
+
+static uint64_t min_vm = UINT64_MAX, max_vm;
+static uintptr_t slide, image_base;
 
 /* 知らない名前: 触ると止まる場所 (読み書きも実行もできない) を割り当て、触ったときに名前を出す */
 #define MAX_UNKNOWN 4096
@@ -555,31 +580,102 @@ static uintptr_t unknown_addr(const char *name) {
     return trap_base + (uintptr_t) (unknown_count++) * 16;
 }
 
-static uintptr_t resolve(const char *name, int weak) {
+/* Mach-O 自身が外に見せている名前 (export trie) */
+static const uint8_t *trie;
+static uint32_t trie_size;
+static uint64_t uleb(const uint8_t **p, const uint8_t *end);
+
+static uintptr_t trie_find(const char *name) {
+    if (!trie) return 0;
+    const uint8_t *end = trie + trie_size, *p = trie;
+    const char *s = name;
+    for (int depth = 0; depth < 1024; depth++) {
+        const uint8_t *q = p;
+        uint64_t tsize = uleb(&q, end);
+        const uint8_t *kids = q + tsize;
+        if (*s == 0) {
+            if (tsize == 0) return 0;
+            uint64_t flags = uleb(&q, end);
+            if (flags & 0x08) return 0;            /* ほかの部品のものを見せているだけ */
+            uint64_t addr = uleb(&q, end);
+            if ((flags & 3) == 2) return (uintptr_t) addr; /* そのままの値 */
+            if ((flags & 3) == 1) return 0;        /* スレッドごとの変数 */
+            return image_base + (uintptr_t) addr;
+        }
+        if (kids >= end) return 0;
+        q = kids;
+        unsigned n = *q++;
+        const uint8_t *next = NULL;
+        size_t adv = 0;
+        for (unsigned i = 0; i < n && q < end; i++) {
+            const char *e = (const char *) q;
+            size_t el = strnlen(e, (size_t) (end - q));
+            q += el + 1;
+            uint64_t off = uleb(&q, end);
+            if (!next && strncmp(s, e, el) == 0) {
+                next = trie + off;
+                adv = el;
+            }
+        }
+        if (!next || next >= end) return 0;
+        s += adv;
+        p = next;
+    }
+    return 0;
+}
+
+static uintptr_t resolve(const char *name, int weak, int ord) {
     int found;
+    if (ord <= 0) {
+        uintptr_t t = trie_find(name);
+        if (t) return t;
+    }
     void *a = lookup(name, &found);
     if (found) return (uintptr_t) a;
+    uintptr_t t = trie_find(name);
+    if (t) return t;
     if (weak) return 0;
     return unknown_addr(name);
+}
+
+static const char *basename_of(const char *p);
+
+/* このローダーが (一部でも) 持っている部品か */
+static int supported_dylib(const char *d) {
+    static const char *const ok[] = {"/usr/lib/libSystem", "/usr/lib/libc++", "/usr/lib/libz", "/Security.framework/",
+                                     "/CoreGraphics.framework/", "/CoreFoundation.framework/", "/usr/lib/libobjc", NULL};
+    for (int i = 0; ok[i]; i++) if (strstr(d, ok[i])) return 1;
+    return 0;
 }
 
 static void wr(const char *s) { ssize_t r = write(2, s, strlen(s)); (void) r; }
 
 static void on_fault(int sig, siginfo_t *si, void *uc) {
-    (void) uc;
     uintptr_t a = (uintptr_t) si->si_addr;
     fflush(stdout);
     if (trap_base && a >= trap_base && a < trap_base + MAX_UNKNOWN * 16) {
         int i = (int) ((a - trap_base) / 16);
         wr("\nmachorun: 未対応の Mac の関数が呼ばれました: ");
-        wr(i < unknown_count ? unknown_names[i] + 1 : "?");
+        const char *nm = i < unknown_count ? unknown_names[i] + 1 : "?";
+        wr(nm);
+        if (nm[0] == '_' && nm[1] == 'Z') wr(" (C++ の関数。Android の libc++ に無いもの)");
         wr("\n(この Mac のプログラムは、まだ動かせません。");
-        if (dylib_count > 1) wr("Mac の部品 (Foundation など) を使うプログラムかもしれません。");
+        int other = 0;
+        for (int k = 0; k < dylib_count; k++) {
+            if (supported_dylib(dylibs[k])) continue;
+            wr(other++ ? "・" : "入っていない Mac の部品を使います: ");
+            wr(basename_of(dylibs[k]));
+        }
         wr(")\n");
         _exit(127);
     }
-    char buf[160];
-    snprintf(buf, sizeof(buf), "\nmachorun: Mac のプログラムが止まりました (シグナル %d、場所 0x%lx)\n", sig, (unsigned long) a);
+    char buf[320];
+    ucontext_t *u = uc;
+    uintptr_t pc = (uintptr_t) u->uc_mcontext.pc, lr = (uintptr_t) u->uc_mcontext.regs[30];
+    uintptr_t lo = (uintptr_t) (min_vm + slide), hi = (uintptr_t) (max_vm + slide);
+    snprintf(buf, sizeof(buf), "\nmachorun: Mac のプログラムが止まりました (シグナル %d、場所 0x%lx、命令 %s+0x%lx、戻り先 %s+0x%lx)\n",
+             sig, (unsigned long) a, pc >= lo && pc < hi ? "Mac" : "", (unsigned long) (pc >= lo && pc < hi ? pc - lo : pc),
+             lr >= lo && lr < hi ? "Mac" : "", (unsigned long) (lr >= lo && lr < hi ? lr - lo : lr));
     wr(buf);
     _exit(128 + sig);
 }
@@ -613,8 +709,6 @@ static uint8_t *file;       /* Mach-O (ユニバーサルなら、arm64 の部�
 static size_t file_size;
 static struct seg segs[32];
 static int nseg;
-static uint64_t min_vm = UINT64_MAX, max_vm;
-static uintptr_t slide, image_base;
 
 static uint32_t be32(const uint8_t *p) { return (uint32_t) p[0] << 24 | (uint32_t) p[1] << 16 | (uint32_t) p[2] << 8 | p[3]; }
 static uint64_t be64(const uint8_t *p) { return (uint64_t) be32(p) << 32 | be32(p + 4); }
@@ -679,24 +773,25 @@ static void do_rebase(const uint8_t *p, const uint8_t *end) {
 
 /* 古い形: bind の命令 (lazy は、名前ごとに DONE で区切られている) */
 static void do_bind(const uint8_t *p, const uint8_t *end, int lazy) {
-    int segi = 0; uint64_t off = 0; int64_t addend = 0; const char *name = ""; int weak = 0;
+    int segi = 0; uint64_t off = 0; int64_t addend = 0; const char *name = ""; int weak = 0, ord = 1;
     while (p < end) {
         uint8_t b = *p++, op = b & 0xf0, imm = b & 0x0f;
         switch (op) {
             case 0x00: if (!lazy) return; break;
-            case 0x10: case 0x30: break;
-            case 0x20: uleb(&p, end); break;
+            case 0x10: ord = imm; break;
+            case 0x20: ord = (int) uleb(&p, end); break;
+            case 0x30: ord = imm ? (int) (int8_t) (0xf0 | imm) : 0; break;
             case 0x40: name = (const char *) p; weak = imm & 1; while (p < end && *p) p++; p++; break;
             case 0x50: break;
             case 0x60: addend = sleb(&p, end); break;
             case 0x70: segi = imm; off = uleb(&p, end); break;
             case 0x80: off += uleb(&p, end); break;
-            case 0x90: *slot(segi, off) = resolve(name, weak) + (uint64_t) addend; off += 8; break;
-            case 0xa0: *slot(segi, off) = resolve(name, weak) + (uint64_t) addend; off += 8 + uleb(&p, end); break;
-            case 0xb0: *slot(segi, off) = resolve(name, weak) + (uint64_t) addend; off += 8 + (uint64_t) imm * 8; break;
+            case 0x90: *slot(segi, off) = resolve(name, weak, ord) + (uint64_t) addend; off += 8; break;
+            case 0xa0: *slot(segi, off) = resolve(name, weak, ord) + (uint64_t) addend; off += 8 + uleb(&p, end); break;
+            case 0xb0: *slot(segi, off) = resolve(name, weak, ord) + (uint64_t) addend; off += 8 + (uint64_t) imm * 8; break;
             case 0xc0: {
                 uint64_t n = uleb(&p, end), skip = uleb(&p, end);
-                for (uint64_t i = 0; i < n; i++) { *slot(segi, off) = resolve(name, weak) + (uint64_t) addend; off += 8 + skip; }
+                for (uint64_t i = 0; i < n; i++) { *slot(segi, off) = resolve(name, weak, ord) + (uint64_t) addend; off += 8 + skip; }
                 break;
             }
             default: die("知らない bind の命令 0x%x", b);
@@ -714,13 +809,13 @@ static void do_chained(const uint8_t *h, uint32_t size) {
     uintptr_t *imp = calloc(count ? count : 1, sizeof(uintptr_t));
     const uint8_t *ip = h + imports_off;
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t noff = 0; int weak = 0; int64_t add = 0;
-        if (ifmt == 1) { uint32_t v = le32(ip + i * 4); weak = (v >> 8) & 1; noff = v >> 9; }
-        else if (ifmt == 2) { uint32_t v = le32(ip + i * 8); weak = (v >> 8) & 1; noff = v >> 9; add = (int32_t) le32(ip + i * 8 + 4); }
-        else if (ifmt == 3) { uint64_t v = le64(ip + i * 16); weak = (v >> 16) & 1; noff = (uint32_t) (v >> 32); add = (int64_t) le64(ip + i * 16 + 8); }
+        uint32_t noff = 0; int weak = 0, ord = 1; int64_t add = 0;
+        if (ifmt == 1) { uint32_t v = le32(ip + i * 4); ord = (int8_t) (v & 0xff); weak = (v >> 8) & 1; noff = v >> 9; }
+        else if (ifmt == 2) { uint32_t v = le32(ip + i * 8); ord = (int8_t) (v & 0xff); weak = (v >> 8) & 1; noff = v >> 9; add = (int32_t) le32(ip + i * 8 + 4); }
+        else if (ifmt == 3) { uint64_t v = le64(ip + i * 16); ord = (int16_t) (v & 0xffff); weak = (v >> 16) & 1; noff = (uint32_t) (v >> 32); add = (int64_t) le64(ip + i * 16 + 8); }
         else die("知らない imports_format %u", ifmt);
         if (symbols_off + noff >= size) die("chained fixups の名前が範囲の外です");
-        imp[i] = resolve((const char *) h + symbols_off + noff, weak) + (uintptr_t) add;
+        imp[i] = resolve((const char *) h + symbols_off + noff, weak, ord) + (uintptr_t) add;
     }
     const uint8_t *si = h + starts_off;
     uint32_t nsegs = le32(si);
@@ -759,6 +854,53 @@ static void do_chained(const uint8_t *h, uint32_t size) {
         }
     }
     free(imp);
+}
+
+/* 区切り (section) を名前で探す。返り値は、メモリの中の場所 */
+static uint8_t *find_sect(const char *seg, const char *sect, uint64_t *size) {
+    for (int i = 0; i < nseg; i++) {
+        const uint8_t *sp = segs[i].sects;
+        for (uint32_t k = 0; k < segs[i].nsects; k++, sp += 80) {
+            if (strncmp((const char *) sp, sect, 16) == 0 && strncmp((const char *) sp + 16, seg, 16) == 0) {
+                *size = le64(sp + 40);
+                return (uint8_t *) (uintptr_t) (le64(sp + 32) + slide);
+            }
+        }
+    }
+    *size = 0;
+    return NULL;
+}
+
+static void setup_sections(void) {
+    uint64_t uis, ehs;
+    uint8_t *ui = find_sect("__TEXT", "__unwind_info", &uis);
+    uint8_t *eh = find_sect("__TEXT", "__eh_frame", &ehs);
+    if (ui) {
+        int n = cxx_register_unwind(image_base, ui, uis, eh, ehs);
+        if (getenv("MACHORUN_DEBUG")) fprintf(stderr, "machorun: 例外の表 %d 個\n", n);
+    }
+    /* スレッドごとの変数: 最初の値 (種類 0x11・0x12) と、目印 (0x13) */
+    uint64_t t0 = UINT64_MAX, t1 = 0;
+    for (int i = 0; i < nseg; i++) {
+        const uint8_t *sp = segs[i].sects;
+        for (uint32_t k = 0; k < segs[i].nsects; k++, sp += 80) {
+            uint32_t type = le32(sp + 64) & 0xff;
+            uint64_t a = le64(sp + 32), sz = le64(sp + 40);
+            if ((type == 0x11 || type == 0x12) && sz) {
+                if (a < t0) t0 = a;
+                if (a + sz > t1) t1 = a + sz;
+            }
+        }
+    }
+    for (int i = 0; i < nseg; i++) {
+        const uint8_t *sp = segs[i].sects;
+        for (uint32_t k = 0; k < segs[i].nsects; k++, sp += 80) {
+            if ((le32(sp + 64) & 0xff) != 0x13) continue;
+            uint64_t a = le64(sp + 32), sz = le64(sp + 40);
+            if (t0 == UINT64_MAX) { t0 = t1 = a; }
+            cxx_setup_tlv((const uint8_t *) (uintptr_t) (t0 + slide), (size_t) (t1 - t0), (uint8_t *) (uintptr_t) (a + slide), (size_t) sz);
+        }
+    }
 }
 
 static int prot_of(uint32_t vp) {
@@ -840,6 +982,13 @@ int main(int argc, char **argv) {
             entryoff = le64(lc + 8); has_main = 1;
         } else if (cmd == LC_DYLD_INFO || cmd == LC_DYLD_INFO_ONLY) {
             dyld_info = lc;
+            if (le32(lc + 44)) {
+                trie = fdata(le32(lc + 40), le32(lc + 44));
+                trie_size = le32(lc + 44);
+            }
+        } else if (cmd == 0x80000033) { /* LC_DYLD_EXPORTS_TRIE */
+            trie = fdata(le32(lc + 8), le32(lc + 12));
+            trie_size = le32(lc + 12);
         } else if (cmd == LC_DYLD_CHAINED_FIXUPS) {
             chained = fdata(le32(lc + 8), le32(lc + 12));
             chained_size = le32(lc + 12);
@@ -909,6 +1058,14 @@ int main(int argc, char **argv) {
         if (bs) { const uint8_t *p = fdata(bo, bs); do_bind(p, p + bs, 0); }
         if (ls) { const uint8_t *p = fdata(lo, ls); do_bind(p, p + ls, 1); }
     }
+
+    if (getenv("MACHORUN_DEBUG")) {
+        fprintf(stderr, "machorun: 入っていない関数 %d 個:", unknown_count);
+        for (int i = 0; i < unknown_count; i++) fprintf(stderr, " %s", unknown_names[i] + (unknown_names[i][0] == '_'));
+        fprintf(stderr, "\n");
+    }
+    /* C++ の例外のための表と、スレッドごとの変数 */
+    setup_sections();
 
     /* 守りを元に戻す (実行するところは、書けなくしてから実行できるようにする) */
     for (int i = 0; i < nseg; i++) {
