@@ -109,7 +109,7 @@ final class ProgramKind {
             // 読めない
         }
         String n = f.getName().toLowerCase(Locale.ROOT);
-        if (n.endsWith(".sh") || n.endsWith(".py") || n.endsWith(".lua")) return new Info(Type.SCRIPT, scriptLanguage(f), f);
+        if (n.endsWith(".sh") || n.endsWith(".py") || n.endsWith(".lua") || n.endsWith(".swift")) return new Info(Type.SCRIPT, scriptLanguage(f), f);
         return new Info(Type.OTHER, "", f);
     }
 
@@ -136,6 +136,7 @@ final class ProgramKind {
             if (prog.equals("libbash.so")) prog = "bash";
             if (prog.equals("libmpy.so")) prog = "python3";
             if (prog.equals("liblua.so")) prog = "lua";
+            if (prog.equals("libswift.so")) prog = "swift";
             if (prog.equals("sh") || prog.equals("mksh")) return "シェルスクリプト (sh)";
             return prog;
         } catch (IOException e) {

@@ -11,6 +11,7 @@
 | `hello.ts` | TypeScript | 実行 | 型付きのコードを変換して実行 |
 | `hello.py` | Python | 実行 | MicroPython で実行 |
 | `hello.lua` | Lua | 実行 | Lua 5.4 で実行 |
+| `hello.swift` | Swift | 実行 | 自作の小さな Swift の処理系で実行 (一部の書き方だけ) |
 
 落ち物ゲームの操作: ◀ ▶ 移動 / ▲ 回転 / ▼ 1 段落とす / Space 一気に落とす / P 一時停止 /
 R やり直し (Go 版は Q で終了)。

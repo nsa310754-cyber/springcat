@@ -238,7 +238,7 @@ final class ShellRc {
                 + "  ver               バージョンを表示\n"
                 + "  /su               root モードに切り替える (シェルを root で起動し直す)\n"
                 + "  /exsu             普通のモード (アプリの権限) に戻す\n"
-                + "  /run ファイル     ソースをそのまま実行 (html js ts go py lua sh)。\n"
+                + "  /run ファイル     ソースをそのまま実行 (html js ts go py lua swift sh)。\n"
                 + "                    後ろに game でゲームモード、run で実行モード (省くと選べる)\n"
                 + "  br help           画面の上への表示・自動操作・強制終了 (br コマンドの一覧)\n"
                 + "  sudo コマンド     そのコマンドだけ root 権限で実行 (root 化された端末のみ)\n"

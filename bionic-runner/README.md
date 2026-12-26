@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.02.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.02.0.README.txt`](dist/BionicRunner-2.02.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.03.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。126MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.03.0.README.txt`](dist/BionicRunner-2.03.0.README.txt))
 
-## 最近の主な追加 (1.35〜2.02)
+## 最近の主な追加 (1.35〜2.03)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.03 | プログラム言語に Swift を追加 (`.swift` をそのまま実行・ゲームモードも可)。自作の小さな処理系 (native/swiftrun) で、struct・class・enum・protocol・クロージャ・エラー処理など Swift の一部の書き方が動く。シェルでは `swift ファイル.swift` |
 | 2.02 | Mac のプログラムで Objective-C・Foundation・GCD・AppKit の一部が使えるように (すべて自作)。NSWindow・NSView (drawRect:)・NSButton・NSTextField・NSSlider・NSAlert・NSColor・NSBezierPath・NSImage・NSTimer など。窓はアプリの画面に出て、タッチとキーで操作できる。nib・storyboard・Swift は不可 |
 | 2.01 | Mac のプログラムの部品をさらに追加: CoreText (端末のフォントで文字を描く・並べる・折り返す。日本語の禁則も)、ImageIO (PNG・JPEG・GIF・BMP・TIFF の読み書きを自作。WebP・HEIC は Android 11 から読むだけ)、CGPath、CoreFoundation の文字列・配列・辞書・URL など。図形の縁をなめらかにした |
 | 2.00 | Mac のプログラムの部品を追加: C++ (libc++.1.dylib を Mac と同じ形で作り直して入れた・例外・thread_local も可)、Security (乱数) と CommonCrypto (MD5・SHA・HMAC)、CoreGraphics の一部 (図形の計算・画面の大きさ・画像に描く)、CoreFoundation の一部、zlib、シグナル・posix_spawn など。本物の jsonnet・astyle・ninja が動くのを確かめた |

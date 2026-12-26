@@ -70,6 +70,7 @@ final class Scripts {
         if (name.matches("(da|a|k|mk|z)?sh")) return "/system/bin/sh";
         if (name.matches("python(3(\\.\\d+)?)?")) return new File(tools, "python3").getAbsolutePath();
         if (name.matches("lua(5\\.\\d)?")) return new File(tools, "lua").getAbsolutePath();
+        if (name.equals("swift")) return new File(tools, "swift").getAbsolutePath();
         return null;
     }
 

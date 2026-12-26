@@ -33,6 +33,7 @@ final class Tools {
             {"python3", "libmpy.so"},
             {"python", "libmpy.so"},
             {"lua", "liblua.so"},
+            {"swift", "libswift.so"},
             {"gorun", "libgorun.so"},
             // Mac (Apple シリコン) のコマンドのプログラム (Mach-O) を動かすローダー。arm64 の端末だけ
             {"macho", "libmachorun.so"},

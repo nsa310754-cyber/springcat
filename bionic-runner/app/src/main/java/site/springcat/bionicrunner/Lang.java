@@ -49,6 +49,8 @@ final class Lang {
             new Lang("go", "Go", Type.TERM, "libgorun.so", ".go"),
             new Lang("py", "Python (MicroPython)", Type.TERM, "libmpy.so", ".py"),
             new Lang("lua", "Lua", Type.TERM, "liblua.so", ".lua"),
+            // 自作の小さな Swift の処理系 (native/swiftrun)。Apple の Swift の一部の書き方だけ動く
+            new Lang("swift", "Swift (一部・自作の処理系)", Type.TERM, "libswift.so", ".swift"),
             new Lang("bash", "bash", Type.TERM, "libbash.so", ".bash"),
             new Lang("sh", "シェルスクリプト", Type.TERM, null, ".sh", ".ksh"),
     };
@@ -118,6 +120,8 @@ final class Lang {
                 return Arrays.asList(t, "-check", file);
             case "py":
                 return Arrays.asList(t, "-X", "compile-only", file);
+            case "swift":
+                return Arrays.asList(t, "--check", file);
             case "lua": {
                 // 読み込む (構文を調べる) だけで実行しない。ファイル名は Lua の文字列として埋め込む
                 String q = file.replace("\\", "\\\\").replace("\"", "\\\"");
