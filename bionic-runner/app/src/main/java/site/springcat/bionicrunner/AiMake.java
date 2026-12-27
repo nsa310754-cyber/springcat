@@ -46,9 +46,13 @@ final class AiMake {
         APK("apk", "APK (Android アプリ)", "index.html"),
         BELF("Belf", "Belf (Android 用の実行ファイル)", "main.c"),
         GELF("Gelf", "Gelf (Linux・glibc 用の実行ファイル)", "main.c"),
+        SELF("Self", "Self (独自の CPU「SPR64」の実行ファイル)", "main.c"),
+        SELF32("Self32", "Self32 (独自の CPU「SPR32」・32bit の実行ファイル)", "main.c"),
         EXE("exe", "EXE (Windows のプログラム)", "main.c"),
         FAPP("fapp", "FApp (Mac 風のアプリ・HTML)", "index.html"),
         SWIFT("swift", "FApp (Swift で書いた Mac 風のアプリ)", "main.swift"),
+        HTML("html", "HTML (ゲームモードのページ・近くの端末と通信も)", "index.html"),
+        BHTML("bhtml", "拡張 HTML (.bhtml・とても大きな数)", "index.bhtml"),
         DOS("com", "MS-DOS のプログラム (.com)", "main.asm");
 
         final String ext, label, source;
@@ -57,6 +61,16 @@ final class AiMake {
             this.ext = ext;
             this.label = label;
             this.source = source;
+        }
+
+        /** AI にはソースを書いてもらい、この端末の上で作る (か、そのまま動かす) 種類か */
+        boolean sourceOnly() {
+            return this == SELF || this == SELF32 || this == HTML || this == BHTML;
+        }
+
+        /** 中身が HTML の種類か */
+        boolean html() {
+            return this == APK || this == FAPP || this == SWIFT || this == HTML || this == BHTML;
         }
 
         static Kind of(String s) {
@@ -134,7 +148,16 @@ final class AiMake {
                         : "Linux の環境がありません (設定 → 追加機能 → Linux を入れてください。ソースは環境の中の nasm で作ります)";
             case BELF:
             case GELF:
+            case SELF:
                 return Mkexe.available(c) ? null : "この端末では作れません (64bit の ARM 端末だけ)";
+            case SELF32:
+                if (!Mkexe.available(c)) return "この端末では作れません (64bit の ARM 端末だけ)";
+                return can32() ? null : "この端末は 32bit のプログラムを動かせないので、SPR32 (Self32) は動きません。"
+                        + "「Self (SPR64)」を選んでください";
+            case HTML:
+                return null;
+            case BHTML:
+                return BigJs.enabled(c) ? null : BigJs.NOT_INSTALLED;
             default:
                 if (!Amd64.ready(c)) return "amd64 の環境がありません (設定 → 追加機能 → Linux の「amd64 (x86_64)」を入れてください)";
                 if (!exeToolsReady(c)) {
@@ -142,6 +165,11 @@ final class AiMake {
                 }
                 return null;
         }
+    }
+
+    /** 32bit のプログラムを動かせる端末か (SPR32 用。mkexe と同じく /system/bin/linker で見る) */
+    static boolean can32() {
+        return Build.SUPPORTED_32_BIT_ABIS.length > 0 && new File("/system/bin/linker").exists();
     }
 
     static boolean exeToolsReady(Context c) {
@@ -209,6 +237,13 @@ final class AiMake {
                 ? "- この端末はメモリのページが " + page / 1024 + "KB。リンクのときに -Wl,-z,max-page-size=" + page
                 + " を付ける (付けないと読み込めない)\n"
                 : "";
+        // ソースだけを渡してもらう種類 (Self・HTML・拡張 HTML) の渡し方
+        String howSource = "# 渡し方 (いちばん大事)\n"
+                + "- 完成した、省略のないファイルを **ダウンロードできるファイル** として渡す (ファイルを作れないときだけ、"
+                + "1 つのコードブロック (```) にまとめて答えに書く)\n"
+                + "- コードを実行できる環境があれば、渡す前に自分で確かめる (下の「確かめ方」)\n"
+                + "- 説明・画面の文字・コメントは日本語にする。短い使い方の説明も付ける\n\n"
+                + "# 使う端末\n" + device + "。受け取ったファイルは、アプリ「Bionic Runner」で開いて使う\n\n";
         String term = "- 画面は「出力が流れる欄」と「1 行ずつ送る入力欄」だけの簡易端末 (TERM=dumb)。"
                 + "標準出力へ文字を出し、標準入力から 1 行ずつ読む。curses・色・1 文字ずつのキー入力・GUI は使えない。"
                 + "入力を待つ前に出力を flush する\n"
@@ -251,6 +286,53 @@ final class AiMake {
                         + "glibc 2.41 より新しい関数は使わない\n"
                         + pageRule + term
                         + "- /etc/resolv.conf が無いので、名前解決 (DNS) はできない\n";
+            case SELF:
+            case SELF32: {
+                boolean b32 = k == Kind.SELF32;
+                String cpu = b32 ? "SPR32" : "SPR64";
+                return intro + "C 言語で、コマンドとして動くプログラムを作り、**C のソース 1 つ (main.c)** をファイルで渡してください。"
+                        + "アプリ「Bionic Runner」が、Android の端末の上で、独自の CPU「" + cpu + "」の実行ファイル (" + n + "." + k.ext
+                        + ") にして動かします (" + cpu + " は Bionic Runner のために作った架空の CPU なので、あなたの環境ではビルドできません。"
+                        + "ビルドは端末の上でします)。\n\n" + head + howSource
+                        + "# 条件\n"
+                        + "- C 言語 (C99。C11 の多くも可) のソース main.c 1 つ。C++・インラインアセンブラ (asm)・"
+                        + "__builtin_return_address などの特別な組み込み関数は使えない (コンパイラは TCC)\n"
+                        + "- 端末の上で mkexe -t " + cpu.toLowerCase(Locale.ROOT) + " -o " + n + " main.c と同じようにビルドする "
+                        + "(tcc で -lm 付き)。使えるライブラリは Android の bionic の libc・libm (と libz・liblog)。"
+                        + "pthread は -lpthread なしで使える\n"
+                        + "- データの形は " + (b32 ? "32bit の ARM の Android (ILP32: int・long・ポインタ 32bit)"
+                        : "64bit の ARM の Android (LP64: int 32bit、long・ポインタ 64bit)")
+                        + " と同じ。char は符号なし。sizeof で書き、大きさを決め打ちしない\n"
+                        + "- 命令を 1 つずつ読んで動かすので、ふつうより数十倍遅い。重い計算は控えめにする\n"
+                        + term
+                        + "- 通信 (socket・getaddrinfo) は Android の DNS で使える\n\n"
+                        + "# 確かめ方 (できれば)\n"
+                        + "- あなたの環境の gcc か clang で gcc -std=c99 -Wall -O2 main.c -lm -lpthread のようにふつうの Linux 用に"
+                        + "ビルドし、警告とエラーが無いこと・動きが正しいことを確かめてから渡す (GCC だけの拡張は使わない)\n";
+            }
+            case HTML:
+            case BHTML: {
+                boolean big = k == Kind.BHTML;
+                return intro + (big ? "「拡張 HTML」(.bhtml) のページ" : "HTML のページ (ゲームやツール)")
+                        + "を 1 つのファイル (" + n + "." + k.ext + ") で作って、ファイルで渡してください。アプリ「Bionic Runner」の"
+                        + "「ゲームモード」(Android の WebView を画面いっぱいに使う) で開きます。\n\n" + head + howSource
+                        + "# 条件\n"
+                        + "- ファイル名: " + n + "." + k.ext + "。HTML 1 つで完結させる (CSS は <style>、JavaScript は <script>)。"
+                        + "画像は SVG・Canvas・絵文字・data: URL で作る\n"
+                        + "- 表示は Android の WebView (Chrome と同じ最新の機能)。縦向きのスマホで使いやすくする "
+                        + "(<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">)。タップで操作できるようにする\n"
+                        + "- 画面の下に、Bionic Runner の ↑↓←→・Enter・Space などのボタンが並ぶ。押すと、ページには本物のキーと"
+                        + "同じ keydown・keyup (key・code・keyCode) が届く。キーボードの操作はそれで受け取ってよい\n"
+                        + "- 保存は localStorage。<input type=\"file\"> でファイルを選べる。a.download と Blob の URL で作ったファイルは、"
+                        + "端末の「ダウンロード」フォルダに保存される\n"
+                        + "- 外部のライブラリ・フォント・CDN は、できるだけ使わない (オフラインでも動くように)\n"
+                        + (big ? BHTML_RULES : "")
+                        + LOCALBASE_RULES
+                        + "\n# 確かめ方 (できれば)\n"
+                        + "- コードを実行できる環境があれば、ブラウザ (Playwright・Chromium など) で開いて、スクリプトのエラーが出ないことを"
+                        + "確かめてから渡す" + (big ? " (大きな数の書き換えは Bionic Runner がするので、ふつうのブラウザでは 1e308 を超えると "
+                        + "Infinity になる。そこは気にしなくてよい)" : "") + "\n";
+            }
             case FAPP:
                 return intro + "「FApp」(.fapp) というアプリを作って、ファイルで渡してください。FApp は、Android のアプリ「Bionic Runner」"
                         + "独自の、Mac のアプリ (.app) に似せた形のアプリで、Mac 風の専用の画面 (メニューバー・窓・Dock) の窓の中で動きます。"
@@ -356,6 +438,38 @@ final class AiMake {
             + "- インターネットにはつながらない (外部のライブラリ・フォント・CDN・fetch は使えない)。全部ファイルの中に入れる\n"
             + "- 説明・画面の文字・コメントは日本語にする\n";
 
+    /** 拡張 HTML (.bhtml) の説明 (AI への指示) */
+    private static final String BHTML_RULES =
+            "- **拡張 HTML**: Bionic Runner が、ページの中の <script> を書き換えてから動かすので、数が Infinity にならない "
+            + "(1e200 * 1e200 が 1e+400 になる)。クリッカー・放置ゲームのように、数がとても大きくなるものに向く。"
+            + "+ - * / % **・比べる式・+= ・++・Math.pow・floor・log10・max・JSON.parse は、そのまま書けば大きな数に対応する\n"
+            + "- 使える道具 (読み込まなくてよい): bigFormat(x) → 1.23K・4.56Qa、bigFormat(x, \"ja\") → 1.23万・4.56億、"
+            + "bigFormat(x, \"sci\") → 1.23e+400、big(\"1e500\")、big.cost(基本, 倍率, 持っている数, 買う数)、"
+            + "big.buyMax(お金, 基本, 倍率, 持っている数) → 買える数、big.log10(x)・big.cmp(a, b)・big.isBig(x)\n"
+            + "- 大きな数の表示は bigFormat を使う (toFixed・toLocaleString は使わない)。保存は JSON.stringify と "
+            + "JSON.parse でそのままできる\n"
+            + "- 書き換えないもの: eval・new Function・ビット演算 (| & << など)。大きな数にビット演算は使わない。"
+            + "計算はふつうの数より遅いので、1 秒に何万回も計算しない\n";
+
+    /** HTML・拡張 HTML の <localbase> の説明 (AI への指示)。近くの端末と遊ぶものを頼まれたときに使う */
+    private static final String LOCALBASE_RULES =
+            "- 近くの人と遊ぶもの (対戦・協力・チャットなど) を頼まれたら、Bionic Runner 独自のタグ <localbase> を使う "
+            + "(サーバー・Firebase は使わない。同じテザリング・同じ Wi‑Fi の端末同士が直接つながる)。使わないなら書かない:\n"
+            + "```html\n<localbase>\npass: input\nrule {\n"
+            + "  move { allow: data.x is int && data.x >= 0 && data.x < 8; limit: 30 / 1 }\n"
+            + "  chat { allow: data.text is string && data.text.length <= 100 }\n}\n</localbase>\n```\n"
+            + "  pass: は合言葉。input と書くと、開いたときに合言葉の入力欄が出る (遊ぶ人同士で決めてもらう。ふつうはこれにする)。"
+            + "pass: 123456 のように書くと、その合言葉に決まる。合言葉が同じ端末のデータだけが届く。タグの中身は画面に出ない\n"
+            + "  JavaScript: localbase.send(\"名前\", データ) → 送った相手の数 / localbase.on(\"名前\", (データ, 相手の番号) => …) / "
+            + "localbase.onPeer(p => …) (p は {id, joined, count}) / localbase.peers・localbase.id。"
+            + "データは JSON で送られる (送った本人には届かない)。相手は数秒で自動的につながる\n"
+            + "  rule は受け取る側の決まり: 名前ごとの欄に allow: (式)・deny: (式)・limit: 回数 / 秒数・size: バイト数。"
+            + "欄を書いた名前しか受け取らない (rule {} ならすべて受け取る)。式は data・name・from・now、== != < <= > >=、"
+            + "&& || !、+ - * / %、is string / number / int / boolean / array / object、in [ … ]、.length・.contains()・"
+            + ".startsWith()・.has()。送る名前ごとに、届くデータの形に合わせて rule を書く\n"
+            + "  どちらの端末も同じ立場 (親・子は無い)。同時に動くので、順番や当たり判定は、決めた 1 台 (例: id の小さい方) "
+            + "が決めて送るようにする\n";
+
     /** Android の ABI 名を、コンパイラの CPU 名 (aarch64 など) に直す。分からなければ null */
     static String arch(String abi) {
         if (abi == null) return null;
@@ -414,6 +528,25 @@ final class AiMake {
                         {"hello", "名前を聞いて、あいさつと今の日時を出すコマンド"},
                         {"sysinfo", "CPU の数・メモリの量・動いている時間 (/proc から読む) を見やすく出すコマンド"},
                         {"keisan", "1 行ずつ式 (例: (1+2)*3) を読んで計算するコマンド。exit で終わる"},
+                };
+            case SELF:
+            case SELF32:
+                return new String[][]{
+                        {"kazuate", "1 から 100 の数あてゲーム。大きい・小さいを教えてくれる。何回で当てたかも出す"},
+                        {"primes", "1 から N までの素数を数えて、かかった時間を出す (速さくらべ)。N は引数で渡す"},
+                        {"calendar", "今月のカレンダーを文字で出す。今日の日付に印を付ける。引数で年と月も選べる"},
+                };
+            case HTML:
+                return new String[][]{
+                        {"oekaki-taisen", "近くの人と同じキャンバスに、同時にお絵かきできるページ。色と太さを選べる (<localbase> を使う)"},
+                        {"marubatsu", "近くの人と対戦する三目並べ。先手・後手は自動で決める (<localbase> を使う)"},
+                        {"block", "ブロック崩し。指でバーを動かす。←→ のボタンでも動かせる。点数と残りの球を出す"},
+                };
+            case BHTML:
+                return new String[][]{
+                        {"clicker", "押すとお金が増えるクリッカー。自動で増える施設を買える (値段は 1.15 倍ずつ上がる)。数は 1e+308 を超えても止まらない"},
+                        {"houchi", "放置ゲーム。閉じている間も増える (閉じた時刻を保存)。転生すると倍率が上がる"},
+                        {"kyodai", "大きな数の電卓。2^10000 や 100! を計算して、日本語の単位 (万・億…無量大数) でも出す"},
                 };
             case FAPP:
                 return new String[][]{
@@ -490,6 +623,28 @@ final class AiMake {
                         : "- 通信 (socket・getaddrinfo) は Android の DNS で使える\n")
                         + "\n" + answer;
             }
+            case SELF:
+            case SELF32: {
+                String cpu = k == Kind.SELF32 ? "SPR32" : "SPR64";
+                return "C 言語でコマンドラインのプログラムを作ってください。アプリ「Bionic Runner」が、Android 端末の上の"
+                        + "コンパイラ TCC で、独自の CPU「" + cpu + "」の実行ファイル (" + n + "." + k.ext + ") にします。\n\n" + common
+                        + "# 条件\n"
+                        + "- C 言語 (C99) のソース main.c 1 つ。C++・インラインアセンブラは使えない\n"
+                        + "- 使えるライブラリは Android の bionic の libc と libm。pthread は -lpthread なしで使える\n"
+                        + "- データの形は " + (k == Kind.SELF32 ? "32bit の ARM の Android と同じ (int・long・ポインタ 32bit)"
+                        : "64bit の ARM の Android と同じ (long・ポインタ 64bit)") + "。char は符号なし\n"
+                        + "- 命令を 1 つずつ読んで動かすので遅い。重い計算は控えめにする\n"
+                        + "- 画面は「出力が流れる欄」と「1 行ずつ送る入力欄」だけの簡易端末 (TERM=dumb)。"
+                        + "入力を待つ前に fflush(stdout) する\n\n" + answer;
+            }
+            case HTML:
+            case BHTML:
+                return (k == Kind.BHTML ? "「拡張 HTML」(.bhtml) のページ" : "HTML のページ") + "を作ってください。アプリ「Bionic Runner」が、"
+                        + "ゲームモード (画面いっぱいの WebView) で開きます。\n\n" + common
+                        + "# 条件\n"
+                        + "- " + k.source + " 1 つで完結させる (CSS は <style>、JavaScript は <script>)。縦向きのスマホで使いやすくする\n"
+                        + "- 画面の下の ↑↓←→・Enter・Space のボタンは、本物のキーと同じ keydown・keyup として届く\n"
+                        + (k == Kind.BHTML ? BHTML_RULES : "") + LOCALBASE_RULES + "\n" + answer;
             case FAPP:
             case SWIFT:
                 return "「FApp」(Mac に似せた形のアプリ) を作ってください。アプリ「Bionic Runner」が、あなたの書いた 1 つの HTML "
@@ -542,7 +697,7 @@ final class AiMake {
         while (m.find()) {
             String lang = m.group(1).toLowerCase(Locale.ROOT);
             String body = m.group(2);
-            boolean fits = k == Kind.APK || k == Kind.FAPP || k == Kind.SWIFT ? lang.equals("html") || body.contains("<html") || body.contains("<!DOCTYPE")
+            boolean fits = k.html() ? lang.equals("html") || body.contains("<html") || body.contains("<!DOCTYPE")
                     || body.contains("<!doctype")
                     : k == Kind.DOS ? lang.equals("asm") || lang.equals("nasm") || lang.equals("x86asm") || isAsm(body)
                     : lang.equals("c") || lang.equals("h") || body.contains("#include");
@@ -586,7 +741,17 @@ final class AiMake {
                 return makeApk(c, n, label == null || label.trim().isEmpty() ? name : label, source, d, log);
             case BELF:
             case GELF:
+            case SELF:
+            case SELF32:
                 return makeElf(c, k, n, d, log);
+            case HTML:
+            case BHTML: {
+                // ページはそのまま動かす (作るのは名前を付けて置くだけ)
+                File out = new File(d, n + "." + k.ext);
+                write(out, source.getBytes(StandardCharsets.UTF_8));
+                log.line("できました: ~/ai/" + n + "/" + out.getName());
+                return out;
+            }
             case FAPP:
             case SWIFT: {
                 File out = new File(d, n + ".fapp");
@@ -701,7 +866,7 @@ final class AiMake {
     }
 
     private static File makeElf(Context c, Kind k, String n, File d, Log log) throws IOException {
-        String type = k == Kind.GELF ? "glibc" : "bionic";
+        String type = k == Kind.GELF ? "glibc" : k == Kind.SELF ? "spr64" : k == Kind.SELF32 ? "spr32" : "bionic";
         String cmd = "cd " + MainActivity.sq(d.getAbsolutePath()) + " && \"$BR_NATIVE/libbash.so\" \"$BR_MKEXE\" -t " + type
                 + " -o " + MainActivity.sq(n) + " main.c";
         int code = shell(c, cmd, 900, log);

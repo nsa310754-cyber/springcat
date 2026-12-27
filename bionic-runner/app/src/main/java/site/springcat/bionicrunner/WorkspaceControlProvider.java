@@ -78,7 +78,7 @@ public class WorkspaceControlProvider extends ContentProvider {
         }
         if ("aiprompt".equals(method)) {
             AiMake.Kind k = AiMake.Kind.of(in.getString("type", arg));
-            if (k == null) return error(out, "type は apk・belf・gelf・exe のどれかです");
+            if (k == null) return error(out, "type は apk・belf・gelf・self・self32・exe・fapp・swift・com・html・bhtml のどれかです");
             boolean src = "source".equals(in.getString("mode"));
             String nm = in.getString("name", "app"), req = in.getString("request", "");
             String problem = in.getString("problem");
@@ -179,7 +179,7 @@ public class WorkspaceControlProvider extends ContentProvider {
             throw new SecurityException("Bionic Runner: aimake は、作業領域へのアクセスを「読み書き」で許可されたアプリだけが使えます");
         }
         AiMake.Kind k = AiMake.Kind.of(in.getString("type", arg));
-        if (k == null) return error(out, "type は apk・belf・gelf・exe のどれかです");
+        if (k == null) return error(out, "type は apk・belf・gelf・self・self32・exe・fapp・swift・com・html・bhtml のどれかです");
         String source = in.getString("source");
         if (source == null && in.getString("answer") != null) source = AiMake.extract(k, in.getString("answer"));
         if (source == null || source.trim().isEmpty()) return error(out, "source (または answer) がありません");

@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.09.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.09.0.README.txt`](dist/BionicRunner-2.09.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.10.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.10.0.README.txt`](dist/BionicRunner-2.10.0.README.txt))
 
-## 最近の主な追加 (1.35〜2.09)
+## 最近の主な追加 (1.35〜2.10)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.10 | 「AI に作らせる」の種類に **Self (SPR64)**・**Self32 (SPR32)**・**HTML** (ゲームモードのページ。`<localbase>` で近くの人と遊ぶものも)・**拡張 HTML (.bhtml)** を追加。Self は AI から C のソースをもらい、この端末で `mkexe -t spr64` で作る。HTML・拡張 HTML は `ai/名前/` に置いてゲームモードで開く。指示には、ゲームモードのボタン・保存・`<localbase>` の pass と rule・大きな数の道具などを書く。届いた SPR64・SPR32 の実行ファイルも見分ける |
 | 2.09 | `<localbase>` の `rule {…}` の書き方を決めた (Firebase のルールに似た独自の小さな言語)。名前ごとの欄 (`chat { … }`・`game.* { … }`・`* { … }`) に `allow:` `deny:` `limit: 回数 / 秒数` `size:` を書く。式は `data` `name` `from` `now`・比べる・計算・`is string` などの型・`in`・`.length` `.contains()` など。書き方の誤りがあれば何も受け取らない。説明は `samples/localbase/RULE.md` |
 | 2.08 | HTML に独自のタグ `<localbase>` (`pass:` と `rule {}`) を追加。近くの端末同士が、テザリング (同じローカルネットワーク) だけで直接やり取りできる (サーバー無し・UDP で探して TCP でつなぐ・受け取った側が合言葉と rule で判定・モバイル回線側からは受け付けない)。JavaScript から `localbase.send` / `on` / `onPeer`。`pass: input` で開いたときに合言葉を入れる。確認用のページは `samples/localbase` |
 | 2.07 | 追加機能に PowerShell 7.6.11 (Microsoft の Linux 版) を追加。コマンドプロンプトで `pwsh` / `powershell`。アプリの glibc の上で動き、C: (= `/root/Windows`)・D: のドライブも使える。Wine の中の `powershell.exe`・`pwsh.exe` も、この PowerShell を呼ぶものに置き換える (引数の C:\… は直して渡し、終了コードも返す)。打った命令の履歴は保存せず、テレメトリも止める |
@@ -458,7 +459,7 @@ APK もインストールできるアプリ。
     「ローダが無い」「SD カード上にあって実行できない」「1 行目の処理系が無い」などの本当の原因と
     直し方を [診断] として表示する。
 - **AI に作らせる (1.71.0〜 標準アプリ)** (`AiMakeActivity`・`AiMake`・`AiCheck`・`AiApk`) — デスクトップの「AI に作らせる」・
-  コマンドプロンプトの「AIに作らせる」。**APK・Belf・Gelf・EXE** を選び、作りたいものを書いて (「例」から選んでもよい)
+  コマンドプロンプトの「AIに作らせる」。**APK・Belf・Gelf・Self・EXE・FApp・HTML・拡張 HTML・MS-DOS** などから選び、作りたいものを書いて (「例」から選んでもよい)
   「指示をコピー」(か「AI アプリへ送る」) → コードを実行できる AI (ChatGPT・Claude・Gemini など) に貼る →
   **AI が自分の環境でビルドして、できあがったファイルを渡す** → 「できたファイルを選ぶ」(か、AI のアプリの「共有」で
   「Bionic Runner で開く (AI が作ったもの)」) で開く。AI はこのアプリに入っていない (コピーと貼り付けで使う) ので、
@@ -472,6 +473,12 @@ APK もインストールできるアプリ。
       root があれば静的リンク (zig cc・musl・Go・Rust) でもよい
     - **Gelf**: glibc に動的リンクした ELF (zig cc -target aarch64-linux-gnu・gcc-aarch64-linux-gnu)。root は要らない
     - **EXE**: x86_64 の exe 1 つ (DLL が要らないよう静的リンク)。Wine で動かす
+    - **Self・Self32 (2.10.0〜)**: 独自の CPU (SPR64・SPR32) は AI の環境ではビルドできないので、C のソース `main.c` 1 つを
+      もらい、この端末の上で `mkexe -t spr64` (`spr32`) で `.Self` (`.Self32`) にする。TCC で通る C99・bionic の libc と
+      libm だけ・データの形・遅さを指示に書く。SPR32 は 32bit を動かせる端末だけ
+    - **HTML・拡張 HTML (2.10.0〜)**: 1 つの `.html`・`.bhtml` をもらい、`ai/名前/` に置いてゲームモードで開く。下のボタンが
+      keydown・keyup で届くこと・保存とファイルの選択とダウンロード・`<localbase>` (pass・rule・`localbase.send/on/onPeer`。
+      近くの人と遊ぶものを頼まれたときだけ使う)、拡張 HTML では大きな数の書き方と道具 (`bigFormat`・`big.cost` など) を指示に書く
     - メモリのページが 16KB の端末なら `-Wl,-z,max-page-size=16384` も。ソースも答えに書いてもらう (あとで直すため)
   - **受け取ったものを確かめる (1.73.0〜)**: 開く前に、作業領域の `ai/名前/received/` に写して形式を調べる (端末の中だけで行う)。
     - 形式 (APK・ELF・exe・zip・スクリプト・ソース・文)、CPU (違えば「エミュレータで動くが遅い」か「動かない」)、

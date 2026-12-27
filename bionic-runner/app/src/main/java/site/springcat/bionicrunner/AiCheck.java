@@ -151,6 +151,24 @@ final class AiCheck {
             if (r.source()) r.problems.add("できあがったファイルではなく、ソースでした");
             return;
         }
+        // Self・HTML・拡張 HTML は、ソース (ページ) をもらって、この端末の上で作る (そのまま動かす) もの
+        if ((expected == AiMake.Kind.SELF || expected == AiMake.Kind.SELF32) && r.type == Type.C_SOURCE) {
+            r.kind = expected;
+            r.notes.add("この端末の上で " + expected.label + " にビルドしてから開きます");
+            return;
+        }
+        if ((expected == AiMake.Kind.HTML || expected == AiMake.Kind.BHTML) && r.type == Type.HTML) {
+            r.kind = expected;
+            r.notes.add("ゲームモードで開きます (~/ai/名前/ に ." + expected.ext + " として置きます)");
+            return;
+        }
+        if (expected.sourceOnly() && r.type == Type.ELF && r.kind == expected) return; // 端末の外で Self を作れた
+        if (expected.sourceOnly()) {
+            boolean html = expected == AiMake.Kind.HTML || expected == AiMake.Kind.BHTML;
+            r.problems.add("頼んだのは " + expected.label + " なので、" + (html ? "HTML のファイル 1 つ" : "C のソース main.c 1 つ")
+                    + " がほしかったのですが、" + r.what + " が来ました");
+            return;
+        }
         if (r.source()) {
             r.problems.add("頼んだのは " + expected.label + " ですが、ビルドしたファイルではなくソース ("
                     + (r.type == Type.HTML ? "HTML" : r.type == Type.ASM_SOURCE ? "アセンブリ" : "C") + ") が来ました。ビルドして、できたファイルを渡してほしい");
@@ -324,6 +342,18 @@ final class AiCheck {
         r.type = Type.ELF;
         ElfInfo e = ElfInfo.read(f);
         String cpu = e.machineName();
+        // Bionic Runner 独自の CPU (SPR64・SPR32)。同梱の sprvm・sprvm32 で動かす
+        if (e.isSpr64()) {
+            r.kind = AiMake.Kind.SELF;
+            r.what = "SPR64 (Bionic Runner 独自の CPU) の実行ファイル (.Self)";
+            return;
+        }
+        if (e.isSpr32()) {
+            r.kind = AiMake.Kind.SELF32;
+            r.what = "SPR32 (Bionic Runner 独自の CPU、32bit) の実行ファイル (.Self32)";
+            if (!AiMake.can32()) r.problems.add("この端末は 32bit のプログラムを動かせないので、SPR32 は動きません。SPR64 (Self) で作り直してほしい");
+            return;
+        }
         String abi = e.abi();
         boolean nativeCpu = abi != null && contains(abis, abi);
         String primary = abis.length > 0 ? abis[0] : "";

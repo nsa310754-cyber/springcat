@@ -36,7 +36,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * 標準アプリ「AI に作らせる」。APK・Belf・Gelf・EXE を選び、作りたいものを書いて AI への指示をコピーする。
+ * 標準アプリ「AI に作らせる」。APK・Belf・Gelf・Self・EXE・FApp・HTML・拡張 HTML・MS-DOS などから選び、作りたいものを書いて AI への指示をコピーする。
  * AI が自分の環境でビルドして渡したファイルを選ぶ (か共有で受け取る) と、作業領域の ai/名前/received/ に写して
  * 形式を確かめ ({@link AiCheck})、APK はこの端末の鍵で署名し直してから、ファイルを開いたときと同じ流れ
  * (検査 → インストール・登録) へ渡す。頼んだものと違えば、AI に直してもらう指示を作る。
@@ -287,6 +287,23 @@ public class AiMakeActivity extends Activity {
                 what = "Linux (glibc) 用の実行ファイル。同梱の glibc で動かします (root は要りません)。"
                         + "AI は zig cc などで作りやすい形です。";
                 break;
+            case SELF:
+                what = "Bionic Runner 独自の CPU「SPR64」の実行ファイル (.Self)。SPR64 は架空の CPU なので、AI には C のソースを"
+                        + "書いてもらい、この端末の上で mkexe -t spr64 で作ります。コマンドプロンプトから動かせます。";
+                break;
+            case SELF32:
+                what = "SPR64 の 32bit 版「SPR32」の実行ファイル (.Self32)。AI に C のソースを書いてもらい、この端末で作ります。"
+                        + (AiMake.can32() ? "" : "\nこの端末は 32bit のプログラムを動かせないので、SPR32 は動きません (Self を選んでください)。");
+                break;
+            case HTML:
+                what = "1 つの HTML のページ。ゲームモード (画面いっぱい) で開きます。<localbase> を使えば、"
+                        + "近くの人とテザリングだけで対戦・協力できるものも頼めます (例の左の 2 つ)。";
+                break;
+            case BHTML:
+                what = "拡張 HTML (.bhtml)。数が Infinity にならない (1e200 × 1e200 = 1e+400) ページです。"
+                        + "クリッカー・放置ゲーム向け。ゲームモードで開きます。"
+                        + (BigJs.enabled(this) ? "" : "\n追加機能の「プログラミング言語」で「拡張 HTML・JS・JSX」をオンにしてください。");
+                break;
             case FAPP:
                 what = "Mac に似せた、Bionic Runner 独自のアプリ (.fapp)。Mac 風の専用の画面 (メニューバー・窓・Dock) で動きます。"
                         + "中身は HTML と JavaScript です。";
@@ -322,6 +339,8 @@ public class AiMakeActivity extends Activity {
         String n = AiMake.safeName(nameField.getText().toString());
         String file = kind == AiMake.Kind.APK ? n + ".apk" : kind == AiMake.Kind.EXE ? n + ".exe"
                 : kind == AiMake.Kind.DOS ? n + ".com"
+                : kind == AiMake.Kind.SELF || kind == AiMake.Kind.SELF32 ? n + "." + kind.ext + "  (AI からは main.c をもらいます)"
+                : kind == AiMake.Kind.HTML || kind == AiMake.Kind.BHTML ? n + "." + kind.ext
                 : kind == AiMake.Kind.FAPP || kind == AiMake.Kind.SWIFT ? n + ".fapp" : n;
         nameHint.setText("ファイル名: " + file + (kind == AiMake.Kind.APK ? "  ・  パッケージ名: " + AiMake.packageName(n) : ""));
     }
@@ -483,6 +502,11 @@ public class AiMakeActivity extends Activity {
 
     /** 開く。APK はこの端末の鍵で署名し直してから */
     private void proceed(File f, AiCheck.Result r, String name) {
+        if (r.source() && r.kind != null && r.kind.sourceOnly()) {
+            // Self は端末の上でビルド、HTML・拡張 HTML は名前を付けて置いてからゲームモードで開く
+            buildFromSource(r, name, r.kind);
+            return;
+        }
         if (r.type == AiCheck.Type.DOS && !f.getName().toLowerCase(java.util.Locale.ROOT).matches(".*\\.(com|exe)")) {
             // DOSBox で動かすのは名前で決まるので、.com を付ける
             File named = new File(f.getParentFile(), AiMake.safeName(name) + (r.what.contains(".exe") ? ".exe" : ".com"));
@@ -520,6 +544,15 @@ public class AiMakeActivity extends Activity {
         }, "aimake-resign").start();
     }
 
+    /** HTML・拡張 HTML のページを、ゲームモード (画面いっぱい) で開く */
+    private void openPage(File f) {
+        startActivity(new Intent(this, WebGameActivity.class)
+                .putExtra(WebGameActivity.EXTRA_FILE, f.getAbsolutePath())
+                .putExtra(WebGameActivity.EXTRA_ORIGIN, f.getAbsolutePath()));
+        Toast.makeText(this, "~/ai/" + f.getParentFile().getName() + "/" + f.getName() + " に置きました。エクスプローラーからも開けます",
+                Toast.LENGTH_LONG).show();
+    }
+
     /** コマンドプロンプトの「実行ファイル」と同じ流れ (検査 → インストール・登録) へ渡す */
     private void open(File f) {
         Uri u = AiOutputProvider.uri(this, f);
@@ -531,7 +564,9 @@ public class AiMakeActivity extends Activity {
 
     private void buildFromSource(AiCheck.Result r, String name, AiMake.Kind expected) {
         final AiMake.Kind k = r.type == AiCheck.Type.HTML
-                ? (expected == AiMake.Kind.FAPP || expected == AiMake.Kind.SWIFT ? AiMake.Kind.FAPP : AiMake.Kind.APK)
+                ? (expected == AiMake.Kind.FAPP || expected == AiMake.Kind.SWIFT ? AiMake.Kind.FAPP
+                : expected == AiMake.Kind.HTML || expected == AiMake.Kind.BHTML ? expected : AiMake.Kind.APK)
+                : r.type == AiCheck.Type.C_SOURCE && (expected == AiMake.Kind.SELF || expected == AiMake.Kind.SELF32) ? expected
                 : r.type == AiCheck.Type.ASM_SOURCE ? AiMake.Kind.DOS
                 : expected == AiMake.Kind.GELF || expected == AiMake.Kind.EXE ? expected : AiMake.Kind.BELF;
         String why = AiMake.unavailable(this, k);
@@ -557,7 +592,8 @@ public class AiMakeActivity extends Activity {
                 log.dismiss();
                 if (isFinishing()) return;
                 if (fe == null) {
-                    open(fo);
+                    if (k == AiMake.Kind.HTML || k == AiMake.Kind.BHTML) openPage(fo);
+                    else open(fo);
                     return;
                 }
                 String tail = log.tail(3000);
