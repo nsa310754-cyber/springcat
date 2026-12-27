@@ -169,7 +169,7 @@
         },
         "unique_visitors": {
           "$uid": {
-            ".write": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email != null && auth.uid === $uid && !data.exists() )",
+            ".write": "root.child('maintenance').child('on').val() !== true && ( auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email != null && auth.uid === $uid && ( !data.exists() || !newData.exists() ) )",
             ".validate": "newData.hasChildren(['firstSeen'])",
             "firstSeen": { ".validate": "newData.isNumber()" },
             "$other":    { ".validate": false }

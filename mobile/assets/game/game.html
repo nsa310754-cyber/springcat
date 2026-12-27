@@ -171,6 +171,9 @@ window._PM = {
 "reportCopied": "🚩 通報内容をコピーしました。\n{e} 宛に貼り付けて送ってください。運営が確認して対応します。",
 "reportAsk": "このコメントを不適切として通報しますか？\n(運営が確認し、規約違反なら削除します)",
 "reportT": "通報",
+"reportNameAsk": "このプレイヤー名「{n}」を不適切として通報しますか？\n(運営が確認し、規約違反なら対応します)",
+"nameNg": "⚠ このユーザー名は使えません。\n不適切な言葉が含まれています。",
+"nameUrl": "⚠ ユーザー名にURL・リンクは使えません。",
 "cloudLoaded": "☁️ ログインしたので、クラウドのセーブデータを読み込みました",
 "delAcc": "アカウントを削除しますか？\n\nクラウドセーブ・世界ランキング・イベント/VS の記録など、サーバー上のあなたのデータと、ログイン用アカウントを削除します。\nこの操作は元に戻せません。",
 "delAccT": "アカウント削除",
@@ -277,6 +280,9 @@ window._PM = {
 "reportCopied": "🚩 Report copied.\nPlease paste it into an email to {e}. We will review it.",
 "reportAsk": "Report this comment as inappropriate?\n(We will review it and remove it if it breaks the rules)",
 "reportT": "Report",
+"reportNameAsk": "Report the player name \"{n}\" as inappropriate?\n(We will review it and act if it breaks the rules)",
+"nameNg": "⚠ This username can't be used.\nIt contains inappropriate words.",
+"nameUrl": "⚠ Usernames can't contain URLs or links.",
 "cloudLoaded": "☁️ You logged in, so your cloud save data was loaded",
 "delAcc": "Delete your account?\n\nYour data on the server (cloud save, world ranking, event/VS records, etc.) and your login account will be deleted.\nThis cannot be undone.",
 "delAccT": "Delete account",
@@ -383,6 +389,9 @@ window._PM = {
 "reportCopied": "🚩 신고 내용을 복사했습니다.\n{e} 로 붙여넣어 보내 주세요. 운영진이 확인 후 대응합니다.",
 "reportAsk": "이 댓글을 부적절한 댓글로 신고할까요?\n(운영진이 확인 후 규약 위반이면 삭제합니다)",
 "reportT": "신고",
+"reportNameAsk": "플레이어 이름 \"{n}\"을(를) 부적절한 이름으로 신고할까요?\n(운영진이 확인 후 규약 위반이면 조치합니다)",
+"nameNg": "⚠ 이 사용자 이름은 사용할 수 없습니다.\n부적절한 단어가 포함되어 있습니다.",
+"nameUrl": "⚠ 사용자 이름에 URL·링크는 사용할 수 없습니다.",
 "cloudLoaded": "☁️ 로그인했으므로 클라우드 세이브 데이터를 불러왔습니다",
 "delAcc": "계정을 삭제할까요?\n\n클라우드 세이브・세계 랭킹・이벤트/VS 기록 등 서버에 있는 데이터와 로그인 계정을 삭제합니다.\n이 작업은 되돌릴 수 없습니다.",
 "delAccT": "계정 삭제",
@@ -489,6 +498,9 @@ window._PM = {
 "reportCopied": "🚩 已复制举报内容。\n请粘贴后发送至 {e}。我们会确认并处理。",
 "reportAsk": "要将此评论举报为不当内容吗？\n(我们会确认，如违反规定将删除)",
 "reportT": "举报",
+"reportNameAsk": "要举报玩家名“{n}”为不当名称吗？\n(我们会确认，如违反规定将进行处理)",
+"nameNg": "⚠ 无法使用此用户名。\n其中包含不当词语。",
+"nameUrl": "⚠ 用户名中不能包含网址或链接。",
 "cloudLoaded": "☁️ 已登录，已读取云存档数据",
 "delAcc": "要删除账号吗？\n\n将删除服务器上您的数据（云存档、世界排行榜、活动/VS记录等）以及登录账号。\n此操作无法撤销。",
 "delAccT": "删除账号",
@@ -5146,10 +5158,21 @@ Tブロック専用: 1</div>
   window._decorateRankRows = async function(container, mode){
     if(!container) return;
     const isAdm = _isCommentAdmin(), isMod = !isAdm && _isCommentModerator();
-    if(!isAdm && !isMod) return;
     const cells = Array.prototype.slice.call(container.querySelectorAll('[data-bd-uid]'));
     if(!cells.length) return;
     const SB = 'margin-left:4px;padding:1px 6px;border:none;border-radius:5px;cursor:pointer;font-size:10px;font-weight:bold;color:#fff;';
+    // 一般の人: 自分以外の名前を通報できる
+    if(!isAdm && !isMod){
+      const my = _cAuth.currentUser ? _cAuth.currentUser.uid : '';
+      cells.forEach(function(c){
+        const uid = c.getAttribute('data-bd-uid'); if(!uid || uid === my || c.querySelector('.bd-rep')) return;
+        const b = document.createElement('button'); b.className = 'bd-rep'; b.textContent = '🚩'; b.title = _pm('reportT'); b.setAttribute('aria-label', _pm('reportT'));
+        b.style.cssText = 'margin-left:6px;padding:4px 8px;border:none;border-radius:6px;cursor:pointer;font-size:11px;background:rgba(255,255,255,0.08);';
+        b.onclick = function(ev){ ev.stopPropagation(); window.reportPlayerName(uid, c.getAttribute('data-bd-name') || '', 'ランキング ' + (mode || '')); };
+        c.appendChild(b);
+      });
+      return;
+    }
     if(isMod){
       cells.forEach(function(c){
         const uid = c.getAttribute('data-bd-uid'); if(!uid || c.querySelector('.bd-req')) return;
@@ -5538,6 +5561,49 @@ Tブロック専用: 1</div>
     });
     return out;
   }
+  // 👤 ユーザー名のチェック (ランキング・VS・コメントで他の人に見えるため)。
+  //   英単語は Yoshitaka / Morishita、ひらがなは よしね / しねま のような普通の名前を巻き込まないよう、
+  //   他の文字に挟まれやすい短い語は「単独のときだけ」不適切とみなす。
+  const _NAME_NG = [
+    /死ね|氏ね|殺す|殺害予告|消えろ|レイプ|セックス/g,
+    /(?<![ぁ-んー])(?:しね|ころす)(?![ぁ-んー])/g,
+    /f[\s._\-*]*u[\s._\-*]*c[\s._\-*]*k|bitch|asshole|kill\s*your\s*self|nigg(?:er|a)|faggot/gi,
+    /(?<![a-z])(?:s[\s._\-*]*h[\s._\-*]*i[\s._\-*]*t|kys|cunt|rape|porn|sex)(?![a-z])/gi,
+  ];
+  function _nameNorm(n){ const v = String(n == null ? '' : n); try { return v.normalize('NFKC'); } catch(e){ return v; } }
+  window.bdNameIssue = function(n){
+    const v = _nameNorm(n);
+    if(_NAME_NG.some(function(re){ re.lastIndex = 0; return re.test(v); })) return 'ng';
+    if(/https?:\/\/|www\.|\.(?:com|net|jp|org)(?![a-z])/i.test(v)) return 'url';
+    return '';
+  };
+  // 表示用: 登録済みの不適切な名前は伏せ字にする (問題なければそのまま返す)
+  window.bdMaskName = function(n){
+    if(window.bdNameIssue(n) !== 'ng') return n;
+    let v = _nameNorm(n);
+    _NAME_NG.forEach(function(re){ v = v.replace(re, function(m){ return '＊'.repeat(m.length); }); });
+    return v;
+  };
+  // 🚩 プレイヤー名の通報 (ランキング・VS)。コメントの通報と同じ reports に入る
+  window.reportPlayerName = function(uid, name, where){
+    if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){ if(typeof window.bdBlockedNotice === 'function') window.bdBlockedNotice('通報'); return; }
+    if(!uid) return;
+    const rec = { cid: String(uid).slice(0,64), name: String(name||'').slice(0,40), text: ('[プレイヤー名] ' + String(where||'')).slice(0,300), reason: 'username' };
+    const go = function(){ _sendReport('name_' + rec.cid, rec, '利用者ID'); };
+    if(typeof appConfirm === 'function') appConfirm(_pm('reportNameAsk',{n:window.bdMaskName(rec.name)}), go, { icon:'🚩', title:_pm('reportT') });
+  };
+  async function _sendReport(idHead, rec, idLabel){
+    rec.ts = Date.now();
+    try {
+      await set(ref(_cDb, 'reports/' + idHead + '_' + rec.ts), rec);
+      if(typeof appAlert === 'function') appAlert(_pm('reported'), { icon:'🚩' });
+    } catch(e){
+      // 未ログイン等で送信できない場合は、運営宛のメール用テキストをコピーして案内
+      const body = '[Block Destroy 通報]\n' + idLabel + ': ' + rec.cid + '\n投稿者: ' + rec.name + '\n内容: ' + rec.text;
+      try{ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(body); }catch(_){}
+      if(typeof appAlert === 'function') appAlert(_pm('reportCopied',{e:'nsa310754@gmail.com'}), { icon:'🚩' });
+    }
+  }
   const _UGC_BLOCK_KEY = 'blockdestory_blockedCommenters';
   function _ugcBlocked(){ try{ const a = JSON.parse(localStorage.getItem(_UGC_BLOCK_KEY) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
   function _ugcMyName(){ return (typeof window.getLocalUsername === 'function') ? (window.getLocalUsername() || '') : ''; }
@@ -5560,17 +5626,9 @@ Tブロック専用: 1</div>
   window.reportComment = function(id){
     if(typeof window.isBdBlocked === 'function' && window.isBdBlocked()){ if(typeof window.bdBlockedNotice === 'function') window.bdBlockedNotice('通報'); return; }
     const c = _allComments.find(function(x){ return x.id === id; }); if(!c) return;
-    const go = async function(){
-      const rec = { cid: String(id).slice(0,64), name: String(c.name||'').slice(0,40), text: String(c.text||'').slice(0,300), reason: 'inappropriate', ts: Date.now() };
-      try {
-        await set(ref(_cDb, 'reports/' + String(id).slice(0,40) + '_' + Date.now()), rec);
-        if(typeof appAlert === 'function') appAlert(_pm('reported'), { icon:'🚩' });
-      } catch(e){
-        // 未ログイン等で送信できない場合は、運営宛のメール用テキストをコピーして案内
-        const body = '[Block Destroy 通報]\nコメントID: ' + rec.cid + '\n投稿者: ' + rec.name + '\n内容: ' + rec.text;
-        try{ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(body); }catch(_){}
-        if(typeof appAlert === 'function') appAlert(_pm('reportCopied',{e:'nsa310754@gmail.com'}), { icon:'🚩' });
-      }
+    const go = function(){
+      const rec = { cid: String(id).slice(0,64), name: String(c.name||'').slice(0,40), text: String(c.text||'').slice(0,300), reason: 'inappropriate' };
+      _sendReport(String(id).slice(0,40), rec, 'コメントID');
     };
     if(typeof appConfirm === 'function') appConfirm(_pm('reportAsk'), go, { icon:'🚩', title:_pm('reportT') });
   };
@@ -5615,7 +5673,7 @@ Tブロック専用: 1</div>
     const _myEm = (typeof _myEmail === 'function') ? _myEmail() : '';
     function buildCommentCard(c){
       const avatar  = getAvatar(c.name || 'Anonymous');
-      const name    = esc(c.name || 'Anonymous');
+      const name    = esc(window.bdMaskName(c.name || 'Anonymous'));
       const text    = esc(_ugcMask(c.text || '')).replace(/\n/g,'<br>');
       const time    = fmtTime(c.ts);
       const up      = c.up   || 0;
@@ -6178,6 +6236,8 @@ Tブロック専用: 1</div>
     name = (name||'').trim(); email = (email||'').trim();
     if(!name){ alert('⚠ ユーザー名を入力してください'); return false; }
     if(name.length > 20){ alert('⚠ ユーザー名は20文字以内にしてください'); return false; }
+    const _nIss = window.bdNameIssue(name);
+    if(_nIss){ alert(_pm(_nIss === 'url' ? 'nameUrl' : 'nameNg')); return false; }
     if(!email){ alert('⚠ メールアドレスを入力してください'); return false; }
     if(!password || password.length < 6){ alert('⚠ パスワードは6文字以上にしてください'); return false; }
     try {
@@ -6322,7 +6382,7 @@ Tブロック専用: 1</div>
   async function _doDeleteMyAccount(u, _al){
     if(!u || _isAdminEmail(u.email)){ _al('👑 管理者アカウントは削除できません。', { icon:'🚫', title:'アカウント削除' }); return; }
     const uid = u.uid;
-    const own = ['userSaves/','profileIds/','firstSeenAt/','purchases/','userDevices/','vs_fail/','vs_daily/','vs_key_ranking/','event_rankings/','vs_key_history/','mod_codes/','userEmails/'];
+    const own = ['userSaves/','profileIds/','firstSeenAt/','purchases/','userDevices/','vs_fail/','vs_daily/','vs_key_ranking/','event_rankings/','vs_key_history/','mod_codes/','userEmails/','site_visits/login/unique_visitors/'];
     for(const p of own){ try { await remove(ref(_cDb, p + uid)); } catch(e){ console.warn('[deleteAccount]', p, e); } }
     try {
       const snap = await get(query(ref(_cDb, 'world_rankings'), orderByChild('uid'), equalTo(uid)));
@@ -62741,7 +62801,7 @@ function _p2pUpdateHud(remainMs){
     + '<div style="display:flex;justify-content:space-between;font-size:12px;color:' + lead + ';font-weight:bold;">'
     +   '<span>' + vt('pYou') + '</span><span>' + _vsFmtScore(my) + '</span></div>'
     + '<div style="display:flex;justify-content:space-between;font-size:12px;color:#cbd5e1;">'
-    +   '<span>' + _vsEsc(_p2pPeerName || vt('opponent')) + '</span><span>' + _vsFmtScore(pe) + (window._p2pPeerDead ? ' 💀' : '') + '</span></div>'
+    +   '<span>' + _vsName(_p2pPeerName || vt('opponent')) + '</span><span>' + _vsFmtScore(pe) + (window._p2pPeerDead ? ' 💀' : '') + '</span></div>'
 }
 
 // 🏁 終了処理: 最終得点を送り合ってから勝敗を判定
@@ -62776,7 +62836,7 @@ function _p2pShowResult(my, peer){
     + '<div style="display:flex;justify-content:space-between;padding:9px 12px;border-radius:8px;background:rgba(255,217,61,0.15);margin-bottom:6px;">'
     +   '<span>' + vt('pYou') + '</span><span style="font-weight:bold;">' + _vsFmtScore(my) + '</span></div>'
     + '<div style="display:flex;justify-content:space-between;padding:9px 12px;border-radius:8px;background:rgba(255,255,255,0.05);">'
-    +   '<span>' + _vsEsc(_p2pPeerName || vt('opponent')) + '</span><span style="font-weight:bold;">' + _vsFmtScore(peer) + '</span></div>'
+    +   '<span>' + _vsName(_p2pPeerName || vt('opponent')) + '</span><span style="font-weight:bold;">' + _vsFmtScore(peer) + '</span></div>'
     + '<button onclick="p2pResultClose()" style="margin-top:16px;width:100%;padding:12px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;font-size:15px;background:linear-gradient(135deg,#06b6d4,#0369a1);color:#fff;">' + vt('close') + '</button>'
     + '</div></div>'
   let box = document.getElementById('vsResultBox')
@@ -62807,7 +62867,7 @@ window.onVsAttackReceived = function(atk){
   if(type === 'milestone_ice'){
     // ❄️ 相手が500破壊到達 → 氷ブロック3つ (digitScore減少なし)
     try { _vsDropIceOnMe(3) } catch(e){}
-    _vsShowAttackToast(vt('iceAtk', { n: _vsEsc(atk.fromName||vt('opponent')) }))
+    _vsShowAttackToast(vt('iceAtk', { n: _vsName(atk.fromName||vt('opponent')) }))
     setTimeout(_vsCheckDeadlockRescue, 100)
     return
   }
@@ -62820,7 +62880,7 @@ window.onVsAttackReceived = function(atk){
     }
   } catch(e){}
   try { _vsDropIceOnMe(5) } catch(e){}
-  _vsShowAttackToast(vt('bombAtk', { n: _vsEsc(atk.fromName||vt('opponent')) }))
+  _vsShowAttackToast(vt('bombAtk', { n: _vsName(atk.fromName||vt('opponent')) }))
   setTimeout(_vsCheckDeadlockRescue, 100)
 }
 
@@ -62950,7 +63010,7 @@ function _vsUpdateHud(remainMs){
       const me = (window.vsGetState && p.uid === window.vsGetState().uid)
       const dead = (p.alive === false)
       html += '<div style="'+(me?'color:#ffd93d;font-weight:bold;':'color:#ddd;')+(dead?'text-decoration:line-through;opacity:0.5;':'')+'">'
-            + (i+1)+'. '+_vsEsc(p.name||'P')+' — '+_vsFmtScore(p.digitScore||0)+'</div>'
+            + (i+1)+'. '+_vsName(p.name||'P')+' — '+_vsFmtScore(p.digitScore||0)+'</div>'
     })
     html += '</div>'
   }
@@ -62988,7 +63048,7 @@ function _vsShowResult(players, ctx){
   let html = '<div style="position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);">'
   html += '<div style="background:linear-gradient(145deg,#1a1a2e,#2a1e3e);border-radius:16px;padding:24px;max-width:360px;width:90%;color:#eee;border:1px solid rgba(255,255,255,0.15);">'
   html += '<h2 style="text-align:center;margin:0 0 4px;color:#fff;">' + vt('result') + '</h2>'
-  html += '<div style="text-align:center;font-size:20px;font-weight:bold;margin:10px 0;color:'+(iWon?'#ffd93d':'#bbb')+';">'+(iWon?vt('youWin'):vt('winnerIs', { n: _vsEsc(winner?winner.name:'?') }))+'</div>'
+  html += '<div style="text-align:center;font-size:20px;font-weight:bold;margin:10px 0;color:'+(iWon?'#ffd93d':'#bbb')+';">'+(iWon?vt('youWin'):vt('winnerIs', { n: _vsName(winner?winner.name:'?') }))+'</div>'
   if(ctx && ctx.localTally){
     html += '<div style="font-size:11px;color:#fbbf24;text-align:center;line-height:1.5;margin:4px 0;">' + vt(ctx.roomGone ? 'roomGoneResult' : 'localResult') + '</div>'
   }
@@ -62998,7 +63058,7 @@ function _vsShowResult(players, ctx){
     const dead = (p.alive === false)
     const medal = ['🥇','🥈','🥉'][i] || (i+1)+'.'
     html += '<div style="display:flex;justify-content:space-between;padding:8px 12px;border-radius:8px;background:'+(isMe?'rgba(255,217,61,0.15)':'rgba(255,255,255,0.05)')+';'+(dead?'opacity:0.55;':'')+'">'
-          + '<span>'+medal+' '+_vsEsc(p.name||'P')+(dead?' 💀':'')+'</span>'
+          + '<span>'+medal+' '+_vsName(p.name||'P')+(dead?' 💀':'')+_vsReportBtn(p, isMe)+'</span>'
           + '<span style="font-weight:bold;">'+_vsFmtScore(p.digitScore||0)+'</span></div>'
   })
   html += '</div>'
@@ -63160,7 +63220,7 @@ window.onVsRoomUpdate = function(room, ctx){
       const isMe = (ctx && p.uid === ctx.myUid)
       const row = document.createElement('div')
       row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:'+(isMe?'rgba(245,87,108,0.18)':'rgba(255,255,255,0.04)')+';'
-      row.innerHTML = (isHost?'👑 ':'👤 ') + '<span style="font-weight:bold;">'+_vsEsc(p.name||'Player')+'</span>' + (isMe?' <span style="font-size:11px;color:#f5576c;">' + vt('you') + '</span>':'')
+      row.innerHTML = (isHost?'👑 ':'👤 ') + '<span style="font-weight:bold;">'+_vsName(p.name||'Player')+'</span>' + _vsReportBtn(p, isMe) + (isMe?' <span style="font-size:11px;color:#f5576c;">' + vt('you') + '</span>':'')
       listEl.appendChild(row)
     })
   }
@@ -63178,6 +63238,13 @@ window.onVsRoomUpdate = function(room, ctx){
     startBtn.style.opacity = ok ? '1' : '0.5'
     startBtn.style.cursor = ok ? 'pointer' : 'not-allowed'
   }
+}
+// プレイヤー名の表示用: 不適切な名前は伏せ字にしてからエスケープ
+function _vsName(s){ return _vsEsc(typeof window.bdMaskName === 'function' ? window.bdMaskName(s) : s) }
+// 🚩 自分以外の名前を通報するボタン
+function _vsReportBtn(p, isMe){
+  if(isMe || !p || !p.uid) return ''
+  return ' <button type="button" class="vs-rep" data-uid="'+_vsEsc(p.uid)+'" data-name="'+_vsEsc(p.name||'')+'" aria-label="'+_pm('reportT')+'" title="'+_pm('reportT')+'" onclick="event.stopPropagation();if(window.reportPlayerName)window.reportPlayerName(this.dataset.uid,this.dataset.name,\'VS\')" style="margin-left:4px;padding:4px 8px;border:none;border-radius:6px;cursor:pointer;font-size:11px;background:rgba(255,255,255,0.1);">🚩</button>'
 }
 function _vsEsc(s){
   return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -66414,7 +66481,7 @@ function _doResetAllSaveData(){
         const _vkeys = (item.uid && _keyMap[item.uid]) ? _keyMap[item.uid] : 0;
         const keyColor = (typeof window.vsKeyColor === 'function') ? window.vsKeyColor(_vkeys) : null;
         const nameStyle = keyColor ? ('color:' + keyColor + ';font-weight:bold;text-shadow:0 0 4px ' + keyColor + '55;') : '';
-        const nameCell = '<span style="' + nameStyle + '">' + escName(item.username) + '</span>'
+        const nameCell = '<span style="' + nameStyle + '">' + escName(window.bdMaskName(item.username)) + '</span>'
           + (item.uid ? '<span data-bd-uid="' + escName(item.uid) + '" data-bd-name="' + escName(item.username) + '"></span>' : '');
         html += `<tr style="border-bottom:1px solid rgba(255,255,255,0.05);${gold}">
           <td style="padding:6px;">${rank}</td>
@@ -66581,7 +66648,7 @@ function _doResetAllSaveData(){
          + (isMe ? 'background:rgba(56,189,248,0.18);' : '')
          + (rank === 1 ? 'color:#fbbf24;font-weight:bold;' : 'color:#e2e8f0;') + '">'
          + '<td style="padding:5px 8px;">' + (medals[i] || rank) + '</td>'
-         + '<td style="padding:5px 8px;word-break:break-all;">' + esc(r.username)
+         + '<td style="padding:5px 8px;word-break:break-all;">' + esc(window.bdMaskName(r.username))
            + (isMe ? ' <span style="color:#38bdf8;font-size:10px;">(\u3042\u306a\u305f)</span>' : '')
            + '<span data-bd-uid="' + esc(r.key) + '" data-bd-name="' + esc(r.username) + '"></span></td>'
          + '<td style="padding:5px 8px;text-align:right;">' + (r.score || 0).toLocaleString() + '</td>'
