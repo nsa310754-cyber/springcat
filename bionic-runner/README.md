@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.12.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.12.0.README.txt`](dist/BionicRunner-2.12.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.13.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.13.0.README.txt`](dist/BionicRunner-2.13.0.README.txt))
 
-## 最近の主な追加 (1.35〜2.12)
+## 最近の主な追加 (1.35〜2.13)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.13 | 補助ライブラリ libbrpath.so (`/root`・`/opt`・Linux のフォルダ一式を見せるもの) の繰り返しを直した: 「Linux のフォルダ一式」がオンのとき、`/usr`・`/etc` などを調べると、bionic の `access` が中で呼ぶ `faccessat` も差し替えていたため、同じ処理を何度も繰り返してスタックがあふれていた (`top` の Segmentation fault などの原因)。調べている間はスレッドごとの印を付けて書き換えないようにした。あわせて、libc の準備より前に呼ばれると環境変数を読めず、ずっと何もしないままになることがあったのを直した。全 CPU 版 (libbrpath32.so も) を作り直した |
 | 2.12 | コマンドプロンプトの `top` が落ちたとき (Segmentation fault など) に、自動で開き直す。まず補助ライブラリ (libbrpath.so) を外して Android の top をもう一度、それでも落ちたらアプリ同梱の BusyBox の top で開く。どれで動いたかを表示する |
 | 2.11 | 「AI に作らせる」に **Mach-O** (Mac・Apple シリコンのコマンドのプログラム) を追加。AI に `zig cc -target aarch64-macos` でビルドしてもらい、自作のローダーで動かす。届いたものの CPU・種類・入っていない部品を確かめる。ローダーを直した: zig c++ で作った C++ の例外が止まっていた (Android の libc の古い `_Unwind_SetGR` が見つかっていた)、地域の設定付きの関数 (`…_l`)・`newlocale`・`dlsym` などを追加、Mac の `long double` (8 バイト) の `%Lf`・`strtold` が違う数になっていたのを直した |
 | 2.10 | 「AI に作らせる」の種類に **Self (SPR64)**・**Self32 (SPR32)**・**HTML** (ゲームモードのページ。`<localbase>` で近くの人と遊ぶものも)・**拡張 HTML (.bhtml)** を追加。Self は AI から C のソースをもらい、この端末で `mkexe -t spr64` で作る。HTML・拡張 HTML は `ai/名前/` に置いてゲームモードで開く。指示には、ゲームモードのボタン・保存・`<localbase>` の pass と rule・大きな数の道具などを書く。届いた SPR64・SPR32 の実行ファイルも見分ける |

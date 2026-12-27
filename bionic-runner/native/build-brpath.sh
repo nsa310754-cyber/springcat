@@ -9,7 +9,10 @@ for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7a-linux-androideabi
     abi=${pair%%:*}
     target=${pair##*:}
     out=../app/src/main/jniLibs/$abi/libbrpath.so
-    clang --target="$target" -O2 -Wall -Wextra -Wno-unused-parameter -fPIC -shared -nostdlib \
+    # arm64 では、原子操作 (スレッドの印に使う) を libgcc の関数 (__aarch64_cas4_acq_rel など) に頼らず、その場の命令にする
+    extra=""
+    [ "$abi" = arm64-v8a ] && extra="-mno-outline-atomics"
+    clang --target="$target" $extra -O2 -Wall -Wextra -Wno-unused-parameter -fPIC -shared -nostdlib \
         -ffreestanding -fno-builtin -fno-stack-protector -fuse-ld=lld \
         -Wl,-z,max-page-size=16384 -Wl,--hash-style=both -Wl,-s -o "$out" brpath.c
     ls -la "$out"

@@ -73,11 +73,18 @@ __attribute__((constructor)) static void brpath_init(void) {
     brpath_load();
 }
 
+extern char **environ;
+
+/*
+ * 最初に使うときに、まだ環境変数を読めていなければ読む。libc の準備 (environ を作る) より前に
+ * 呼ばれたときは読めないので、読めるようになるまで「済み」にしない (前は 1 回目で済みにしていたため、
+ * bionic で libc の準備中にファイルの関数が呼ばれると、ずっと何もしないままになることがあった)
+ */
 static void once(void) {
-    if (!ready) {
-        ready = 1;
-        if (!root_len && !opt_len && !emu_len && !fhs_len && !mac_len) brpath_load();
-    }
+    if (ready) return;
+    if (!environ || !environ[0]) return;
+    ready = 1;
+    if (!root_len && !opt_len && !emu_len && !fhs_len && !mac_len) brpath_load();
 }
 
 static void *next(const char *name) {
@@ -133,17 +140,85 @@ static int mac_name(const char *p) {
     return 0;
 }
 
+/*
+ * スレッドごとの印「いま real_access の中」。
+ * libc の access は中で faccessat を呼ぶことがあり (bionic など)、その faccessat もここで差し替えているので、
+ * 印が無いと map → fhs_name → real_access → access → faccessat → map … と繰り返してスタックがあふれる。
+ * libc にはつながない作りなので __thread (TLS) は使えない。代わりにスレッドの番号 (tid、システムコールで取る)
+ * を小さな表に入れておく。表が空のとき (ほとんどいつも) は tid も取らない
+ */
+static long sys_gettid(void) {
+    long r;
+#if defined(__aarch64__)
+    register long x8 __asm__("x8") = 178;
+    register long x0 __asm__("x0");
+    __asm__ volatile("svc 0" : "=r"(x0) : "r"(x8) : "memory");
+    r = x0;
+#elif defined(__arm__)
+    register long r7 __asm__("r7") = 224;
+    register long r0 __asm__("r0");
+    __asm__ volatile("svc 0" : "=r"(r0) : "r"(r7) : "memory");
+    r = r0;
+#elif defined(__x86_64__)
+    __asm__ volatile("syscall" : "=a"(r) : "a"(186L) : "rcx", "r11", "memory");
+#elif defined(__i386__)
+    __asm__ volatile("int $0x80" : "=a"(r) : "a"(224L) : "memory");
+#else
+#error "unknown CPU"
+#endif
+    return r;
+}
+
+#define BUSY_MAX 64
+static int busy_tid[BUSY_MAX];
+static int busy_count;
+
+/* このスレッドが real_access の中なら 1 */
+static int in_real(void) {
+    if (__atomic_load_n(&busy_count, __ATOMIC_ACQUIRE) == 0) return 0;
+    int t = (int) sys_gettid();
+    for (int i = 0; i < BUSY_MAX; i++)
+        if (__atomic_load_n(&busy_tid[i], __ATOMIC_ACQUIRE) == t) return 1;
+    return 0;
+}
+
+/* 印を付ける。付けた場所を返す。表がいっぱいなら -1 */
+static int busy_enter(void) {
+    int t = (int) sys_gettid();
+    __atomic_add_fetch(&busy_count, 1, __ATOMIC_ACQ_REL);
+    for (int i = 0; i < BUSY_MAX; i++) {
+        int z = 0;
+        if (__atomic_compare_exchange_n(&busy_tid[i], &z, t, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return i;
+    }
+    __atomic_sub_fetch(&busy_count, 1, __ATOMIC_ACQ_REL);
+    return -1;
+}
+
+static void busy_leave(int i) {
+    if (i < 0) return;
+    __atomic_store_n(&busy_tid[i], 0, __ATOMIC_RELEASE);
+    __atomic_sub_fetch(&busy_count, 1, __ATOMIC_ACQ_REL);
+}
+
 /* 本物の access (この中の書き換えを通さない) */
 static L real_access(const char *p) {
     static L (*ra)(const char *, L);
     if (!ra) ra = (L (*)(const char *, L)) next("access");
-    return ra ? ra(p, 0) : -1;
+    if (!ra) return -1;
+    int slot = busy_enter();
+    /* 表がいっぱいで印を付けられないときは、調べずに「無い」とする (繰り返しを起こさないことを優先) */
+    if (slot < 0) return -1;
+    L r = ra(p, 0);
+    busy_leave(slot);
+    return r;
 }
 
 /* /root/… と /opt/… を本当の場所に直す。Linux のフォルダ一式も (本物が無いときだけ)。直したら buf を、そうでなければ p を返す */
 static const char *map(const char *p, char *buf) {
     once();
     if (!p || p[0] != '/') return p;
+    /* real_access の中から来た呼び出しは、そのまま通す (繰り返しを止める) */
+    if (in_real()) return p;
     const char *rest;
     const char *base = NULL;
     size_t blen = 0;
@@ -171,6 +246,7 @@ static const char *emu_rest(const char *p) {
  * 1: ある / 0: 無い / -1: いつもどおり調べる
  */
 static int emu_answer(const char *p) {
+    if (in_real()) return -1;
     const char *rest = emu_rest(p);
     if (!rest) return -1;
     /* 一番上 (/) そのものは、本物の / を見せる (-L の場所の中身だけが見えてしまわないように) */
@@ -727,7 +803,6 @@ fail:
     return r;
 }
 
-extern char **environ;
 
 /* execv・execvp (/ を含む場所のとき) も、上の execve を通す */
 L execv(const char *p, char *const argv[], L c, L d, L e, L f) {
