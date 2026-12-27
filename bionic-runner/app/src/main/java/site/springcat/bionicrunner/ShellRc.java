@@ -44,6 +44,34 @@ final class ShellRc {
                 + "toybox() { if [ \"$1\" = rm ]; then shift; if _br_rmrf \"$@\"; then return 1; fi; set -- rm \"$@\"; fi; command toybox \"$@\"; }\n";
     }
 
+    /**
+     * top が落ちたとき (Segmentation fault などで止まったとき) に、別の方法で開き直す。
+     * 端末によっては Android の top (toybox) が落ちることがあるため。
+     *  1. 補助ライブラリ (LD_PRELOAD の libbrpath.so) を外して、もう一度 Android の top
+     *  2. それでも落ちたら、アプリ同梱の BusyBox の top
+     * どれで動いたかを表示する (原因を知る手がかりになるように)
+     */
+    private static String topFallback() {
+        return "unalias top 2>/dev/null\n"
+                + "top() {\n"
+                + "  command top \"$@\"; _brt=$?\n"
+                + "  case $_brt in 134|135|139) ;; *) return $_brt;; esac\n"
+                + "  echo '' >&2\n"
+                + "  echo \"top が落ちました (終了コード $_brt)。別の方法で開き直します\" >&2\n"
+                + "  if [ -n \"$LD_PRELOAD\" ]; then\n"
+                + "    env -u LD_PRELOAD top \"$@\"; _brt=$?\n"
+                + "    case $_brt in 134|135|139) ;; *)\n"
+                + "      echo '(補助ライブラリ libbrpath.so を外すと動きました。設定の「プログラムからも /root と /opt を使う」が関係しています)' >&2\n"
+                + "      return $_brt;; esac\n"
+                + "  fi\n"
+                + "  if command -v busybox >/dev/null 2>&1; then\n"
+                + "    echo 'BusyBox の top で開きます (終わるときは q)' >&2\n"
+                + "    env -u LD_PRELOAD \"$(command -v busybox)\" top \"$@\"; return\n"
+                + "  fi\n"
+                + "  return $_brt\n"
+                + "}\n";
+    }
+
     static String text(boolean rmGuard) {
         return rmRfGuard(rmGuard)
                 // シェルが同じ名前の別名 (alias) を持っていると関数の定義が壊れるので、先に外す
@@ -63,6 +91,7 @@ final class ShellRc {
                 + "rd() { rmdir \"$@\"; }\n"
                 + "type() { cat \"$@\"; }\n"
                 + "ver() { echo 'Bionic Runner コマンドプロンプト'; uname -srm; }\n"
+                + topFallback()
                 // root でコマンドを実行する。シェル自体が root なら、そのまま実行するだけ。
                 // asroot は 1 行のコマンド文字列を、sudo は「コマンド 引数...」を受け取る。
                 // BR_SU は su の場所、BR_SUDO_PRE は root 側のシェルに同じ環境を作るための前置き。
