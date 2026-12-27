@@ -359,7 +359,8 @@ run_exe() { # ファイル [引数...]
             # sprvm32 は 32bit。読み込ませる補助 (/root・/opt 用の libbrpath) も 32bit 版にする
             case "${LD_PRELOAD:-}" in *libbrpath.so*)
                 if [ -e "${BR_NATIVE:-}/libbrpath32.so" ]; then LD_PRELOAD="$BR_NATIVE/libbrpath32.so" "$SPRVM32" "$f" "$@"
-                else env -u LD_PRELOAD "$SPRVM32" "$f" "$@"; fi
+                # env は使わない (場所に「=」があると、env が変数の代入と読む)
+                else (unset LD_PRELOAD; exec "$SPRVM32" "$f" "$@"); fi
                 return ;;
             esac
             "$SPRVM32" "$f" "$@"

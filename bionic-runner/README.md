@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.13.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.13.0.README.txt`](dist/BionicRunner-2.13.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.14.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.13.0.README.txt`](dist/BionicRunner-2.13.0.README.txt))
 
 PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.0.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.13)
+## 最近の主な追加 (1.35〜2.14)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.14 | `linux`・`amd64` が起動しなかったのを直した: アプリの場所 (`/data/app/~~…==/`) に「=」があるため、`env -u LD_PRELOAD …/libproot.so` の `env` が、proot の場所を変数の代入と読んでいた。`env` を使わず、サブシェルの中で `unset LD_PRELOAD` と `export` をしてから `exec` で起動する (終了コードはそのまま返る)。同じ形だった `mkexe run` の SPR32 (sprvm32) と、`top` の開き直しも直した |
 | 2.13 | 補助ライブラリ libbrpath.so (`/root`・`/opt`・Linux のフォルダ一式を見せるもの) の繰り返しを直した: 「Linux のフォルダ一式」がオンのとき、`/usr`・`/etc` などを調べると、bionic の `access` が中で呼ぶ `faccessat` も差し替えていたため、同じ処理を何度も繰り返してスタックがあふれていた (`top` の Segmentation fault などの原因)。調べている間はスレッドごとの印を付けて書き換えないようにした。あわせて、libc の準備より前に呼ばれると環境変数を読めず、ずっと何もしないままになることがあったのを直した。全 CPU 版 (libbrpath32.so も) を作り直した |
 | 2.12 | コマンドプロンプトの `top` が落ちたとき (Segmentation fault など) に、自動で開き直す。まず補助ライブラリ (libbrpath.so) を外して Android の top をもう一度、それでも落ちたらアプリ同梱の BusyBox の top で開く。どれで動いたかを表示する |
 | 2.11 | 「AI に作らせる」に **Mach-O** (Mac・Apple シリコンのコマンドのプログラム) を追加。AI に `zig cc -target aarch64-macos` でビルドしてもらい、自作のローダーで動かす。届いたものの CPU・種類・入っていない部品を確かめる。ローダーを直した: zig c++ で作った C++ の例外が止まっていた (Android の libc の古い `_Unwind_SetGR` が見つかっていた)、地域の設定付きの関数 (`…_l`)・`newlocale`・`dlsym` などを追加、Mac の `long double` (8 バイト) の `%Lf`・`strtold` が違う数になっていたのを直した |
