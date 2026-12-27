@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.08.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.08.0.README.txt`](dist/BionicRunner-2.08.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.09.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.09.0.README.txt`](dist/BionicRunner-2.09.0.README.txt))
 
-## 最近の主な追加 (1.35〜2.08)
+## 最近の主な追加 (1.35〜2.09)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.09 | `<localbase>` の `rule {…}` の書き方を決めた (Firebase のルールに似た独自の小さな言語)。名前ごとの欄 (`chat { … }`・`game.* { … }`・`* { … }`) に `allow:` `deny:` `limit: 回数 / 秒数` `size:` を書く。式は `data` `name` `from` `now`・比べる・計算・`is string` などの型・`in`・`.length` `.contains()` など。書き方の誤りがあれば何も受け取らない。説明は `samples/localbase/RULE.md` |
 | 2.08 | HTML に独自のタグ `<localbase>` (`pass:` と `rule {}`) を追加。近くの端末同士が、テザリング (同じローカルネットワーク) だけで直接やり取りできる (サーバー無し・UDP で探して TCP でつなぐ・受け取った側が合言葉と rule で判定・モバイル回線側からは受け付けない)。JavaScript から `localbase.send` / `on` / `onPeer`。`pass: input` で開いたときに合言葉を入れる。確認用のページは `samples/localbase` |
 | 2.07 | 追加機能に PowerShell 7.6.11 (Microsoft の Linux 版) を追加。コマンドプロンプトで `pwsh` / `powershell`。アプリの glibc の上で動き、C: (= `/root/Windows`)・D: のドライブも使える。Wine の中の `powershell.exe`・`pwsh.exe` も、この PowerShell を呼ぶものに置き換える (引数の C:\… は直して渡し、終了コードも返す)。打った命令の履歴は保存せず、テレメトリも止める |
 | 2.06 | 「AI に作らせる」の作るものを「▼作りたい種類を選ぶ」の一覧から選ぶ形にした。mini Swift (swiftrun) を WebAssembly (WASI) にもビルドできるようにした (ブラウザで動かせる) |
