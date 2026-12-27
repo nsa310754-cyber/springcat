@@ -31,6 +31,8 @@ X(__gxx_personality_v0) X(_Unwind_Resume) X(_Unwind_RaiseException) X(_Unwind_De
 X(_Unwind_GetIP) X(_Unwind_GetLanguageSpecificData) X(_Unwind_GetRegionStart) X(_Unwind_Backtrace)
 X(__cxa_vec_new) X(__cxa_vec_delete) X(__cxa_vec_ctor) X(__cxa_vec_dtor) X(__cxa_current_primary_exception)
 X(__cxa_decrement_exception_refcount) X(__cxa_increment_exception_refcount) X(__cxa_rethrow_primary_exception)
+X(_Unwind_SetGR) X(_Unwind_SetIP) X(_Unwind_GetGR) X(_Unwind_GetCFA) X(_Unwind_GetIPInfo) X(_Unwind_ForcedUnwind)
+X(_Unwind_FindEnclosingFunction) X(_Unwind_GetDataRelBase) X(_Unwind_GetTextRelBase) X(_Unwind_Resume_or_Rethrow)
 #undef X
 extern void __unw_add_dynamic_fde(uintptr_t fde);
 extern int __cxa_thread_atexit_impl(void (*f)(void *), void *obj, void *dso);
@@ -51,6 +53,11 @@ static const struct { const char *name; void *addr; } abi[] = {
     A(__cxa_vec_new), A(__cxa_vec_delete), A(__cxa_vec_ctor), A(__cxa_vec_dtor), A(__cxa_current_primary_exception),
     A(__cxa_decrement_exception_refcount), A(__cxa_increment_exception_refcount),
     A(__cxa_rethrow_primary_exception),
+    /* 名前で探すと、Android の libc にある古い同じ名前の関数 (呼ぶと止まるだけ) が見つかってしまうので、
+     * 中に入れた libunwind のものを直接渡す (zig c++ などが中に入れる libc++abi が使う) */
+    A(_Unwind_SetGR), A(_Unwind_SetIP), A(_Unwind_GetGR), A(_Unwind_GetCFA), A(_Unwind_GetIPInfo),
+    A(_Unwind_ForcedUnwind), A(_Unwind_FindEnclosingFunction), A(_Unwind_GetDataRelBase), A(_Unwind_GetTextRelBase),
+    A(_Unwind_Resume_or_Rethrow),
     {"__tlv_atexit", (void *) sh_tlv_atexit},
 };
 

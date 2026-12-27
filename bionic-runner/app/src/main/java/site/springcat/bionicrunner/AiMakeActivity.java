@@ -36,7 +36,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * 標準アプリ「AI に作らせる」。APK・Belf・Gelf・Self・EXE・FApp・HTML・拡張 HTML・MS-DOS などから選び、作りたいものを書いて AI への指示をコピーする。
+ * 標準アプリ「AI に作らせる」。APK・Belf・Gelf・Self・Mach-O・EXE・FApp・HTML・拡張 HTML・MS-DOS などから選び、作りたいものを書いて AI への指示をコピーする。
  * AI が自分の環境でビルドして渡したファイルを選ぶ (か共有で受け取る) と、作業領域の ai/名前/received/ に写して
  * 形式を確かめ ({@link AiCheck})、APK はこの端末の鍵で署名し直してから、ファイルを開いたときと同じ流れ
  * (検査 → インストール・登録) へ渡す。頼んだものと違えば、AI に直してもらう指示を作る。
@@ -287,6 +287,11 @@ public class AiMakeActivity extends Activity {
                 what = "Linux (glibc) 用の実行ファイル。同梱の glibc で動かします (root は要りません)。"
                         + "AI は zig cc などで作りやすい形です。";
                 break;
+            case MACHO:
+                what = "Mac (Apple シリコン・arm64) のコマンドのプログラム。この端末と CPU が同じなので、自作のローダーで本当に動かします "
+                        + "(コマンドプロンプトで動きます)。AI には zig cc などで Mac 用にビルドしてもらいます (本物の Mac は要りません)。"
+                        + (MachORun.available(this) ? "" : "\nこの端末は arm64 ではないので動かせません。");
+                break;
             case SELF:
                 what = "Bionic Runner 独自の CPU「SPR64」の実行ファイル (.Self)。SPR64 は架空の CPU なので、AI には C のソースを"
                         + "書いてもらい、この端末の上で mkexe -t spr64 で作ります。コマンドプロンプトから動かせます。";
@@ -340,6 +345,7 @@ public class AiMakeActivity extends Activity {
         String file = kind == AiMake.Kind.APK ? n + ".apk" : kind == AiMake.Kind.EXE ? n + ".exe"
                 : kind == AiMake.Kind.DOS ? n + ".com"
                 : kind == AiMake.Kind.SELF || kind == AiMake.Kind.SELF32 ? n + "." + kind.ext + "  (AI からは main.c をもらいます)"
+                : kind == AiMake.Kind.MACHO ? n + "  (拡張子なし)"
                 : kind == AiMake.Kind.HTML || kind == AiMake.Kind.BHTML ? n + "." + kind.ext
                 : kind == AiMake.Kind.FAPP || kind == AiMake.Kind.SWIFT ? n + ".fapp" : n;
         nameHint.setText("ファイル名: " + file + (kind == AiMake.Kind.APK ? "  ・  パッケージ名: " + AiMake.packageName(n) : ""));
@@ -492,9 +498,9 @@ public class AiMakeActivity extends Activity {
                     copy(prompt(r.problemText()));
                 })
                 .setNegativeButton("やめる", null);
-        if (r.source()) {
+        if (r.source() && expected != AiMake.Kind.MACHO) {
             b.setPositiveButton("この端末で作る", (d, w) -> buildFromSource(r, name, expected));
-        } else if (r.kind != null || r.type == AiCheck.Type.ZIP || r.type == AiCheck.Type.SCRIPT) {
+        } else if (r.kind != null || r.type == AiCheck.Type.ZIP || r.type == AiCheck.Type.SCRIPT || r.type == AiCheck.Type.MACHO) {
             b.setPositiveButton("それでも開く", (d, w) -> proceed(f, r, name));
         }
         b.show();
@@ -566,7 +572,8 @@ public class AiMakeActivity extends Activity {
         final AiMake.Kind k = r.type == AiCheck.Type.HTML
                 ? (expected == AiMake.Kind.FAPP || expected == AiMake.Kind.SWIFT ? AiMake.Kind.FAPP
                 : expected == AiMake.Kind.HTML || expected == AiMake.Kind.BHTML ? expected : AiMake.Kind.APK)
-                : r.type == AiCheck.Type.C_SOURCE && (expected == AiMake.Kind.SELF || expected == AiMake.Kind.SELF32) ? expected
+                : r.type == AiCheck.Type.C_SOURCE && (expected == AiMake.Kind.SELF || expected == AiMake.Kind.SELF32
+                || expected == AiMake.Kind.MACHO) ? expected
                 : r.type == AiCheck.Type.ASM_SOURCE ? AiMake.Kind.DOS
                 : expected == AiMake.Kind.GELF || expected == AiMake.Kind.EXE ? expected : AiMake.Kind.BELF;
         String why = AiMake.unavailable(this, k);

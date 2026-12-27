@@ -3,12 +3,13 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.10.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.10.0.README.txt`](dist/BionicRunner-2.10.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.11.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.11.0.README.txt`](dist/BionicRunner-2.11.0.README.txt))
 
-## 最近の主な追加 (1.35〜2.10)
+## 最近の主な追加 (1.35〜2.11)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.11 | 「AI に作らせる」に **Mach-O** (Mac・Apple シリコンのコマンドのプログラム) を追加。AI に `zig cc -target aarch64-macos` でビルドしてもらい、自作のローダーで動かす。届いたものの CPU・種類・入っていない部品を確かめる。ローダーを直した: zig c++ で作った C++ の例外が止まっていた (Android の libc の古い `_Unwind_SetGR` が見つかっていた)、地域の設定付きの関数 (`…_l`)・`newlocale`・`dlsym` などを追加、Mac の `long double` (8 バイト) の `%Lf`・`strtold` が違う数になっていたのを直した |
 | 2.10 | 「AI に作らせる」の種類に **Self (SPR64)**・**Self32 (SPR32)**・**HTML** (ゲームモードのページ。`<localbase>` で近くの人と遊ぶものも)・**拡張 HTML (.bhtml)** を追加。Self は AI から C のソースをもらい、この端末で `mkexe -t spr64` で作る。HTML・拡張 HTML は `ai/名前/` に置いてゲームモードで開く。指示には、ゲームモードのボタン・保存・`<localbase>` の pass と rule・大きな数の道具などを書く。届いた SPR64・SPR32 の実行ファイルも見分ける |
 | 2.09 | `<localbase>` の `rule {…}` の書き方を決めた (Firebase のルールに似た独自の小さな言語)。名前ごとの欄 (`chat { … }`・`game.* { … }`・`* { … }`) に `allow:` `deny:` `limit: 回数 / 秒数` `size:` を書く。式は `data` `name` `from` `now`・比べる・計算・`is string` などの型・`in`・`.length` `.contains()` など。書き方の誤りがあれば何も受け取らない。説明は `samples/localbase/RULE.md` |
 | 2.08 | HTML に独自のタグ `<localbase>` (`pass:` と `rule {}`) を追加。近くの端末同士が、テザリング (同じローカルネットワーク) だけで直接やり取りできる (サーバー無し・UDP で探して TCP でつなぐ・受け取った側が合言葉と rule で判定・モバイル回線側からは受け付けない)。JavaScript から `localbase.send` / `on` / `onPeer`。`pass: input` で開いたときに合言葉を入れる。確認用のページは `samples/localbase` |
@@ -459,7 +460,7 @@ APK もインストールできるアプリ。
     「ローダが無い」「SD カード上にあって実行できない」「1 行目の処理系が無い」などの本当の原因と
     直し方を [診断] として表示する。
 - **AI に作らせる (1.71.0〜 標準アプリ)** (`AiMakeActivity`・`AiMake`・`AiCheck`・`AiApk`) — デスクトップの「AI に作らせる」・
-  コマンドプロンプトの「AIに作らせる」。**APK・Belf・Gelf・Self・EXE・FApp・HTML・拡張 HTML・MS-DOS** などから選び、作りたいものを書いて (「例」から選んでもよい)
+  コマンドプロンプトの「AIに作らせる」。**APK・Belf・Gelf・Self・Mach-O・EXE・FApp・HTML・拡張 HTML・MS-DOS** などから選び、作りたいものを書いて (「例」から選んでもよい)
   「指示をコピー」(か「AI アプリへ送る」) → コードを実行できる AI (ChatGPT・Claude・Gemini など) に貼る →
   **AI が自分の環境でビルドして、できあがったファイルを渡す** → 「できたファイルを選ぶ」(か、AI のアプリの「共有」で
   「Bionic Runner で開く (AI が作ったもの)」) で開く。AI はこのアプリに入っていない (コピーと貼り付けで使う) ので、
@@ -476,6 +477,10 @@ APK もインストールできるアプリ。
     - **Self・Self32 (2.10.0〜)**: 独自の CPU (SPR64・SPR32) は AI の環境ではビルドできないので、C のソース `main.c` 1 つを
       もらい、この端末の上で `mkexe -t spr64` (`spr32`) で `.Self` (`.Self32`) にする。TCC で通る C99・bionic の libc と
       libm だけ・データの形・遅さを指示に書く。SPR32 は 32bit を動かせる端末だけ
+    - **Mach-O (2.11.0〜)**: Mac (Apple シリコン・arm64) のコマンドのプログラム。AI に `zig cc -target aarch64-macos`
+      (`pip install ziglang`。本物の Mac は要らない) でビルドしてもらい、自作のローダー (libmachorun.so) で動かす。
+      C・C++ (例外・標準ライブラリも)。使える部品 (libSystem・libc++・libz と、一部だけの CoreFoundation・CommonCrypto など) を
+      指示に書く。届いたものは CPU (arm64・arm64e・x86_64)・種類・入っていない部品を確かめる
     - **HTML・拡張 HTML (2.10.0〜)**: 1 つの `.html`・`.bhtml` をもらい、`ai/名前/` に置いてゲームモードで開く。下のボタンが
       keydown・keyup で届くこと・保存とファイルの選択とダウンロード・`<localbase>` (pass・rule・`localbase.send/on/onPeer`。
       近くの人と遊ぶものを頼まれたときだけ使う)、拡張 HTML では大きな数の書き方と道具 (`bigFormat`・`big.cost` など) を指示に書く

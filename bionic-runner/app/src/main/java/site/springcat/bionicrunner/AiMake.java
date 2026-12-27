@@ -46,6 +46,7 @@ final class AiMake {
         APK("apk", "APK (Android アプリ)", "index.html"),
         BELF("Belf", "Belf (Android 用の実行ファイル)", "main.c"),
         GELF("Gelf", "Gelf (Linux・glibc 用の実行ファイル)", "main.c"),
+        MACHO("macho", "Mach-O (Mac・Apple シリコンのプログラム)", "main.c"),
         SELF("Self", "Self (独自の CPU「SPR64」の実行ファイル)", "main.c"),
         SELF32("Self32", "Self32 (独自の CPU「SPR32」・32bit の実行ファイル)", "main.c"),
         EXE("exe", "EXE (Windows のプログラム)", "main.c"),
@@ -156,6 +157,8 @@ final class AiMake {
                         + "「Self (SPR64)」を選んでください";
             case HTML:
                 return null;
+            case MACHO:
+                return MachORun.available(c) ? null : "この端末は arm64 ではないので、Mac のプログラムを動かせません (64bit の ARM 端末だけ)";
             case BHTML:
                 return BigJs.enabled(c) ? null : BigJs.NOT_INSTALLED;
             default:
@@ -286,6 +289,27 @@ final class AiMake {
                         + "glibc 2.41 より新しい関数は使わない\n"
                         + pageRule + term
                         + "- /etc/resolv.conf が無いので、名前解決 (DNS) はできない\n";
+            case MACHO:
+                return intro + "Mac (Apple シリコン) のコマンドのプログラム (Mach-O の実行ファイル) を作って、ファイルで渡してください。"
+                        + "Android の端末の上で、アプリ「Bionic Runner」が自作のローダーで動かします (この端末と Apple シリコンの Mac は "
+                        + "CPU が同じなので機械語はそのまま動き、Mac の libSystem の関数 (printf・malloc・open など) を Android の同じ働きの"
+                        + "関数につなぎます。本物の Mac は要りません)。\n\n" + head + how
+                        + "# 条件\n"
+                        + "- ファイル名: " + n + " (拡張子なし)。形式は Mach-O の 64bit の実行ファイル (MH_EXECUTE)、CPU は arm64 "
+                        + "(file コマンドで「Mach-O 64-bit executable arm64」)。arm64e・x86_64 (Intel Mac) だけのものは動かない。"
+                        + "ユニバーサル (fat) なら arm64 を入れる\n"
+                        + "- 作り方の例 (Mac が無くてよい): pip install ziglang して python -m ziglang cc -target aarch64-macos -O2 -o "
+                        + n + " main.c (C++ なら python -m ziglang c++ -target aarch64-macos)。zig は Mac 用のリンクと署名 (ad-hoc) まで"
+                        + "自分でする。Mac の SDK があれば clang -arch arm64 でもよい\n"
+                        + "- 言語は C か C++ (C++ の例外・標準ライブラリも使える)。Go・Rust・Swift は使わない\n"
+                        + "- 使ってよい Mac の部品: libSystem (C の標準ライブラリ・POSIX・pthread・socket・GCD の一部)・libc++・libz。"
+                        + "CoreFoundation・Security (乱数)・CommonCrypto (MD5・SHA・HMAC)・CoreGraphics・CoreText・ImageIO は、"
+                        + "よく使う関数の一部だけ。ほかのフレームワーク (Metal・AVFoundation・UIKit・SwiftUI など) は使わない "
+                        + "(入っていない関数を呼ぶと「未対応の Mac の関数」と出て止まる)。Mac の SDK が使えて Objective-C で書くなら、"
+                        + "Foundation と AppKit の一部 (NSWindow・NSView の drawRect:・NSButton・NSTextField・NSTimer など。nib・storyboard は不可) "
+                        + "も使える\n"
+                        + term
+                        + "- /System・/Library・~/Library などの Mac の場所は無い。設定やデータは HOME の下に書く\n";
             case SELF:
             case SELF32: {
                 boolean b32 = k == Kind.SELF32;
@@ -529,6 +553,12 @@ final class AiMake {
                         {"sysinfo", "CPU の数・メモリの量・動いている時間 (/proc から読む) を見やすく出すコマンド"},
                         {"keisan", "1 行ずつ式 (例: (1+2)*3) を読んで計算するコマンド。exit で終わる"},
                 };
+            case MACHO:
+                return new String[][]{
+                        {"hello", "名前を聞いて、あいさつと今の日時を出すコマンド"},
+                        {"wordcount", "テキストファイルの行数・単語数・文字数 (日本語も 1 文字) を数える。C++ の map で多い単語も出す"},
+                        {"sha", "ファイルの SHA-256 と MD5 を出すコマンド (CommonCrypto を使う)"},
+                };
             case SELF:
             case SELF32:
                 return new String[][]{
@@ -623,6 +653,9 @@ final class AiMake {
                         : "- 通信 (socket・getaddrinfo) は Android の DNS で使える\n")
                         + "\n" + answer;
             }
+            case MACHO:
+                // Mach-O はこの端末の上ではビルドできないので、できあがったファイルを作ってもらう
+                return filePrompt(c, k, name, request);
             case SELF:
             case SELF32: {
                 String cpu = k == Kind.SELF32 ? "SPR32" : "SPR64";
@@ -744,6 +777,9 @@ final class AiMake {
             case SELF:
             case SELF32:
                 return makeElf(c, k, n, d, log);
+            case MACHO:
+                throw new IOException("Mac のプログラム (Mach-O) は、この端末の上ではビルドできません。"
+                        + "AI に、zig cc -target aarch64-macos でビルドしたファイルを作ってもらってください");
             case HTML:
             case BHTML: {
                 // ページはそのまま動かす (作るのは名前を付けて置くだけ)

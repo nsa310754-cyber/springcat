@@ -81,71 +81,129 @@ static void va_from_mac(va_list *out, void *p) {
     out->__stack = p;
 }
 
+/* ------------------------------------------------------------------ 書式の違い (long double)
+ * Mac の arm64 の long double は double と同じ 8 バイト。Android の arm64 は 16 バイトなので、%Lf などを
+ * そのまま渡すと違う数になる (scanf では書きすぎる)。printf の形は L を外し、scanf の形は l (double) にする */
+static const char *mac_fmt(const char *fmt, int scan, char **to_free) {
+    *to_free = NULL;
+    if (!fmt || !strchr(fmt, 'L')) return fmt;
+    size_t n = strlen(fmt);
+    char *o = malloc(n + 1);
+    if (!o) return fmt;
+    size_t j = 0;
+    for (size_t i = 0; i < n; ) {
+        if (fmt[i] != '%') { o[j++] = fmt[i++]; continue; }
+        o[j++] = fmt[i++];
+        if (i < n && fmt[i] == '%') { o[j++] = fmt[i++]; continue; }
+        while (i < n && strchr("-+ #0'123456789.*$", fmt[i])) o[j++] = fmt[i++];
+        if (i + 1 < n && fmt[i] == 'L' && strchr("aAeEfFgG", fmt[i + 1])) {
+            if (scan) o[j++] = 'l';
+            i++;
+        }
+    }
+    o[j] = 0;
+    *to_free = o;
+    return o;
+}
+#define MACFMT(scan) char *fmt_free_; fmt = mac_fmt(fmt, scan, &fmt_free_)
+#define MACFMT_END free(fmt_free_)
+
 /* ------------------------------------------------------------------ stdio の包み */
 
-#define VSHIM_FMT(name, call)                                   \
+#define VSHIM_FMT(name, call, SCAN)                                 \
     static int sh_##name(const char *fmt, ...) {                 \
-        va_list ap; va_start(ap, fmt); VA_MAC(ap);               \
-        int r = call; va_end(ap); return r;                      \
+        va_list ap; MACFMT(SCAN); va_start(ap, fmt); VA_MAC(ap); \
+        int r = call; va_end(ap); MACFMT_END; return r;          \
     }
 
-VSHIM_FMT(printf, vprintf(fmt, ap))
-VSHIM_FMT(scanf, vscanf(fmt, ap))
+VSHIM_FMT(printf, vprintf(fmt, ap), 0)
+VSHIM_FMT(scanf, vscanf(fmt, ap), 1)
 
 static int sh_fprintf(FILE *f, const char *fmt, ...) {
+    MACFMT(0);
     va_list ap; va_start(ap, fmt); VA_MAC(ap);
-    int r = vfprintf(f, fmt, ap); va_end(ap); return r;
+    int r = vfprintf(f, fmt, ap); va_end(ap); MACFMT_END; return r;
 }
 static int sh_sprintf(char *s, const char *fmt, ...) {
+    MACFMT(0);
     va_list ap; va_start(ap, fmt); VA_MAC(ap);
-    int r = vsprintf(s, fmt, ap); va_end(ap); return r;
+    int r = vsprintf(s, fmt, ap); va_end(ap); MACFMT_END; return r;
 }
 static int sh_snprintf(char *s, size_t n, const char *fmt, ...) {
+    MACFMT(0);
     va_list ap; va_start(ap, fmt); VA_MAC(ap);
-    int r = vsnprintf(s, n, fmt, ap); va_end(ap); return r;
+    int r = vsnprintf(s, n, fmt, ap); va_end(ap); MACFMT_END; return r;
 }
 static int sh_asprintf(char **s, const char *fmt, ...) {
+    MACFMT(0);
     va_list ap; va_start(ap, fmt); VA_MAC(ap);
-    int r = vasprintf(s, fmt, ap); va_end(ap); return r;
+    int r = vasprintf(s, fmt, ap); va_end(ap); MACFMT_END; return r;
 }
 static int sh_dprintf(int fd, const char *fmt, ...) {
+    MACFMT(0);
     va_list ap; va_start(ap, fmt); VA_MAC(ap);
-    int r = vdprintf(fd, fmt, ap); va_end(ap); return r;
+    int r = vdprintf(fd, fmt, ap); va_end(ap); MACFMT_END; return r;
 }
 static int sh_sscanf(const char *s, const char *fmt, ...) {
+    MACFMT(1);
     va_list ap; va_start(ap, fmt); VA_MAC(ap);
-    int r = vsscanf(s, fmt, ap); va_end(ap); return r;
+    int r = vsscanf(s, fmt, ap); va_end(ap); MACFMT_END; return r;
 }
 static int sh_fscanf(FILE *f, const char *fmt, ...) {
+    MACFMT(1);
     va_list ap; va_start(ap, fmt); VA_MAC(ap);
-    int r = vfscanf(f, fmt, ap); va_end(ap); return r;
+    int r = vfscanf(f, fmt, ap); va_end(ap); MACFMT_END; return r;
 }
+static int sh_snprintf_l(char *s, size_t n, void *l, const char *fmt, ...) {
+    MACFMT(0);
+    (void)l; va_list ap; va_start(ap, fmt); VA_MAC(ap);
+    int r = vsnprintf(s, n, fmt, ap); va_end(ap); MACFMT_END; return r;
+}
+static int sh_asprintf_l(char **s, void *l, const char *fmt, ...) {
+    MACFMT(0);
+    (void)l; va_list ap; va_start(ap, fmt); VA_MAC(ap);
+    int r = vasprintf(s, fmt, ap); va_end(ap); MACFMT_END; return r;
+}
+static int sh_sscanf_l(const char *s, void *l, const char *fmt, ...) {
+    MACFMT(1);
+    (void)l; va_list ap; va_start(ap, fmt); VA_MAC(ap);
+    int r = vsscanf(s, fmt, ap); va_end(ap); MACFMT_END; return r;
+}
+static int sh_swprintf(wchar_t *s, size_t n, const wchar_t *fmt, ...) {
+    va_list ap; va_start(ap, fmt); VA_MAC(ap);
+    int r = vswprintf(s, n, fmt, ap); va_end(ap); return r;
+}
+
 /* va_list を受け取るもの (Mac の va_list はポインタ) */
-static int sh_vprintf(const char *fmt, void *m) { va_list ap; va_from_mac(&ap, m); return vprintf(fmt, ap); }
-static int sh_vfprintf(FILE *f, const char *fmt, void *m) { va_list ap; va_from_mac(&ap, m); return vfprintf(f, fmt, ap); }
-static int sh_vsprintf(char *s, const char *fmt, void *m) { va_list ap; va_from_mac(&ap, m); return vsprintf(s, fmt, ap); }
-static int sh_vsnprintf(char *s, size_t n, const char *fmt, void *m) { va_list ap; va_from_mac(&ap, m); return vsnprintf(s, n, fmt, ap); }
-static int sh_vasprintf(char **s, const char *fmt, void *m) { va_list ap; va_from_mac(&ap, m); return vasprintf(s, fmt, ap); }
-static int sh_vsscanf(const char *s, const char *fmt, void *m) { va_list ap; va_from_mac(&ap, m); return vsscanf(s, fmt, ap); }
-static int sh_vfscanf(FILE *f, const char *fmt, void *m) { va_list ap; va_from_mac(&ap, m); return vfscanf(f, fmt, ap); }
+static int sh_vprintf(const char *fmt, void *m) { MACFMT(0); va_list ap; va_from_mac(&ap, m); int r_ = vprintf(fmt, ap); MACFMT_END; return r_; }
+static int sh_vfprintf(FILE *f, const char *fmt, void *m) { MACFMT(0); va_list ap; va_from_mac(&ap, m); int r_ = vfprintf(f, fmt, ap); MACFMT_END; return r_; }
+static int sh_vsprintf(char *s, const char *fmt, void *m) { MACFMT(0); va_list ap; va_from_mac(&ap, m); int r_ = vsprintf(s, fmt, ap); MACFMT_END; return r_; }
+static int sh_vsnprintf(char *s, size_t n, const char *fmt, void *m) { MACFMT(0); va_list ap; va_from_mac(&ap, m); int r_ = vsnprintf(s, n, fmt, ap); MACFMT_END; return r_; }
+static int sh_vasprintf(char **s, const char *fmt, void *m) { MACFMT(0); va_list ap; va_from_mac(&ap, m); int r_ = vasprintf(s, fmt, ap); MACFMT_END; return r_; }
+static int sh_vsscanf(const char *s, const char *fmt, void *m) { MACFMT(1); va_list ap; va_from_mac(&ap, m); int r_ = vsscanf(s, fmt, ap); MACFMT_END; return r_; }
+static int sh_vfscanf(FILE *f, const char *fmt, void *m) { MACFMT(1); va_list ap; va_from_mac(&ap, m); int r_ = vfscanf(f, fmt, ap); MACFMT_END; return r_; }
 
 /* _FORTIFY_SOURCE の形 (Mac の Xcode は最初から使う) */
 static int sh_sprintf_chk(char *s, int flag, size_t slen, const char *fmt, ...) {
+    MACFMT(0);
     (void) flag;
     va_list ap; va_start(ap, fmt); VA_MAC(ap);
     int r = slen == (size_t) -1 ? vsprintf(s, fmt, ap) : vsnprintf(s, slen, fmt, ap);
-    va_end(ap); return r;
+    va_end(ap); MACFMT_END; return r;
 }
 static int sh_snprintf_chk(char *s, size_t n, int flag, size_t slen, const char *fmt, ...) {
+    MACFMT(0);
     (void) flag; (void) slen;
     va_list ap; va_start(ap, fmt); VA_MAC(ap);
-    int r = vsnprintf(s, n, fmt, ap); va_end(ap); return r;
+    int r = vsnprintf(s, n, fmt, ap); va_end(ap); MACFMT_END; return r;
 }
 static int sh_vsprintf_chk(char *s, int flag, size_t slen, const char *fmt, void *m) {
+    MACFMT(0);
     (void) flag; va_list ap; va_from_mac(&ap, m);
-    return slen == (size_t) -1 ? vsprintf(s, fmt, ap) : vsnprintf(s, slen, fmt, ap);
+    int r_ = slen == (size_t) -1 ? vsprintf(s, fmt, ap) : vsnprintf(s, slen, fmt, ap); MACFMT_END; return r_;
 }
 static int sh_vsnprintf_chk(char *s, size_t n, int flag, size_t slen, const char *fmt, void *m) {
+    MACFMT(0);
     (void) flag; (void) slen; va_list ap; va_from_mac(&ap, m); return vsnprintf(s, n, fmt, ap);
 }
 static void chk_fail(void) {
@@ -291,6 +349,14 @@ static uint64_t sh_mach_absolute_time(void) {
     return (uint64_t) t.tv_sec * 1000000000ULL + (uint64_t) t.tv_nsec;
 }
 static int sh_mach_timebase_info(uint32_t *i) { i[0] = 1; i[1] = 1; return 0; }
+/* スレッドの番号 (Mac の mach のスレッドの番号の代わりに、Linux のスレッドの番号を使う)。
+ * zig c++ などが中に入れる libc++ が、スレッドの id を取るのに使う */
+static unsigned sh_pthread_mach_thread_np(pthread_t t) { return (unsigned)pthread_gettid_np(t); }
+static int sh_pthread_threadid_np(pthread_t t, uint64_t *id) {
+    if (!id) return EINVAL;
+    *id = (uint64_t)pthread_gettid_np(t ? t : pthread_self());
+    return 0;
+}
 
 /* mmap のフラグ (MAP_ANON が違う) */
 static void *sh_mmap(void *a, size_t n, int prot, int fl, int fd, off_t off) {
@@ -337,6 +403,69 @@ static unsigned long sh_maskrune(int c, unsigned long m) { return (c >= 0 && c <
 static int sh_tolower_rune(int c) { return (c >= 0 && c < 256) ? mac_rune.maplower[c] : c; }
 static int sh_toupper_rune(int c) { return (c >= 0 && c < 256) ? mac_rune.mapupper[c] : c; }
 static int sh_istype(int c, unsigned long m) { return sh_maskrune(c, m) != 0; }
+
+/* ------------------------------------------------------------------ 地域の設定付きの関数 (…_l)
+ * Mac の libc++ (zig c++ などが中に入れるもの) が使う。地域の設定は 1 つ (UTF-8) だけなので、設定は無視して
+ * ふつうの関数を呼ぶ。newlocale は、空でない印を返すだけ */
+static int mac_locale_mark;
+static void *sh_newlocale(int mask, const char *name, void *base) { (void)mask; (void)name; (void)base; return &mac_locale_mark; }
+static void sh_freelocale(void *l) { (void)l; }
+static void *sh_uselocale(void *l) { (void)l; return &mac_locale_mark; }
+static unsigned long sh_maskrune_l(int c, unsigned long m, void *l) { (void)l; return sh_maskrune(c, m); }
+static int sh_tolower_l(int c, void *l) { (void)l; return sh_tolower_rune(c); }
+static int sh_toupper_l(int c, void *l) { (void)l; return sh_toupper_rune(c); }
+static int sh_mb_cur_max(void) { return (int)MB_CUR_MAX; }
+static int sh_mb_cur_max_l(void *l) { (void)l; return (int)MB_CUR_MAX; }
+static int sh_mbtowc_l(wchar_t *w, const char *s, size_t n, void *l) { (void)l; return mbtowc(w, s, n); }
+static size_t sh_mbrtowc_l(wchar_t *w, const char *s, size_t n, mbstate_t *ps, void *l) { (void)l; return mbrtowc(w, s, n, ps); }
+static size_t sh_mbrlen_l(const char *s, size_t n, mbstate_t *ps, void *l) { (void)l; return mbrlen(s, n, ps); }
+static size_t sh_mbsrtowcs_l(wchar_t *d, const char **s, size_t n, mbstate_t *ps, void *l) { (void)l; return mbsrtowcs(d, s, n, ps); }
+static size_t sh_mbsnrtowcs_l(wchar_t *d, const char **s, size_t m, size_t n, mbstate_t *ps, void *l) { (void)l; return mbsnrtowcs(d, s, m, n, ps); }
+static size_t sh_wcrtomb_l(char *s, wchar_t w, mbstate_t *ps, void *l) { (void)l; return wcrtomb(s, w, ps); }
+static size_t sh_wcsnrtombs_l(char *d, const wchar_t **s, size_t m, size_t n, mbstate_t *ps, void *l) { (void)l; return wcsnrtombs(d, s, m, n, ps); }
+static wint_t sh_btowc_l(int c, void *l) { (void)l; return btowc(c); }
+static int sh_wctob_l(wint_t c, void *l) { (void)l; return wctob(c); }
+/* Mac の arm64 の long double は double と同じ (Android の arm64 は 128bit) なので、strtod で読む */
+static double sh_strtold(const char *s, char **e) { return strtod(s, e); }
+static double sh_wcstold(const wchar_t *s, wchar_t **e) { return wcstod(s, e); }
+static double sh_strtod_l(const char *s, char **e, void *l) { (void)l; return strtod(s, e); }
+static float sh_strtof_l(const char *s, char **e, void *l) { (void)l; return strtof(s, e); }
+static int sh_strcoll_l(const char *a, const char *b, void *l) { (void)l; return strcoll(a, b); }
+static size_t sh_strxfrm_l(char *d, const char *s, size_t n, void *l) { (void)l; return strxfrm(d, s, n); }
+static int sh_wcscoll_l(const wchar_t *a, const wchar_t *b, void *l) { (void)l; return wcscoll(a, b); }
+static size_t sh_wcsxfrm_l(wchar_t *d, const wchar_t *s, size_t n, void *l) { (void)l; return wcsxfrm(d, s, n); }
+static size_t sh_strftime_l(char *s, size_t n, const char *f, const struct tm *t, void *l) { (void)l; return strftime(s, n, f, t); }
+static struct lconv *sh_localeconv_l(void *l) { (void)l; return localeconv(); }
+/* aligned_alloc は Android 9 からなので、memalign で代える */
+static void *sh_aligned_alloc(size_t a, size_t n) { return memalign(a, n); }
+/* メッセージの一覧 (catopen) は無い: いつも「開けない」にして、渡された文をそのまま返す */
+static void *sh_catopen(const char *n, int f) { (void)n; (void)f; errno = ENOENT; return (void *)-1; }
+static char *sh_catgets(void *c, int set, int num, const char *d) { (void)c; (void)set; (void)num; return (char *)d; }
+static int sh_catclose(void *c) { (void)c; return 0; }
+/* dlopen・dlsym: Mac のプログラムが自分の部品 (libSystem など) の関数を名前で探すとき。ローダーの表から探す
+ * (Mac の名前は先頭に _ が付く)。ほかのファイル (.dylib) は読み込めない */
+static void *lookup(const char *name, int *found);
+static int mac_dl_mark;
+static const char *mac_dl_error;
+static void *sh_dlopen(const char *path, int mode) {
+    (void)mode;
+    if (path == NULL || strncmp(path, "/usr/lib/libSystem", 18) == 0 || strncmp(path, "/usr/lib/libc++", 15) == 0) return &mac_dl_mark;
+    mac_dl_error = "machorun: Mac のライブラリ (.dylib) は読み込めません";
+    return NULL;
+}
+static void *sh_dlsym(void *h, const char *name) {
+    (void)h;
+    char buf[512];
+    int found = 0;
+    if (!name || strlen(name) + 2 > sizeof(buf)) return NULL;
+    buf[0] = '_';
+    strcpy(buf + 1, name);
+    void *p = lookup(buf, &found);
+    if (!found) { mac_dl_error = "machorun: その関数はありません"; return NULL; }
+    return p;
+}
+static int sh_dlclose(void *h) { (void)h; return 0; }
+static char *sh_dlerror(void) { const char *e = mac_dl_error; mac_dl_error = NULL; return (char *)e; }
 
 /* ------------------------------------------------------------------ そのほか */
 
@@ -483,7 +612,7 @@ static struct sym syms[] = {
     S("___stack_chk_guard", &mac_stack_guard), S("___stack_chk_fail", sh_stack_chk_fail),
     /* 数・変換 */
     F(atoi), F(atol), F(atoll), F(atof), F(strtol), F(strtoul), F(strtoll), F(strtoull), F(strtod), F(strtof),
-    F(strtold), F(strtoimax), F(strtoumax), F(abs), F(labs), F(llabs), F(div), F(ldiv),
+    S("_strtold", sh_strtold), F(strtoimax), F(strtoumax), F(abs), F(labs), F(llabs), F(div), F(ldiv),
     F(rand), F(srand), F(random), F(srandom), F(rand_r), F(drand48), F(srand48), F(lrand48),
     F(arc4random), F(arc4random_uniform), F(arc4random_buf), F(qsort), F(bsearch),
     F(toupper), F(tolower), F(isalpha), F(isdigit), F(isalnum), F(isspace), F(isupper), F(islower), F(isxdigit),
@@ -537,6 +666,24 @@ static struct sym syms[] = {
     S("_pthread_cond_wait", sh_cond_wait), S("_pthread_cond_signal", sh_cond_signal),
     S("_pthread_cond_broadcast", sh_cond_broadcast), S("_pthread_once", sh_pthread_once),
     F(pthread_key_create), F(pthread_getspecific), F(pthread_setspecific), F(sched_yield),
+    S("_pthread_mach_thread_np", sh_pthread_mach_thread_np), S("_pthread_threadid_np", sh_pthread_threadid_np),
+    /* 地域の設定付き (…_l)・ワイド文字の残り (zig c++ などの libc++ が使う) */
+    S("_newlocale", sh_newlocale), S("_freelocale", sh_freelocale), S("_uselocale", sh_uselocale),
+    S("___maskrune_l", sh_maskrune_l), S("____tolower_l", sh_tolower_l), S("____toupper_l", sh_toupper_l),
+    S("____mb_cur_max", sh_mb_cur_max), S("____mb_cur_max_l", sh_mb_cur_max_l),
+    S("_mbtowc_l", sh_mbtowc_l), S("_mbrtowc_l", sh_mbrtowc_l), S("_mbrlen_l", sh_mbrlen_l),
+    S("_mbsrtowcs_l", sh_mbsrtowcs_l), S("_mbsnrtowcs_l", sh_mbsnrtowcs_l), S("_wcrtomb_l", sh_wcrtomb_l),
+    S("_wcsnrtombs_l", sh_wcsnrtombs_l), S("_btowc_l", sh_btowc_l), S("_wctob_l", sh_wctob_l),
+    S("_strtod_l", sh_strtod_l), S("_strtof_l", sh_strtof_l), S("_strtold_l", sh_strtod_l),
+    S("_strcoll_l", sh_strcoll_l), S("_strxfrm_l", sh_strxfrm_l), S("_wcscoll_l", sh_wcscoll_l),
+    S("_wcsxfrm_l", sh_wcsxfrm_l), S("_strftime_l", sh_strftime_l), S("_localeconv_l", sh_localeconv_l),
+    S("_snprintf_l", sh_snprintf_l), S("_asprintf_l", sh_asprintf_l), S("_sscanf_l", sh_sscanf_l),
+    S("_swprintf", sh_swprintf), S("_wcstold", sh_wcstold), F(wcstof), F(wcstoll), F(wcstoul), F(wcstoull),
+    F(fputwc), F(getwc), F(ungetwc), F(btowc), F(wctob), F(mbrlen), F(mbsrtowcs), F(mbsnrtowcs), F(wcsnrtombs),
+    F(strcoll), F(strxfrm), F(wcscoll), F(wcsxfrm), F(localeconv),
+    S("_aligned_alloc", sh_aligned_alloc), S("_catopen", sh_catopen), S("_catgets", sh_catgets),
+    S("_catclose", sh_catclose), S("_dlopen", sh_dlopen), S("_dlsym", sh_dlsym), S("_dlclose", sh_dlclose),
+    S("_dlerror", sh_dlerror),
 };
 
 static void *lookup(const char *name, int *found) {

@@ -34,7 +34,7 @@ import java.util.zip.ZipFile;
  */
 final class AiCheck {
 
-    enum Type { APK, ZIP, ELF, EXE, SCRIPT, HTML, C_SOURCE, TEXT, UNKNOWN, FAPP, DOS, ASM_SOURCE }
+    enum Type { APK, ZIP, ELF, EXE, SCRIPT, HTML, C_SOURCE, TEXT, UNKNOWN, FAPP, DOS, ASM_SOURCE, MACHO }
 
     /** ソースとして読み込む大きさの上限 */
     static final int MAX_TEXT = 4 * 1024 * 1024;
@@ -113,6 +113,8 @@ final class AiCheck {
             zip(f, r, abis);
         } else if (h.length >= 4 && h[0] == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F') {
             elf(f, r, abis, pageSize, root);
+        } else if (MachORun.looksLike(f)) {
+            macho(f, r);
         } else if (h.length >= 2 && (h[0] == 'M' && h[1] == 'Z' || h[0] == 'Z' && h[1] == 'M') && ExtraRunners.isDosExe(f)) {
             r.type = Type.DOS;
             r.kind = AiMake.Kind.DOS;
@@ -420,6 +422,26 @@ final class AiCheck {
     private static String archHint(String primaryAbi) {
         String a = AiMake.arch(primaryAbi);
         return a == null ? "この端末の CPU 用に作り直してほしい" : a + " (" + primaryAbi + ") 用に作り直してほしい";
+    }
+
+    // ------------------------------------------------------------------ Mac の Mach-O
+
+    private static void macho(File f, Result r) {
+        r.type = Type.MACHO;
+        MachORun.Info in = MachORun.probe(f);
+        r.what = "Mac のプログラム (Mach-O・" + String.join("・", in.cpus) + (in.type.isEmpty() ? "" : "・" + in.type) + ")";
+        if (in.problem != null) {
+            r.problems.add(in.problem + "。Apple シリコン (arm64) 用の実行ファイルとして作り直してほしい (例: zig cc -target aarch64-macos)");
+            return;
+        }
+        r.kind = AiMake.Kind.MACHO;
+        java.util.List<String> extra = MachORun.extraLibs(in);
+        if (!extra.isEmpty()) {
+            r.problems.add("Bionic Runner に入っていない Mac の部品 (" + String.join("・", extra) + ") を使っています。"
+                    + "その部品の関数を呼ぶと止まります。libSystem・libc++・libz と、指示に書いた部品だけで作り直してほしい");
+        }
+        java.util.List<String> part = MachORun.partLibs(in);
+        if (!part.isEmpty()) r.notes.add(String.join("・", part) + " は、よく使う関数の一部だけ入っています (入っていない関数を使うと止まります)");
     }
 
     // ------------------------------------------------------------------ Windows の exe
