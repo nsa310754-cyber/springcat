@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>localbase 受信</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; background: #052e16; color: #dcfce7; }
+  #log { margin-top: 12px; white-space: pre-wrap; font-size: 18px; }
+</style>
+</head>
+<body>
+<localbase>
+pass: 123456
+rule {}
+</localbase>
+<h1>受信用</h1>
+<p id="peers">相手を探しています…</p>
+<div id="log"></div>
+<script>
+  const log = m => { document.getElementById("log").textContent += m + "\n"; };
+  localbase.onPeer(p => {
+    document.getElementById("peers").textContent = "つながっている相手: " + p.count + " 台";
+    log((p.joined ? "つながりました: " : "切れました: ") + p.id);
+  });
+  localbase.on("chat", (data, from) => {
+    log("受信 (" + from + "): " + data.text);
+    // 届いたことを送り返す (受信用のページからも送れる)
+    localbase.send("reply", { text: "「" + data.text + "」を受け取りました" });
+  });
+</script>
+</body>
+</html>

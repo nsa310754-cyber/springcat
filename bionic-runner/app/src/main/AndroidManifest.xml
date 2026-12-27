@@ -32,6 +32,8 @@
         tools:ignore="ProtectedPermissions" />
     <!-- Wi-Fi の接続速度を返すため (br net) -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- <localbase>: 近くの端末を探す合図 (Wi‑Fi・テザリングのブロードキャスト) を受け取るため -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- root が無いときのアプリの終了 (裏で動いている分だけ) -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
 

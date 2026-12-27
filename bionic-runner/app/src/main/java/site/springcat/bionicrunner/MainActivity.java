@@ -379,6 +379,10 @@ public class MainActivity extends Activity {
             webRun.destroy();
             webRun = null;
         }
+        if (webRunLocal != null) {
+            webRunLocal.stop();
+            webRunLocal = null;
+        }
         super.onDestroy();
     }
 
@@ -2313,6 +2317,8 @@ public class MainActivity extends Activity {
     /** 実行モードで動かしている HTML / JavaScript / TypeScript (画面には出さないブラウザ部品) */
     private android.webkit.WebView webRun;
     private Runnable webRunTimeout;
+    /** 実行モードのページに <localbase> があるときの、近くの端末との通信 (無ければ null) */
+    private LocalBase webRunLocal;
     /** 実行モードの制限時間。終わらないプログラム (ゲームなど) を動かしたままにしないため */
     private static final int WEB_RUN_LIMIT_MS = 30_000;
 
@@ -2447,7 +2453,7 @@ public class MainActivity extends Activity {
         webRunTimeout = () -> stopWebRun(124, "30 秒たっても終わらないので止めました"
                 + " (動き続けるプログラムはゲームモードで実行してください)");
         ui.postDelayed(webRunTimeout, WEB_RUN_LIMIT_MS);
-        RunBridge.load(web, bridge, new File(origin).getParentFile());
+        webRunLocal = RunBridge.load(web, bridge, new File(origin).getParentFile());
     }
 
     private void stopWebRun(int code, String why) {
@@ -2455,6 +2461,10 @@ public class MainActivity extends Activity {
         if (web == null) return;
         webRun = null;
         ui.removeCallbacks(webRunTimeout);
+        if (webRunLocal != null) {
+            webRunLocal.stop();
+            webRunLocal = null;
+        }
         web.stopLoading();
         web.destroy();
         // 出力の最後が改行で終わっていなくても、終了コードは行の頭に出す

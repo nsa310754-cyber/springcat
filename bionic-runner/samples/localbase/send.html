@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>localbase 送信</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; background: #0f172a; color: #e2e8f0; }
+  input, button { font-size: 18px; padding: 8px; border-radius: 8px; }
+  #log { margin-top: 12px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<localbase>
+pass: 123456
+rule {}
+</localbase>
+<h1>送信用</h1>
+<p id="peers">相手を探しています…</p>
+<input id="text" placeholder="送る文字">
+<button id="send">送る</button>
+<div id="log"></div>
+<script>
+  const log = m => { document.getElementById("log").textContent += m + "\n"; };
+  localbase.onPeer(p => {
+    document.getElementById("peers").textContent = "つながっている相手: " + p.count + " 台";
+    log((p.joined ? "つながりました: " : "切れました: ") + p.id);
+  });
+  // 受信用のページから返事が来たら表示する
+  localbase.on("reply", (data, from) => log("返事 (" + from + "): " + data.text));
+  document.getElementById("send").onclick = () => {
+    const text = document.getElementById("text").value;
+    const n = localbase.send("chat", { text: text, at: Date.now() });
+    log(n ? "送りました (" + n + " 台): " + text : "まだ誰ともつながっていません");
+  };
+</script>
+</body>
+</html>

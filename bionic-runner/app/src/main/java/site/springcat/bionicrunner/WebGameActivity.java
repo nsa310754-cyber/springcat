@@ -30,6 +30,8 @@ public class WebGameActivity extends Activity {
     static final int MAX_SOURCE = 8 * 1024 * 1024;
 
     private WebView web;
+    /** ページに <localbase> があるときの、近くの端末との通信 (無ければ null) */
+    private LocalBase local;
     private WebFiles files;
 
     @Override
@@ -99,7 +101,7 @@ public class WebGameActivity extends Activity {
                         + k.code + "'," + k.keyCode + ")", null), close));
         setContentView(col);
         setTitle(new File(origin).getName());
-        RunBridge.load(web, bridge, new File(origin).getParentFile());
+        local = RunBridge.load(web, bridge, new File(origin).getParentFile());
     }
 
     static String readText(File f) throws IOException {
@@ -127,6 +129,11 @@ public class WebGameActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        // <localbase> の通信は、ページを閉じたら止める
+        if (local != null) {
+            local.stop();
+            local = null;
+        }
         if (web != null) {
             ((ViewGroup) web.getParent()).removeView(web);
             web.destroy();

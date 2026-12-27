@@ -108,6 +108,10 @@ final class RunBridge {
      * data-bignum="off" を付けたものは、そのまま (ふつうの数で) 動く
      */
     static String bigHtml(String html, java.io.File baseDir) {
+        return bigHtml(html, baseDir, "");
+    }
+
+    private static String bigHtml(String html, java.io.File baseDir, String extraTags) {
         java.util.regex.Matcher m = SCRIPT.matcher(html);
         StringBuilder out = new StringBuilder();
         int last = 0;
@@ -155,7 +159,7 @@ final class RunBridge {
         int at = -1;
         while (b.find()) at = b.start();
         page = at >= 0 ? page.substring(0, at) + run + page.substring(at) : page + run;
-        return inject(page, BIG_TAGS);
+        return inject(page, BIG_TAGS + extraTags);
     }
 
     /** ブラウザ部品を、利用者のプログラムを動かす用に設定して、窓口をつなぐ */
@@ -173,23 +177,38 @@ final class RunBridge {
     /**
      * 読み込みを始める。html は中身に補助スクリプトを差し込んで表示し、js / ts は土台のページを開く
      * (土台のページが窓口から中身を受け取って実行する)。baseDir は元のファイルがあるフォルダ。
+     * HTML に &lt;localbase&gt; があれば、近くの端末との通信 ({@link LocalBase}) をつないで返す
+     * (呼んだ側は、ページを閉じるときに stop すること)。無ければ null。
      */
-    static void load(android.webkit.WebView web, RunBridge bridge, java.io.File baseDir) {
+    static LocalBase load(android.webkit.WebView web, RunBridge bridge, java.io.File baseDir) {
+        boolean svg = bridge.name.toLowerCase(java.util.Locale.ROOT).endsWith(".svg");
+        String source = bridge.source;
+        LocalBase local = null;
+        String extra = "";
+        if (!svg && (bridge.kind.equals("bhtml") || bridge.kind.equals("html"))) {
+            LocalBaseTag tag = LocalBaseTag.find(source);
+            if (tag != null) {
+                source = tag.html; // タグの中身は画面に出さない
+                local = LocalBase.attach(web.getContext(), web, tag);
+                if (local != null) extra = local.tags();
+            }
+        }
         if (bridge.kind.equals("bhtml")) {
             String base = baseDir != null && baseDir.canRead()
                     ? android.net.Uri.fromFile(baseDir).toString() + "/" : "file:///android_asset/run/";
-            web.loadDataWithBaseURL(base, bigHtml(bridge.source, baseDir), "text/html", "UTF-8", null);
+            web.loadDataWithBaseURL(base, bigHtml(source, baseDir, extra), "text/html", "UTF-8", null);
         } else if (bridge.kind.equals("html")) {
             String base = baseDir != null && baseDir.canRead()
                     ? android.net.Uri.fromFile(baseDir).toString() + "/" : "file:///android_asset/run/";
             // SVG は絵そのものなので、HTML の中に入れて表示する
-            String html = bridge.name.toLowerCase(java.util.Locale.ROOT).endsWith(".svg")
+            String html = svg
                     ? "<!doctype html><html><head><meta charset=\"utf-8\"></head>"
-                    + "<body style=\"margin:0;background:#fff\">" + bridge.source + "</body></html>"
-                    : bridge.source;
-            web.loadDataWithBaseURL(base, inject(html), "text/html", "UTF-8", null);
+                    + "<body style=\"margin:0;background:#fff\">" + source + "</body></html>"
+                    : source;
+            web.loadDataWithBaseURL(base, inject(html, HARNESS_TAG + extra), "text/html", "UTF-8", null);
         } else {
             web.loadUrl(HOST_PAGE);
         }
+        return local;
     }
 }
