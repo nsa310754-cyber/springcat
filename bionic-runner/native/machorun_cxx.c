@@ -61,6 +61,33 @@ static const struct { const char *name; void *addr; } abi[] = {
     {"__tlv_atexit", (void *) sh_tlv_atexit},
 };
 
+#ifdef MACHORUN_STATIC
+/*
+ * C++ の関数・決まりの関数の表 (名前の順)。build-machorun-pc.sh が、中に入れた libc++・libc++abi・libunwind の
+ * 名前の一覧から machorun_static_syms.inc を作る。中身は SYM(番号, "名前") の並び
+ */
+#define SYM(n, name) extern char machorun_sym_##n __asm__(name);
+#include "machorun_static_syms.inc"
+#undef SYM
+static const struct { const char *name; void *addr; } static_syms[] = {
+#define SYM(n, name) {name, &machorun_sym_##n},
+#include "machorun_static_syms.inc"
+#undef SYM
+};
+
+static void *static_sym(const char *name) {
+    size_t lo = 0, hi = sizeof(static_syms) / sizeof(static_syms[0]);
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        int c = strcmp(static_syms[mid].name, name);
+        if (c == 0) return static_syms[mid].addr;
+        if (c < 0) lo = mid + 1;
+        else hi = mid;
+    }
+    return NULL;
+}
+#endif
+
 /* Mac の名前は、先頭に _ が 1 つ多い。中の libc++ は Mac と同じ std::__1 なので、そのほかは同じ */
 static int ndk_name(const char *mac, char *out, size_t n) {
     size_t l = strlen(mac + 1);
@@ -85,7 +112,12 @@ void *cxx_lookup(const char *name, int *found) {
     if (strncmp(name, "__Z", 3) == 0 || strncmp(name, "___cxa_", 7) == 0 || strncmp(name, "__Unwind_", 9) == 0) {
         char buf[2048];
         if (!ndk_name(name, buf, sizeof(buf))) return NULL;
+#ifdef MACHORUN_STATIC
+        /* 静的にリンクした版 (PC 版の仮想マシンの中で使う) には dlsym が無いので、ビルドのときに作った表から探す */
+        void *p = static_sym(buf);
+#else
         void *p = dlsym(RTLD_DEFAULT, buf);
+#endif
         if (p) *found = 1;
         return p;
     }

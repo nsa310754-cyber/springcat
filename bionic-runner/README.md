@@ -5,6 +5,8 @@ APK もインストールできるアプリ。
 
 ビルド済み APK: `dist/BionicRunner-2.13.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.13.0.README.txt`](dist/BionicRunner-2.13.0.README.txt))
 
+PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.0.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
+
 ## 最近の主な追加 (1.35〜2.13)
 
 | 版 | 内容 |
