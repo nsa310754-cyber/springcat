@@ -15404,9 +15404,12 @@ function _d2ItemMaxFromSnap(snap){
 function _d2Gain(ctx){
   if(!ctx || ctx.count <= 0) return 0
   const num = ctx.maxNum > 0 ? ctx.maxNum : 1
-  const pw = 1 + 0.01 * num
-  if(ctx.kind === 'bomb') return Math.pow(ctx.rad >= 2 ? 24 : 8, pw)
-  return Math.pow(Math.min(ctx.count, 50), pw)
+  // ⛏ 鉱物ノード (7×7): 指数・上限・爆弾・倍率を少しずつ上げる
+  const mn = (typeof getMineralD2GainMult === 'function')
+  const pw = 1 + (0.01 + (mn ? getMineralD2ExpBonus() : 0)) * num
+  const mult = mn ? getMineralD2GainMult() * (ctx.kind === 'item' ? getMineralD2ItemMult() : 1) : 1
+  if(ctx.kind === 'bomb') return Math.pow((ctx.rad >= 2 ? 24 : 8) * (mn ? getMineralD2BombMult() : 1), pw) * mult
+  return Math.pow(Math.min(ctx.count, mn ? getMineralD2Cap() : 50), pw) * mult
 }
 function _d2End(){
   const ctx = _d2Ctx
@@ -15531,13 +15534,135 @@ function _mineralCircled(n){
 }
 function _mineralTxt(){
   const L = {
-    ja:{ btn:'⛏️ 鉱物系', title:'⛏️ 鉱物系 (7×7)', intro:'7×7モードで得点2を伸ばすノードです。①から外側へ広がります。', node:'鉱物ノード', ring:'輪', effect:'効果', cost:'必要', soon:'準備中', close:'閉じる' },
-    en:{ btn:'⛏️ Minerals', title:'⛏️ Minerals (7×7)', intro:'Nodes that grow Score 2 in 7×7 mode. They spread outward from ①.', node:'Mineral node', ring:'Ring', effect:'Effect', cost:'Cost', soon:'Coming soon', close:'Close' },
-    ko:{ btn:'⛏️ 광물계', title:'⛏️ 광물계 (7×7)', intro:'7×7 모드에서 점수2를 늘리는 노드입니다. ①에서 바깥으로 퍼집니다.', node:'광물 노드', ring:'고리', effect:'효과', cost:'필요', soon:'준비 중', close:'닫기' },
-    zh:{ btn:'⛏️ 矿物系', title:'⛏️ 矿物系 (7×7)', intro:'在7×7模式中提升得分2的节点。从①向外扩展。', node:'矿物节点', ring:'环', effect:'效果', cost:'需要', soon:'准备中', close:'关闭' },
+    ja:{ btn:'⛏️ 鉱物系', title:'⛏️ 鉱物系 (7×7)', intro:'7×7モードで得点2を少しずつ伸ばすノードです。①から外側へ広がります。', node:'鉱物ノード', ring:'輪', effect:'効果', cost:'必要', close:'閉じる',
+         ore:'鉱石', claim:'鉱石を受け取る', claimNote:'7×7の得点2 100ごとに1鉱石', buy:'購入', owned:'購入済み', locked:'線でつながった内側のノードが必要',
+         noOre:'⛏️ 受け取れる鉱石がありません。\n7×7で得点2を100ためると1鉱石になります。', needLink:'🔒 線でつながった、ひとつ内側のノードを先に買ってください。', noMoney:'⛏️ 鉱石が足りません。\n必要: {c} / 所持: {h}',
+         eCenter:'7×7の得点2 ×{v}', eGain:'7×7の得点2 ×{v}', eExp:'得点2の指数 (0.01×数字) の 0.01 に +{v} (7×7)', eCap:'得点2の破壊数の上限 50 に +{v} (7×7)', eBomb:'得点2の爆弾 (8・24) ×{v} (7×7)', eOre:'鉱石の獲得 +{v}%', eItem:'アイテムで消したときの得点2 ×{v} (7×7)', e3x3:'3×3の得点2 ×{v}', eSeven:'7×7の得点(数字)指数 ×{v}' },
+    en:{ btn:'⛏️ Minerals', title:'⛏️ Minerals (7×7)', intro:'Nodes that slowly grow Score 2 in 7×7 mode. They spread outward from ①.', node:'Mineral node', ring:'Ring', effect:'Effect', cost:'Cost', close:'Close',
+         ore:'Ore', claim:'Collect ore', claimNote:'1 ore per 100 Score 2 in 7×7', buy:'Buy', owned:'Owned', locked:'Needs a linked inner node',
+         noOre:'⛏️ No ore to collect.\nEvery 100 Score 2 in 7×7 makes 1 ore.', needLink:'🔒 Buy a linked node one ring further in first.', noMoney:'⛏️ Not enough ore.\nNeed: {c} / Have: {h}',
+         eCenter:'7×7 Score 2 ×{v}', eGain:'7×7 Score 2 ×{v}', eExp:'+{v} to the 0.01 in Score 2\'s exponent (0.01×number) (7×7)', eCap:'+{v} to Score 2\'s 50-block cap (7×7)', eBomb:'Score 2 bomb bases (8, 24) ×{v} (7×7)', eOre:'Ore gain +{v}%', eItem:'Score 2 from item clears ×{v} (7×7)', e3x3:'3×3 Score 2 ×{v}', eSeven:'7×7 score (digit) exponent ×{v}' },
+    ko:{ btn:'⛏️ 광물계', title:'⛏️ 광물계 (7×7)', intro:'7×7 모드에서 점수2를 조금씩 늘리는 노드입니다. ①에서 바깥으로 퍼집니다.', node:'광물 노드', ring:'고리', effect:'효과', cost:'필요', close:'닫기',
+         ore:'광석', claim:'광석 받기', claimNote:'7×7의 점수2 100마다 광석 1개', buy:'구매', owned:'구매 완료', locked:'선으로 이어진 안쪽 노드가 필요',
+         noOre:'⛏️ 받을 광석이 없습니다.\n7×7에서 점수2를 100 모으면 광석 1개가 됩니다.', needLink:'🔒 선으로 이어진 한 칸 안쪽 노드를 먼저 사세요.', noMoney:'⛏️ 광석이 부족합니다.\n필요: {c} / 보유: {h}',
+         eCenter:'7×7의 점수2 ×{v}', eGain:'7×7의 점수2 ×{v}', eExp:'점수2 지수 (0.01×숫자)의 0.01에 +{v} (7×7)', eCap:'점수2 파괴 수 상한 50에 +{v} (7×7)', eBomb:'점수2 폭탄 (8・24) ×{v} (7×7)', eOre:'광석 획득 +{v}%', eItem:'아이템으로 지울 때의 점수2 ×{v} (7×7)', e3x3:'3×3의 점수2 ×{v}', eSeven:'7×7 점수(숫자) 지수 ×{v}' },
+    zh:{ btn:'⛏️ 矿物系', title:'⛏️ 矿物系 (7×7)', intro:'在7×7模式中一点点提升得分2的节点。从①向外扩展。', node:'矿物节点', ring:'环', effect:'效果', cost:'需要', close:'关闭',
+         ore:'矿石', claim:'领取矿石', claimNote:'7×7的得分2每100得1矿石', buy:'购买', owned:'已购买', locked:'需要用线相连的内侧节点',
+         noOre:'⛏️ 没有可领取的矿石。\n在7×7中得分2每攒100就得1矿石。', needLink:'🔒 请先购买用线相连、往内一环的节点。', noMoney:'⛏️ 矿石不足。\n需要: {c} / 持有: {h}',
+         eCenter:'7×7的得分2 ×{v}', eGain:'7×7的得分2 ×{v}', eExp:'得分2指数 (0.01×数字) 的0.01 +{v} (7×7)', eCap:'得分2破坏数上限50 +{v} (7×7)', eBomb:'得分2炸弹 (8・24) ×{v} (7×7)', eOre:'矿石获取 +{v}%', eItem:'用道具消除时的得分2 ×{v} (7×7)', e3x3:'3×3的得分2 ×{v}', eSeven:'7×7得分(数字)指数 ×{v}' },
   }
   const lg = (typeof currentLang !== 'undefined' && L[currentLang]) ? currentLang : 'ja'
   return L[lg]
+}
+// ⛏ 鉱石と効果 (少しずつ伸びるように、どれも小さめの効果・番号順にゆっくり上がるコスト)
+const MINERAL_ORE_KEY = 'blockdestory_mineralOre'
+const MINERAL_CLAIM_KEY = 'blockdestory_mineralClaim'
+const MINERAL_ORE_PER = 100    // 得点2 100 ごとに 1鉱石 (左上のノードで少し増える)
+let _mineralOre = 0
+let _mineralClaim = { got: 0, d2: 0 }   // このゲームで受け取った鉱石と、そのときの得点2
+try { _mineralOre = Number(localStorage.getItem(MINERAL_ORE_KEY)) || 0 } catch(e){}
+try { const _mc = JSON.parse(localStorage.getItem(MINERAL_CLAIM_KEY) || 'null'); if(_mc && typeof _mc === 'object') _mineralClaim = { got: Number(_mc.got) || 0, d2: Number(_mc.d2) || 0 } } catch(e){}
+function _mineralSave(){
+  try {
+    localStorage.setItem(MINERAL_SAVE_KEY, JSON.stringify(_mineralOwned))
+    localStorage.setItem(MINERAL_ORE_KEY, String(_mineralOre))
+    localStorage.setItem(MINERAL_CLAIM_KEY, JSON.stringify(_mineralClaim))
+  } catch(e){}
+}
+// コスト: 番号順に少しずつ上がる (①=2 … ㊶≒266)
+function getMineralNodeCost(n){ return Math.max(1, Math.round(2 * Math.pow(1.13, n - 1))) }
+// ノードの種類と値 (上下左右の列と、列のあいだの4つの区画)
+const MINERAL_LINE_VALS = {
+  gain:  [1.10, 1.15, 1.20, 1.30],     // 上の列: 7×7の得点2 ×
+  exp:   [0.002, 0.003, 0.004, 0.005], // 左の列: 指数の 0.01×数字 の 0.01 に +
+  cap:   [2, 3, 5, 10],                // 下の列: 破壊数の上限 50 に +
+  bomb:  [1.10, 1.15, 1.20, 1.30],     // 右の列: 爆弾の 8・24 ×
+}
+function _mineralDef(n){
+  const p = MINERAL_NODE_POS[n]; if(!p) return null
+  const x = p[0], y = p[1], k = Math.abs(x) + Math.abs(y)
+  if(k === 0) return { kind:'center', val:1.10 }
+  if(x === 0 && y < 0) return { kind:'gain', val: MINERAL_LINE_VALS.gain[k - 1] }
+  if(y === 0 && x < 0) return { kind:'exp',  val: MINERAL_LINE_VALS.exp[k - 1] }
+  if(x === 0 && y > 0) return { kind:'cap',  val: MINERAL_LINE_VALS.cap[k - 1] }
+  if(y === 0 && x > 0) return { kind:'bomb', val: MINERAL_LINE_VALS.bomb[k - 1] }
+  if(x < 0 && y < 0) return { kind:'ore',   val: 0.05 }    // 左上: 鉱石 +5%
+  if(x < 0 && y > 0) return { kind:'item',  val: 1.05 }    // 左下: アイテムの得点2 ×1.05
+  if(x > 0 && y > 0) return { kind:'g3x3',  val: 1.05 }    // 右下: 3×3の得点2 ×1.05
+  return { kind:'sevenExp', val: 1.002 }                     // 右上: 7×7の得点(数字)指数 ×1.002
+}
+function isMineralOwned(n){ return !!_mineralOwned[n] }
+function _mineralSum(kind, init, op){
+  let r = init
+  for(let n = 1; n <= MINERAL_NODE_COUNT; n++){
+    if(!_mineralOwned[n]) continue
+    const d = _mineralDef(n); if(!d || d.kind !== kind) continue
+    r = (op === 'mul') ? r * d.val : r + d.val
+  }
+  return r
+}
+// 得点2 に効く値 (どれも 7×7 のときだけ。3×3 の分は 3×3 のときだけ)
+function getMineralD2GainMult(){
+  if(typeof currentMode === 'undefined') return 1
+  if(currentMode === 'g3x3') return _mineralSum('g3x3', 1, 'mul')
+  if(currentMode !== 'seven') return 1
+  return _mineralSum('center', 1, 'mul') * _mineralSum('gain', 1, 'mul')
+}
+function getMineralD2ExpBonus(){ return (typeof currentMode !== 'undefined' && currentMode === 'seven') ? _mineralSum('exp', 0, 'add') : 0 }
+function getMineralD2Cap(){ return 50 + ((typeof currentMode !== 'undefined' && currentMode === 'seven') ? _mineralSum('cap', 0, 'add') : 0) }
+function getMineralD2BombMult(){ return (typeof currentMode !== 'undefined' && currentMode === 'seven') ? _mineralSum('bomb', 1, 'mul') : 1 }
+function getMineralD2ItemMult(){ return (typeof currentMode !== 'undefined' && currentMode === 'seven') ? _mineralSum('item', 1, 'mul') : 1 }
+function getMineralSevenExpMult(){ return _mineralSum('sevenExp', 1, 'mul') }
+function getMineralOreMult(){ return 1 + _mineralSum('ore', 0, 'add') }
+// 線でつながった、ひとつ内側のノードを持っていれば買える (①は最初から)
+function _mineralReqMet(n){
+  if(n === 1) return true
+  return MINERAL_NODE_EDGES.some(function(e){ return e[1] === n && _mineralOwned[e[0]] })
+}
+// このゲーム (7×7) の得点2から受け取れる鉱石
+function getMineralClaimable(){
+  if(typeof currentMode === 'undefined' || currentMode !== 'seven') return 0
+  const d2 = Number(typeof digit2Score !== 'undefined' ? digit2Score : 0) || 0
+  if(d2 < _mineralClaim.d2) _mineralClaim = { got: 0, d2: 0 }   // 新しいゲーム
+  const total = Math.floor(d2 / MINERAL_ORE_PER * getMineralOreMult())
+  return Math.max(0, total - _mineralClaim.got)
+}
+window.claimMineralOre = function(){
+  const T = _mineralTxt()
+  const g = getMineralClaimable()
+  if(g <= 0){ if(typeof appAlert === 'function') appAlert(T.noOre, { icon:'⛏️' }); return }
+  _mineralOre += g
+  _mineralClaim.got += g
+  _mineralClaim.d2 = Number(digit2Score) || 0
+  _mineralSave()
+  renderMineralMap()
+}
+window.buyMineralNode = function(n){
+  const T = _mineralTxt()
+  if(_mineralOwned[n]) return
+  if(!_mineralReqMet(n)){ if(typeof appAlert === 'function') appAlert(T.needLink, { icon:'🔒' }); return }
+  const c = getMineralNodeCost(n)
+  if(_mineralOre < c){ if(typeof appAlert === 'function') appAlert(T.noMoney.replace('{c}', c).replace('{h}', Math.floor(_mineralOre)), { icon:'⛏️' }); return }
+  _mineralOre -= c
+  _mineralOwned[n] = true
+  _mineralSave()
+  renderMineralMap()
+}
+function _mineralEffectText(n){
+  const d = _mineralDef(n), T = _mineralTxt(); if(!d) return ''
+  const f = function(v){ return String(Math.round(v * 1000) / 1000) }
+  switch(d.kind){
+    case 'center':   return T.eCenter.replace('{v}', f(d.val))
+    case 'gain':     return T.eGain.replace('{v}', f(d.val))
+    case 'exp':      return T.eExp.replace('{v}', f(d.val))
+    case 'cap':      return T.eCap.replace('{v}', f(d.val))
+    case 'bomb':     return T.eBomb.replace('{v}', f(d.val))
+    case 'ore':      return T.eOre.replace('{v}', Math.round(d.val * 100))
+    case 'item':     return T.eItem.replace('{v}', f(d.val))
+    case 'g3x3':     return T.e3x3.replace('{v}', f(d.val))
+    case 'sevenExp': return T.eSeven.replace('{v}', f(d.val))
+  }
+  return ''
 }
 // 7×7 モードで、得点2を解禁していればボタンを出す
 window.updateMineralBtnVisibility = function(){
@@ -15562,15 +15687,26 @@ function renderMineralMap(){
   let btns = ''
   for(let n = 1; n <= MINERAL_NODE_COUNT; n++){
     const c = xy(n), own = !!_mineralOwned[n], sel = (n === _mineralSel), d = 30
-    const bg = own ? 'linear-gradient(135deg,#fbbf24,#b45309)' : (n === 1 ? 'linear-gradient(135deg,#a8a29e,#57534e)' : 'linear-gradient(135deg,#64748b,#334155)')
+    const can = !own && _mineralReqMet(n)
+    const bg = own ? 'linear-gradient(135deg,#fbbf24,#b45309)' : (can ? 'linear-gradient(135deg,#a8a29e,#57534e)' : 'linear-gradient(135deg,#475569,#1e293b)')
     btns += '<button onclick="selectMineralNode(' + n + ')" style="position:absolute;left:' + (c[0] - d / 2) + 'px;top:' + (c[1] - d / 2) + 'px;width:' + d + 'px;height:' + d + 'px;border-radius:50%;border:' + (sel ? '3px solid #fde68a' : '1px solid rgba(255,255,255,0.35)') + ';background:' + bg + ';color:#fff;font-weight:bold;font-size:12px;padding:0;cursor:pointer;line-height:1;">' + n + '</button>'
   }
   const ring = _mineralRing(_mineralSel)
+  const own = !!_mineralOwned[_mineralSel], cost = getMineralNodeCost(_mineralSel), can = !own && _mineralReqMet(_mineralSel)
+  let act
+  if(own) act = '<div style="color:#86efac;font-weight:bold;">✅ ' + T.owned + '</div>'
+  else if(!can) act = '<div style="color:#94a3b8;">🔒 ' + T.locked + '</div>'
+  else act = '<button onclick="buyMineralNode(' + _mineralSel + ')" style="width:100%;padding:9px;border:none;border-radius:8px;font-weight:bold;color:#fff;cursor:pointer;background:' + (_mineralOre >= cost ? 'linear-gradient(135deg,#f59e0b,#b45309)' : 'rgba(75,85,99,0.7)') + ';">' + T.buy + ' (⛏' + cost + ')</button>'
   const detail = '<div style="margin-top:10px;background:rgba(255,255,255,0.06);border-radius:10px;padding:10px;font-size:13px;line-height:1.6;">'
     + '<div style="font-weight:bold;color:#fde68a;">' + T.node + ' ' + _mineralCircled(_mineralSel) + '　<span style="font-size:11px;color:#cbd5e1;">' + T.ring + ' ' + ring + '</span></div>'
-    + '<div>' + T.effect + ': <span style="color:#94a3b8;">' + T.soon + '</span></div>'
-    + '<div>' + T.cost + ': <span style="color:#94a3b8;">' + T.soon + '</span></div></div>'
-  body.innerHTML = '<div style="font-size:12px;color:#d6d3d1;margin-bottom:8px;">' + T.intro + '</div>'
+    + '<div>' + T.effect + ': ' + _mineralEffectText(_mineralSel) + '</div>'
+    + '<div style="margin-bottom:6px;">' + T.cost + ': ⛏' + cost + '</div>' + act + '</div>'
+  const claimable = getMineralClaimable()
+  const head = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">'
+    + '<div style="font-weight:bold;color:#fbbf24;">⛏ ' + T.ore + ': ' + Math.floor(_mineralOre).toLocaleString() + '</div>'
+    + '<button onclick="claimMineralOre()" style="padding:6px 10px;border:none;border-radius:8px;font-weight:bold;color:#fff;cursor:pointer;background:' + (claimable > 0 ? 'linear-gradient(135deg,#10b981,#047857)' : 'rgba(75,85,99,0.7)') + ';">' + T.claim + (claimable > 0 ? ' (+' + claimable + ')' : '') + '</button></div>'
+    + '<div style="font-size:11px;color:#a8a29e;margin-bottom:6px;">' + T.claimNote + '</div>'
+  body.innerHTML = head + '<div style="font-size:12px;color:#d6d3d1;margin-bottom:8px;">' + T.intro + '</div>'
     + '<div style="position:relative;width:' + size + 'px;height:' + size + 'px;margin:0 auto;">' + svg + btns + '</div>' + detail
 }
 window.openMineralMap = function(){
@@ -41912,6 +42048,8 @@ function _coreFinalDigitScore(){
     if(typeof getAttackBestLvSevenExpBonus === 'function') totalExp += getAttackBestLvSevenExpBonus()
     // 🎁 特別ノード19: 7×7得点指数 +0.5 (加算)
     if(typeof getSpecialNode19SevenExpBonus === 'function') totalExp += getSpecialNode19SevenExpBonus()
+    // ⛏ 鉱物ノード (右上): 7×7得点指数 ×1.002 ずつ
+    if(typeof getMineralSevenExpMult === 'function') totalExp *= getMineralSevenExpMult()
     // 🏆 チャレンジ11 挑戦中: 7×7の得点倍率と得点指数を ^f (Lv1 ^0.99 → Lv5 ^0.80)
     if(typeof isChallenge11Active === 'function' && isChallenge11Active()){
       const _f11 = getChallenge11Factor(_c2020ActiveLv())
@@ -48008,7 +48146,7 @@ function exportSaveData(){
     // 🌱 木の芽ノード (TE残高・ノード購入状態)
     'blockdestory_tsproutTE', 'blockdestory_tsproutPurchased', 'blockdestory_tsproutStats',
     // 🎬 クレジットを見たか (実績用) / 最後まで見たか (報酬)
-    'blockdestory_creditsSeen', 'blockdestory_creditsFinished', 'blockdestory_digit2Best', 'blockdestory_d2Notified', 'blockdestory_digit2Cur', 'blockdestory_digit2BestGain', 'blockdestory_digit2Best3x3', 'blockdestory_mineralNodes',
+    'blockdestory_creditsSeen', 'blockdestory_creditsFinished', 'blockdestory_digit2Best', 'blockdestory_d2Notified', 'blockdestory_digit2Cur', 'blockdestory_digit2BestGain', 'blockdestory_digit2Best3x3', 'blockdestory_mineralNodes', 'blockdestory_mineralOre', 'blockdestory_mineralClaim',
     // 🔞 年齢確認: 初回起動日時 / 強制オフの期限 (引き継いでも解除されないように)
     'blockdestory_firstSeenAt', 'blockdestory_ageLockUntil',
     // 🔄 逆ランダムマッチ 解禁フラグ (エクスポート/クラウド同期漏れ修正)
