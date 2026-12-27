@@ -1079,6 +1079,8 @@ public class MainActivity extends Activity {
                 + "; export BR_WINE=" + sq(Wine.script(c).getAbsolutePath())
                 // 本物の Swift (「追加機能」から入れる) の起動スクリプト。入っていれば swift コマンドがこれに任せる
                 + "; export BR_SWIFT=" + sq(SwiftToolchain.script(c).getAbsolutePath())
+                // PowerShell (「追加機能」から入れる) の起動スクリプト。pwsh・powershell の命令と、Wine の中の powershell.exe が使う
+                + "; export BR_PWSH=" + sq(PowerShell.script(c).getAbsolutePath())
                 // 絵や音を出すプログラム (同梱の SDL2) がアプリの画面へつなぐための接続先
                 + (gameHost == null ? "" : "; export BR_DISPLAY=" + sq(gameHost.address()))
                 // 画面の上への表示や自動操作をアプリに頼む窓口 (br コマンドが使う)

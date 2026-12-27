@@ -1092,6 +1092,10 @@ public class SettingsActivity extends Activity {
                 {"Swift " + SwiftToolchain.VERSION + " (「追加機能」から入れたときだけ。swift.org の配布物)",
                         "Apache License 2.0 (Runtime Library Exception 付き。Copyright (c) Apple Inc. と Swift の作者たち)",
                         "https://github.com/swiftlang/swift"},
+                {"PowerShell " + PowerShell.VERSION + " と .NET (「追加機能」から入れたときだけ。Microsoft の配布物)",
+                        "MIT License (Copyright (c) Microsoft Corporation)", "https://github.com/PowerShell/PowerShell"},
+                {"OpenSSL・ICU (PowerShell と一緒に入れる Debian の部品)",
+                        "OpenSSL: Apache License 2.0 / ICU: Unicode License v3", "https://www.openssl.org/ ・ https://icu.unicode.org/"},
         };
         for (String[] l : list) sb.append("■ ").append(l[0]).append("\n  ").append(l[1]).append("\n  ").append(l[2]).append("\n\n");
         sb.append("─── Box64 のライセンス全文 ───\n").append(BOX64_LICENSE);

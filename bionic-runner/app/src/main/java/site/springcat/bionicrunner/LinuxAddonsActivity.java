@@ -240,6 +240,8 @@ public class LinuxAddonsActivity extends Activity {
             final long amd64Size = amd64 ? Amd64.size(app) : 0;
             final boolean swift = SwiftToolchain.installed(app);
             final long swiftSize = swift ? SwiftToolchain.size(app) : 0;
+            final boolean pwsh = PowerShell.installed(app);
+            final long pwshSize = pwsh ? PowerShell.size(app) : 0;
             ui.post(() -> {
                 if (destroyed) return;
                 summary.setText((PowerSave.on(app) ? "🔋 バッテリー最適化モードなので、追加機能を入れることはできません "
@@ -252,6 +254,7 @@ public class LinuxAddonsActivity extends Activity {
                 if (wine) list.addView(wow64Row(wow64, wow64Size));
                 if (wine) list.addView(monoRow(mono, monoSize));
                 if (wine) list.addView(webView2Row(wv2Version, wv2Size));
+                if (PowerShell.supported() || pwsh) list.addView(pwshRow(pwsh, pwshSize));
                 for (LinuxAddons.Addon a : LinuxAddons.ALL) {
                     if (!a.language && !a.decompiler) list.addView(row(a, LinuxAddons.installed(a, pkgs)));
                 }
@@ -381,6 +384,57 @@ public class LinuxAddonsActivity extends Activity {
                     if (installed) confirmSwiftRemove();
                     else confirmSwiftInstall();
                 });
+    }
+
+    /** PowerShell 7 (Microsoft の Linux 版)。アプリの中に入れて、同梱の glibc で動かす。Wine の中からも呼べる */
+    private View pwshRow(final boolean installed, long size) {
+        String desc = "Microsoft の PowerShell " + PowerShell.VERSION + " (公式の Linux 版。.NET で動きます)。"
+                + "Linux 環境ではなくアプリの中に入り、アプリに入っている glibc の上で動きます。\n"
+                + "使い方: コマンドプロンプトで pwsh (または powershell)。pwsh -c Get-Date のように命令を渡したり、"
+                + "pwsh 名前.ps1 でスクリプトを動かしたりできます。C: (= /root/Windows) と D: (共有フォルダ) のドライブも使えます。\n"
+                + "Wine の中からも呼べます: Windows のプログラムや .bat が powershell.exe を呼ぶと、この PowerShell が動きます "
+                + "(C:\\… などの場所は直して渡します。表示は画面に直接出るので、Windows のプログラムが結果を受け取ることはできません)。\n"
+                + "Windows だけの命令 (Get-WmiObject・レジストリ・Windows の画面の部品など) は使えません。"
+                + "打った命令の履歴は保存しません。64bit の ARM の端末だけです。";
+        String meta = installed ? "✓ 入っています: PowerShell " + PowerShell.VERSION + "・使用中 "
+                + (size / 1024 / 1024) + "MB。削除すると容量が戻ります"
+                : "ダウンロード 約 " + PowerShell.downloadMegabytes() + "MB (Microsoft (GitHub) と Debian の公式の配布元から。"
+                + "SHA-256 で照合します)・入れたあと約 230MB";
+        return card("PowerShell " + PowerShell.VERSION, desc, meta, installed,
+                installed || PowerShell.supported(), v -> {
+                    if (installed) confirmPwshRemove();
+                    else confirmPwshInstall();
+                });
+    }
+
+    private void confirmPwshInstall() {
+        new AlertDialog.Builder(this)
+                .setTitle("PowerShell " + PowerShell.VERSION)
+                .setMessage("Microsoft の公式の配布元 (github.com/PowerShell/PowerShell) から PowerShell "
+                        + PowerShell.VERSION + " の Linux 版 (約 66MB) を、Debian の公式の配布元 (deb.debian.org) から、"
+                        + "それが使う部品 (OpenSSL・ICU など、約 12MB) をダウンロードします。すべて SHA-256 で照合し、"
+                        + "合わないものは使いません。\n\n"
+                        + "PowerShell の利用状況の送信 (テレメトリ) と更新の確認は止めて動かします。\n\n"
+                        + "PowerShell は MIT License のオープンソースのソフトウェアです (設定 → オープンソースのライセンス)。")
+                .setPositiveButton("ダウンロード", (d, w) -> beginJob("PowerShell を入れる", app -> {
+                    PowerShell.install(app, line -> log(line + "\n"));
+                    return "完了しました: 新しく開いたコマンドプロンプトで pwsh と打つと使えます";
+                }))
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
+    private void confirmPwshRemove() {
+        new AlertDialog.Builder(this)
+                .setTitle("PowerShell " + PowerShell.VERSION)
+                .setMessage("PowerShell を削除して、容量を戻します。Wine の中の powershell.exe は、次に Wine を動かしたときに"
+                        + " Wine に付いているもの (何もしないもの) に戻ります。作ったファイル (C: や /root の中) は残ります。")
+                .setPositiveButton("削除", (d, w) -> beginJob("PowerShell を削除", app -> {
+                    PowerShell.remove(app);
+                    return "完了しました: PowerShell を削除しました";
+                }))
+                .setNegativeButton("キャンセル", null)
+                .show();
     }
 
     private void confirmSwiftInstall() {

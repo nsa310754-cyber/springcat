@@ -732,6 +732,7 @@ final class Wine {
                     .replace("@BOX64_PROBE@", MainActivity.sq(Box64.probeFile(c).getAbsolutePath()))
                     .replace("@LINUX_ROOTFS@", MainActivity.sq(Linux.rootfs(c).getAbsolutePath()))
                     .replace("@WINE_VERSION@", MainActivity.sq(VERSION))
+                    .replace("@PWSH@", MainActivity.sq(PowerShell.script(c).getAbsolutePath()))
                     // C: ドライブ = 作業領域の Windows フォルダ (/root/Windows)
                     .replace("@WIN_DRIVE@", MainActivity.sq(StdFolders.windows(LinuxPaths.rootDir(c)).getAbsolutePath()));
             dir(c).mkdirs();

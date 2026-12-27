@@ -17,6 +17,11 @@ VERSION=@WINE_VERSION@
 # C: ドライブの本当の場所: アプリの作業領域の Windows フォルダ (/root/Windows)。Windows のプログラムが
 # C:\download などに保存したものは /root/Windows/download に入る。Wine の環境の drive_c はここへのリンク
 WC=@WIN_DRIVE@
+# PowerShell (追加機能から入れる、Linux 版の PowerShell 7) の起動スクリプト。入っていれば、Wine の中の
+# powershell.exe・pwsh.exe を「Wine の外のこの PowerShell を呼ぶもの」に置き換える
+PWSH=@PWSH@
+PWSHEXE="${PWSH%/*}/powershell.exe"
+[ -n "$BR_NATIVE" ] || export BR_NATIVE="$N"
 # 32bit の exe のための部品 (試験中。追加機能の「32bit の exe も動かす」で入れる、i386 の Windows の DLL)
 I32="$D/usr/lib/x86_64-linux-gnu/wine/i386-windows"
 has32() { [ -f "$I32/ntdll.dll" ] && [ -f "$I32/kernel32.dll" ]; }
@@ -778,6 +783,29 @@ fi
 
 # WebView2 (試験中)
 wv2setup
+
+# PowerShell: Wine の中の powershell.exe (Wine に付いているものは何もしない) と pwsh.exe を、
+# この端末の PowerShell を呼ぶものにする。PowerShell を削除したら、Wine に付いているものに戻す
+pwshsetup() {
+    s32="$P/drive_c/windows/system32"
+    if [ -f "$PWSH" ] && [ -f "$PWSHEXE" ]; then
+        export BR_PWSH="$PWSH"
+        for f in "$s32/WindowsPowerShell/v1.0/powershell.exe" "$s32/powershell.exe" "$s32/pwsh.exe"; do
+            cmp -s "$PWSHEXE" "$f" 2>/dev/null && continue
+            mkdir -p "${f%/*}" && rm -f "$f" && cat "$PWSHEXE" > "$f"
+        done
+        touch "$P/.br-pwsh"
+    elif [ -f "$P/.br-pwsh" ]; then
+        unset BR_PWSH
+        rm -f "$s32/powershell.exe" "$s32/pwsh.exe"
+        orig="$D/usr/lib/x86_64-linux-gnu/wine/x86_64-windows/powershell.exe"
+        f="$s32/WindowsPowerShell/v1.0/powershell.exe"
+        rm -f "$f"
+        [ -f "$orig" ] && ln -s "$orig" "$f"
+        rm -f "$P/.br-pwsh"
+    fi
+}
+pwshsetup
 
 # 日本語の字体の設定 (レジストリ): MS ゴシックなどを Noto CJK に置き換え、Tahoma などに日本語を補う設定。
 # アプリが作った jpfont.reg を、中身か文字コードの設定が変わったときだけ regedit で読み込む
