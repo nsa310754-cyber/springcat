@@ -305,6 +305,15 @@ int main(int argc, char **argv) {
         }
         free(known);
     }
+    /* 試しのため: BR32_FORCE=all か番号の並びで、その命令を仮想 CPU に回す */
+    {
+        extern u8 xl_force_fb[];
+        const char *fs = getenv("BR32_FORCE");
+        if (fs) {
+            if (!strcmp(fs, "all")) memset(xl_force_fb, 1, OP_COUNT);
+            else for (const char *q = fs; *q;) { int v = atoi(q); if (v >= 0 && v < OP_COUNT) xl_force_fb[v] = 1; while (*q && *q != ',') q++; if (*q) q++; }
+        }
+    }
     /* 翻訳 */
     static xl_t x;
     xl_init(&x, img, isize, code_lo, code_hi);

@@ -2,6 +2,12 @@
  * br32: NEON (32bit の ARM の、まとめて計算する命令) を読み解いて動かす (仮想 CPU 用)。
  * w は ARM (A32) の形の 32bit (Thumb のものは dec.c で並べ替えてある)。
  */
+/* 掛け算と足し算を 1 つ (fma) にまとめない (ARM の vmla は別々に丸める) */
+#ifdef __clang__
+#pragma STDC FP_CONTRACT OFF
+#else
+#pragma GCC optimize("fp-contract=off")
+#endif
 #include <math.h>
 #include <string.h>
 #include "cpu.h"
@@ -98,6 +104,7 @@ static u64 shl_reg(cpu_t *c, u64 v, s64 sh, unsigned esz, int uns, int rnd, int 
         return (v << sh) & mask(esz);
     }
     s64 n = -sh;
+    if (rnd && n > (s64) b) return 0; /* 丸めても 0 */
     if (n > (s64) b) n = b;
     if (rnd) {
         if (uns) {
@@ -747,7 +754,7 @@ static int two_misc(cpu_t *c, u32 w) {
             return 1;
         }
         if (B == 8 || B == 9 || B == 10 || B == 11) { /* vmovn・vqmovun・vqmovn */
-            if (m & 1) return 0;
+            if ((m & 1) || esz == 8) return 0;
             unsigned op = BITS(w, 7, 6);
             for (unsigned i = 0; i < 8 / esz; i++) {
                 u64 a = gel(c, m, i, esz * 2), v;
@@ -761,7 +768,7 @@ static int two_misc(cpu_t *c, u32 w) {
             return 1;
         }
         if (B == 12) { /* vshll (最大) */
-            if (d & 1) return 0;
+            if ((d & 1) || esz == 8) return 0;
             for (unsigned i = 0; i < 8 / esz; i++) {
                 u64 v = (gel(c, m, i, esz) << (esz * 8)) & mask(esz * 2);
                 memcpy(tmp + i * esz * 2, &v, esz * 2);
@@ -967,7 +974,7 @@ static int core_xfer(cpu_t *c, u32 w) {
     unsigned opc1 = BITS(w, 23, 21), L = BIT(w, 20), rt = BITS(w, 15, 12);
     unsigned dn = BIT(w, 7) << 4 | BITS(w, 19, 16), opc2 = BITS(w, 6, 5);
     if (BITS(w, 11, 8) != 11) return 0;
-    if (!L && (opc1 & 4) && !(opc2 & 1)) { /* vdup core: B:E = bit22, bit5 */
+    if (!L && (opc1 & 4) && !BIT(w, 6)) { /* vdup core: B:E = bit22, bit5 */
         unsigned b = BIT(w, 22), e = BIT(w, 5), Q = BIT(w, 21);
         unsigned esz = b ? 1 : e ? 2 : 4;
         if (b && e) return 0;

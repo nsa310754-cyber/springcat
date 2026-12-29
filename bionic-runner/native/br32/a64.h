@@ -72,7 +72,7 @@ static inline u32 a_logic_i(int opc, int sf, int rd, int rn, int nbit, int immr,
 
 /* 読み書き (符号なしの即値。imm はバイトで、大きさの倍数)。kind は下の LS_ */
 enum { LS_STRB, LS_LDRB, LS_LDRSB, LS_STRH, LS_LDRH, LS_LDRSH, LS_STRW, LS_LDRW, LS_STRX, LS_LDRX,
-       LS_STRS, LS_LDRS, LS_STRD, LS_LDRD };
+       LS_STRS, LS_LDRS, LS_STRD, LS_LDRD, LS_STRQ, LS_LDRQ };
 static inline u32 ls_base(int kind, int *scale) {
     switch (kind) {
         case LS_STRB: *scale = 0; return 0x39000000u;
@@ -88,6 +88,8 @@ static inline u32 ls_base(int kind, int *scale) {
         case LS_STRS: *scale = 2; return 0xBD000000u;
         case LS_LDRS: *scale = 2; return 0xBD400000u;
         case LS_STRD: *scale = 3; return 0xFD000000u;
+        case LS_STRQ: *scale = 4; return 0x3D800000u;
+        case LS_LDRQ: *scale = 4; return 0x3DC00000u;
         default: *scale = 3; return 0xFD400000u;
     }
 }

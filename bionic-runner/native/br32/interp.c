@@ -2,6 +2,12 @@
  * br32: 32bit の ARM の仮想 CPU (1 命令ずつ動かす)。前もって翻訳できなかったところ (NEON の一部・
  * 番地が分からなかった飛び先など) を動かす。翻訳したコードと結果が同じになるように作ってある。
  */
+/* 掛け算と足し算を 1 つ (fma) にまとめない (ARM の vmla は別々に丸める) */
+#ifdef __clang__
+#pragma STDC FP_CONTRACT OFF
+#else
+#pragma GCC optimize("fp-contract=off")
+#endif
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -976,6 +982,9 @@ int interp_exec_one(cpu_t *c, int in_it) {
         dec_arm(word, pc, &in);
     }
     c->steps++;
+#ifdef BR32_PROFILE
+    { extern u64 g_fb_ops[]; extern u32 g_fb_words[]; g_fb_ops[in.op]++; if (in.op == OP_NEON) { extern void br32_prof_w(u32); br32_prof_w(c->thumb ? 0xf2000000u | (((word >> 28) & 1) << 24) | (word & 0xffffff) : word); } }
+#endif
     int r = exec(c, &in, word);
     if (r < 0) return 2;
     if (r == 0) c->r[15] = pc + in.len;

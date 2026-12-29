@@ -100,7 +100,7 @@ void dec_vfp(u32 w, insn_t *in) {
             in->op = l ? OP_VMRS : OP_VMSR;
             return;
         }
-        if (dbl && (opc1 & 2) == 0 && BITS(w, 6, 5) == 0) {
+        if (dbl && (opc1 & 6) == 0 && BITS(w, 6, 5) == 0) { /* bit23 が 1 なら vdup */
             /* vmov.32 Dd[x], Rt / vmov.32 Rt, Dn[x] */
             in->vn = (u8) (BIT(w, 7) << 4 | BITS(w, 19, 16));
             in->imm = BIT(w, 21);
@@ -474,7 +474,8 @@ static void arm_uncond(u32 w, insn_t *in) {
         dec_neon(w, in);
         return;
     }
-    if ((op1 & 0x77) == 0x55 || (op1 & 0x77) == 0x51 || (op1 & 0x77) == 0x65 || (op1 & 0x77) == 0x61 || (op1 & 0x77) == 0x45) {
+    if ((op1 & 0x77) == 0x55 || (op1 & 0x77) == 0x51 || (op1 & 0x77) == 0x65 || (op1 & 0x77) == 0x61 || (op1 & 0x77) == 0x45 ||
+        (((op1 & 0x77) == 0x75 || (op1 & 0x77) == 0x71) && !BIT(w, 4))) { /* pld・pldw・pli (番地はレジスタでも) */
         in->op = OP_PLD;
         return;
     }

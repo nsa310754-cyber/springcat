@@ -84,10 +84,14 @@ int thunk_dispatch(cpu_t *c, u32 key) {
     u32 a = key & ~1u;
     if (a < g_thunk_base || a >= g_thunk_base + 4 * g_nthunk) return 0;
     thunk_t *t = &g_thunks[(a - g_thunk_base) / 4];
+    static int trace = -1;
+    if (trace < 0) trace = getenv("BR32_TRACE") != NULL;
+    if (trace) rt_log("呼ぶ %s (%08x %08x %08x %08x) 戻り %08x sp %08x", t->name ? t->name : "?", c->r[0], c->r[1], c->r[2], c->r[3], c->r[14], c->r[13]);
     c->r[15] = a;
     c->thumb = 0;
     errno = 0;
     t->fn(c, t->data);
+    if (trace) rt_log("  → %08x %08x", c->r[0], c->r[1]);
     gthread_t *th = (gthread_t *) c;
     if (th->errno_addr && errno) *(int *) G(th->errno_addr) = errno;
     /* 橋渡しが pc を変えていなければ、呼んだところへ戻る */
@@ -387,6 +391,15 @@ u64 gcall64(u32 fn, int n, const u32 *args) {
         c->r[13] = nsp;
     }
     rt_call(c, fn);
+    if (c->exit_reason == 2) {
+        const u32 *f = (const u32 *) c->scratch;
+        u32 pc = f[0] & ~1u;
+        int th = (int) (f[0] & 1);
+        glib_t *l = rt_lib_of(pc), *ll = rt_lib_of(f[1]);
+        u32 w = pc < 0x10000 ? 0 : th ? (u32) *(u16 *) G(pc) | (u32) *(u16 *) G(pc + 2) << 16 : *(u32 *) G(pc);
+        rt_fatal("動かせない命令 %08x (%s) at %08x (%s +%x)、lr %08x (%s +%x)、sp %08x", w, th ? "Thumb" : "ARM", pc,
+                 l ? l->name : "?", l ? pc - l->base : 0, f[1], ll ? ll->name : "?", ll ? f[1] - ll->base : 0, f[2]);
+    }
     c->r[13] = sp;
     return (u64) c->r[0] | (u64) c->r[1] << 32;
 }

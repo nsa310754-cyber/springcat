@@ -824,6 +824,299 @@ static int emit_vldst(xl_t *x) {
     return 0;
 }
 
+
+/* ------------------------------------------------------------------ NEON (よく使うものだけ、AArch64 の NEON へそのまま) */
+/*
+ * ゲストの D/Q レジスタは cpu_t の中。v16〜v19 に読んで計算して戻す。
+ * v1 は「要素を 1 つ使う掛け算」の相手 (v0〜v15 しか書けないため)。
+ * 戻り値: 0 = 翻訳した、1 = できない (何も書いていない)。
+ */
+#define NB(w, h, l) (((w) >> (l)) & ((1u << ((h) - (l) + 1)) - 1))
+#define NBIT(w, b) (((w) >> (b)) & 1u)
+static void nld(xl_t *x, int q, int h, int g) { E(x, a_ls_i(q ? LS_LDRQ : LS_LDRD, h, 19, doff(g))); }
+static void nst(xl_t *x, int q, int h, int g) { E(x, a_ls_i(q ? LS_STRQ : LS_STRD, h, 19, doff(g))); }
+
+static int neon_ldst(xl_t *x, u32 w) {
+    if (NBIT(w, 23)) return 1; /* 1 つの要素だけ・全部の要素へ: まだ */
+    u32 type = NB(w, 11, 8), size = NB(w, 7, 6), rn = NB(w, 19, 16), rm = NB(w, 3, 0), l = NBIT(w, 21);
+    u32 d = NBIT(w, 22) << 4 | NB(w, 15, 12);
+    int n, regs, inc = 1;
+    switch (type) {
+        case 7: n = 1; regs = 1; break;
+        case 10: n = 1; regs = 2; break;
+        case 6: n = 1; regs = 3; break;
+        case 2: n = 1; regs = 4; break;
+        case 8: n = 2; regs = 2; break;
+        case 9: n = 2; regs = 2; inc = 2; break;
+        case 3: n = 2; regs = 4; break;
+        case 4: n = 3; regs = 3; break;
+        case 5: n = 3; regs = 3; inc = 2; break;
+        case 0: n = 4; regs = 4; break;
+        case 1: n = 4; regs = 4; inc = 2; break;
+        default: return 1;
+    }
+    if (rn == 15) return 1;
+    if (n > 1 && size == 3) return 1;
+    u32 last = n == 1 || type == 3 ? d + (u32) regs - 1 : d + (u32) ((n - 1) * inc);
+    if (last > 31) return 1;
+    if (type == 3 && (d & 1)) return 1;
+    if (n == 1) {
+        /* 1 つずつの読み書きは、並びがそのまま (リトルエンディアン) */
+        for (int i = 0; i < regs; ) {
+            if (regs - i >= 2) {
+                if (l) { E(x, a_ldp(1, 1, T15, T16, (int) rn, i * 8)); E(x, a_ldp(0, 1, T15, T16, 19, (s32) doff((int) d + i))); }
+                else { E(x, a_ldp(1, 1, T15, T16, 19, (s32) doff((int) d + i))); E(x, a_ldp(0, 1, T15, T16, (int) rn, i * 8)); }
+                i += 2;
+            } else {
+                if (l) { E(x, a_ls_i(LS_LDRX, T15, (int) rn, (u32) i * 8)); E(x, a_ls_i(LS_STRX, T15, 19, doff((int) d + i))); }
+                else { E(x, a_ls_i(LS_LDRX, T15, 19, doff((int) d + i))); E(x, a_ls_i(LS_STRX, T15, (int) rn, (u32) i * 8)); }
+                i++;
+            }
+        }
+    } else {
+        int q = type == 3;
+        u32 opc = type == 3 ? 8 : type & ~1u;
+        u32 ins = 0x0C000000u | (u32) q << 30 | l << 22 | opc << 12 | size << 10 | rn << 5 | TF0;
+        if (q) {
+            if (!l) { nld(x, 1, TF0, (int) d); nld(x, 1, TF0 + 1, (int) d + 2); }
+            E(x, ins);
+            if (l) { nst(x, 1, TF0, (int) d); nst(x, 1, TF0 + 1, (int) d + 2); }
+        } else {
+            if (!l) for (int i = 0; i < n; i++) nld(x, 0, TF0 + i, (int) d + i * inc);
+            E(x, ins);
+            if (l) for (int i = 0; i < n; i++) nst(x, 0, TF0 + i, (int) d + i * inc);
+        }
+    }
+    int bytes = n == 1 ? regs * 8 : type == 3 ? 32 : n * 8;
+    if (rm == 13) E(x, a_addsub_i(0, 0, 0, (int) rn, (int) rn, (u32) bytes, 0));
+    else if (rm != 15) E(x, a_addsub_r(0, 0, 0, (int) rn, (int) rn, (int) rm, 0, 0));
+    return 0;
+}
+
+/* vdup (core)・vmov (8・16bit の要素と core) */
+static int neon_core(xl_t *x, u32 w) {
+    u32 l = NBIT(w, 20), rt = NB(w, 15, 12);
+    if (rt == 15) return 1;
+    u32 vn = NBIT(w, 7) << 4 | NB(w, 19, 16);
+    if (!l && NBIT(w, 23)) {
+        u32 be = NBIT(w, 22) << 1 | NBIT(w, 5), q = NBIT(w, 21);
+        if (be == 3 || NBIT(w, 6)) return 1;
+        if (q && (vn & 1)) return 1;
+        u32 imm5 = be == 0 ? 4 : be == 1 ? 2 : 1;
+        E(x, 0x0E000C00u | q << 30 | imm5 << 16 | rt << 5 | TF0);
+        nst(x, (int) q, TF0, (int) vn);
+        return 0;
+    }
+    u32 opc = NBIT(w, 22) << 3 | NBIT(w, 21) << 2 | NB(w, 6, 5);
+    u32 off, kind;
+    if (opc & 8) { off = doff((int) vn) + (opc & 7); kind = l ? (NBIT(w, 23) ? LS_LDRB : LS_LDRSB) : LS_STRB; }
+    else if (opc & 1) { off = doff((int) vn) + 2 * ((opc >> 1) & 3); kind = l ? (NBIT(w, 23) ? LS_LDRH : LS_LDRSH) : LS_STRH; }
+    else return 1;
+    E(x, a_ls_i((int) kind, (int) rt, 19, off));
+    return 0;
+}
+
+static int neon_dp(xl_t *x, u32 w) {
+    u32 u = NBIT(w, 24), q = NBIT(w, 6), b4 = NBIT(w, 4), a = NB(w, 11, 8), size = NB(w, 21, 20);
+    u32 d = NBIT(w, 22) << 4 | NB(w, 15, 12), n = NBIT(w, 7) << 4 | NB(w, 19, 16), m = NBIT(w, 5) << 4 | NB(w, 3, 0);
+    const u32 V0 = TF0, V1 = TF1, VD = TF2;
+    if (!NBIT(w, 23)) {
+        /* 3 つのレジスタ (同じ大きさ) */
+        if (q && ((d | n | m) & 1)) return 1;
+        if (a >= 12) {
+            if (size & 1) return 1; /* 倍精度・半精度はない */
+            u32 sub = size >> 1;
+            int ok = (a == 13 && !b4 && !u) || (a == 13 && b4 && u && !sub) || (a == 13 && b4 && !u) || (a == 15 && !b4 && !u);
+            if (!ok) return 1;
+            nld(x, (int) q, V0, (int) n);
+            nld(x, (int) q, V1, (int) m);
+            if (a == 13 && !b4 && !u) E(x, 0x0E20D400u | q << 30 | sub << 23 | V1 << 16 | V0 << 5 | VD);          /* fadd・fsub */
+            else if (a == 13 && b4 && u && !sub) E(x, 0x2E20DC00u | q << 30 | V1 << 16 | V0 << 5 | VD);       /* fmul */
+            else if (a == 13 && b4 && !u) {                                                                    /* vmla・vmls (別々に丸める) */
+                nld(x, (int) q, VD, (int) d);
+                E(x, 0x2E20DC00u | q << 30 | V1 << 16 | V0 << 5 | V1);
+                E(x, 0x0E20D400u | q << 30 | sub << 23 | V1 << 16 | VD << 5 | VD);
+            } else E(x, 0x0E20F400u | q << 30 | sub << 23 | V1 << 16 | V0 << 5 | VD); /* fmax・fmin */
+            nst(x, (int) q, VD, (int) d);
+            return 0;
+        }
+        u32 op5 = a << 1 | b4;
+        switch (op5) {
+            case 1: case 5: case 9: case 11: case 0x16: return 1; /* 飽和 (QC) */
+            case 0x17: if (u) return 1; break;
+            default: break;
+        }
+        if (op5 == 3) { /* 論理: size は種類 */ }
+        else if (size == 3) {
+            if (op5 != 0x10 && op5 != 8 && op5 != 10) return 1;
+            if (!q) return 1;
+        }
+        if ((op5 == 0x14 || op5 == 0x15 || op5 == 0x17) && q) return 1;
+        if (op5 == 0x13 && u && size != 0) return 1;
+        if (op5 == 0x18 || op5 == 0x19 || op5 > 0x17) return 1;
+        int rd = (op5 == 3 && u && size != 0) || op5 == 0xF || op5 == 0x12;
+        int swap = op5 == 8 || op5 == 10;
+        nld(x, (int) q, V0, (int) n);
+        nld(x, (int) q, V1, (int) m);
+        if (rd) nld(x, (int) q, VD, (int) d);
+        u32 rn_ = swap ? V1 : V0, rm_ = swap ? V0 : V1;
+        E(x, 0x0E200400u | q << 30 | u << 29 | size << 22 | rm_ << 16 | op5 << 11 | rn_ << 5 | VD);
+        nst(x, (int) q, VD, (int) d);
+        return 0;
+    }
+    if (b4) {
+        u32 lb = NBIT(w, 7), imm3 = NB(w, 21, 19);
+        if (!lb && !imm3) {
+            /* 即値 (vmov・vmvn・vorr・vbic) */
+            u32 cmode = a, op = NBIT(w, 5);
+            if (q && (d & 1)) return 1;
+            if (op && cmode == 15) return 1;
+            u32 imm8 = u << 7 | NB(w, 18, 16) << 4 | NB(w, 3, 0);
+            int rd = (cmode & 1) && cmode < 12;
+            if (rd) nld(x, (int) q, VD, (int) d);
+            E(x, 0x0F000400u | q << 30 | op << 29 | (imm8 >> 5) << 16 | cmode << 12 | (imm8 & 31) << 5 | VD);
+            nst(x, (int) q, VD, (int) d);
+            return 0;
+        }
+        u32 imm7 = lb << 6 | NB(w, 21, 16);
+        if (a <= 5) {
+            if (a == 4 && !u) return 1;
+            if (q && ((d | m) & 1)) return 1;
+            if (lb && !q) return 1;
+            int rd = a == 1 || a == 3 || a == 4 || (a == 5 && u);
+            nld(x, (int) q, V1, (int) m);
+            if (rd) nld(x, (int) q, VD, (int) d);
+            E(x, 0x0F000400u | q << 30 | u << 29 | imm7 << 16 | (a << 1) << 11 | V1 << 5 | VD);
+            nst(x, (int) q, VD, (int) d);
+            return 0;
+        }
+        if (a == 8 && !u && !lb) { /* vshrn・vrshrn */
+            if (m & 1) return 1;
+            nld(x, 1, V1, (int) m);
+            E(x, 0x0F000400u | imm7 << 16 | (0x10u | q) << 11 | V1 << 5 | VD);
+            nst(x, 0, VD, (int) d);
+            return 0;
+        }
+        if (a == 10 && !lb && !q) { /* vshll・vmovl */
+            if (d & 1) return 1;
+            nld(x, 0, V1, (int) m);
+            E(x, 0x0F00A400u | u << 29 | imm7 << 16 | V1 << 5 | VD);
+            nst(x, 1, VD, (int) d);
+            return 0;
+        }
+        return 1;
+    }
+    if (size == 3) {
+        if (!u) { /* vext */
+            u32 imm4 = a;
+            if (q && ((d | n | m) & 1)) return 1;
+            if (!q && imm4 >= 8) return 1;
+            nld(x, (int) q, V0, (int) n);
+            nld(x, (int) q, V1, (int) m);
+            E(x, 0x2E000000u | q << 30 | V1 << 16 | imm4 << 11 | V0 << 5 | VD);
+            nst(x, (int) q, VD, (int) d);
+            return 0;
+        }
+        if (!NBIT(w, 11)) {
+            /* 2 つのレジスタのいろいろ */
+            u32 ma = NB(w, 17, 16), op4 = NB(w, 10, 7), sz = NB(w, 19, 18);
+            int au = -1, opc = 0, ok = 0, rd = 0, narrow = 0;
+            u32 asz = sz;
+            if (ma == 0) {
+                switch (op4) {
+                    case 0: au = 0; opc = 0; ok = sz < 3; break;
+                    case 1: au = 1; opc = 0; ok = sz < 2; break;
+                    case 2: au = 0; opc = 1; ok = sz == 0; break;
+                    case 4: case 5: au = (int) (op4 & 1); opc = 2; ok = sz < 3; break;
+                    case 8: au = 0; opc = 4; ok = sz < 3; break;
+                    case 9: au = 1; opc = 4; ok = sz < 3; break;
+                    case 10: au = 0; opc = 5; ok = sz == 0; break;
+                    case 11: au = 1; opc = 5; ok = sz == 0; asz = 0; break;
+                    case 12: case 13: au = (int) (op4 & 1); opc = 6; ok = sz < 3; rd = 1; break;
+                    default: break;
+                }
+            } else if (ma == 1) {
+                switch (op4) {
+                    case 0: au = 0; opc = 8; break;
+                    case 1: au = 1; opc = 8; break;
+                    case 2: au = 0; opc = 9; break;
+                    case 3: au = 1; opc = 9; break;
+                    case 4: au = 0; opc = 10; break;
+                    case 6: au = 0; opc = 11; break;
+                    case 7: au = 1; opc = 11; break;
+                    default: break;
+                }
+                ok = au >= 0 && sz < 3;
+            } else if (ma == 2 && op4 == 4 && !q) {
+                au = 0; opc = 0x12; ok = sz < 3; narrow = 1;
+            }
+            if (!ok) return 1;
+            if (narrow) {
+                if (m & 1) return 1;
+                nld(x, 1, V1, (int) m);
+                E(x, 0x0E200800u | asz << 22 | (u32) opc << 12 | V1 << 5 | VD);
+                nst(x, 0, VD, (int) d);
+                return 0;
+            }
+            if (q && ((d | m) & 1)) return 1;
+            nld(x, (int) q, V1, (int) m);
+            if (rd) nld(x, (int) q, VD, (int) d);
+            E(x, 0x0E200800u | q << 30 | (u32) au << 29 | asz << 22 | (u32) opc << 12 | V1 << 5 | VD);
+            nst(x, (int) q, VD, (int) d);
+            return 0;
+        }
+        if (NB(w, 11, 7) == 0x18) { /* vdup (要素) */
+            u32 imm4 = NB(w, 19, 16);
+            if (!(imm4 & 7)) return 1;
+            if (q && (d & 1)) return 1;
+            nld(x, 0, V1, (int) m);
+            E(x, 0x0E000400u | q << 30 | imm4 << 16 | V1 << 5 | VD);
+            nst(x, (int) q, VD, (int) d);
+            return 0;
+        }
+        return 1;
+    }
+    if (q) {
+        /* 要素を 1 つ使う掛け算 (Q は bit24) */
+        u32 qq = u, vm, idx;
+        if (size == 2) { vm = NB(w, 3, 0); idx = NBIT(w, 5); }
+        else if (size == 1) { vm = NB(w, 2, 0); idx = NBIT(w, 5) << 1 | NBIT(w, 3); }
+        else return 1;
+        if (qq && ((d | n) & 1)) return 1;
+        int fl = (int) (a & 1);
+        u32 kind = a >> 2;
+        if ((a & 2) || kind > 2) return 1;
+        if (fl && size != 2) return 1;
+        const u32 VE = 1;
+        nld(x, (int) qq, V0, (int) n);
+        nld(x, 0, (int) VE, (int) vm);
+        if (kind != 2) nld(x, (int) qq, VD, (int) d);
+        u32 L = size == 2 ? idx : idx >> 1, M = size == 2 ? 0 : idx & 1;
+        if (fl) {
+            u32 fm = 0x0F809000u | qq << 30 | L << 21 | VE << 16;
+            if (kind == 2) E(x, fm | V0 << 5 | VD);
+            else {
+                E(x, fm | V0 << 5 | V1);
+                E(x, 0x0E20D400u | qq << 30 | (kind == 1 ? 1u : 0u) << 23 | V1 << 16 | VD << 5 | VD);
+            }
+        } else {
+            u32 uu = kind == 2 ? 0 : 1, opc = kind == 0 ? 0 : kind == 1 ? 4 : 8;
+            E(x, 0x0F000000u | qq << 30 | uu << 29 | size << 22 | L << 21 | M << 20 | VE << 16 | opc << 12 | V0 << 5 | VD);
+        }
+        nst(x, (int) qq, VD, (int) d);
+        return 0;
+    }
+    return 1;
+}
+
+static int emit_neon(xl_t *x) {
+    u32 w = x->p->in->imm;
+    if ((w & 0xfe000000u) == 0xf2000000u) return neon_dp(x, w);
+    if ((w & 0xff100000u) == 0xf4000000u) return neon_ldst(x, w);
+    if ((w & 0x0f000f1fu) == 0x0e000b10u) return neon_core(x, w);
+    return 1;
+}
+
 /* ------------------------------------------------------------------ 1 つの命令 */
 
 /* 戻り値: 1 = 実行されたら必ずよそへ飛ぶ */
@@ -1058,6 +1351,9 @@ static int emit_body(xl_t *x, int live) {
         case OP_VFP:
             x->n_native++;
             return emit_vfp(x);
+        case OP_NEON:
+            if (emit_neon(x) == 0) { x->n_native++; return 0; }
+            break;
         default:
             break;
     }

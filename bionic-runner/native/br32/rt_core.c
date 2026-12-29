@@ -7,10 +7,52 @@
 #include <stdio.h>
 #endif
 #include "rt_core.h"
+#include "arm32.h"
 
 rt_t g_rt;
+u64 g_nmiss, g_nfb, g_nresolve_interp; /* 数え (試し用) */
 
 static u32 hk(u32 k) { return k * 0x9E3779B1u; }
+
+#ifdef BR32_PROFILE
+/* 試し用: 仮想 CPU で動いた番地の数え (多いものを終わりに出す) */
+#include <stdio.h>
+static struct { u32 key, n; } g_prof[65536];
+static void br32_prof_note(u32 key) {
+    u32 i = hk(key) >> 16;
+    for (int k = 0; k < 64; k++, i = (i + 1) & 65535) {
+        if (g_prof[i].key == key || !g_prof[i].key) { g_prof[i].key = key; g_prof[i].n++; return; }
+    }
+}
+u64 g_fb_ops[OP_COUNT];
+u32 g_fb_words[4096];
+static struct { u32 w, n; } g_pw[65536];
+void br32_prof_w(u32 w) {
+    u32 i = hk(w) >> 16;
+    for (int k = 0; k < 64; k++, i = (i + 1) & 65535) {
+        if (g_pw[i].w == w || !g_pw[i].n) { g_pw[i].w = w; g_pw[i].n++; return; }
+    }
+}
+static void br32_prof_dump(void) {
+    for (int i = 0; i < OP_COUNT; i++) if (g_fb_ops[i] > 1000) fprintf(stderr, "[prof] op %s %llu\n", op_name(i), (unsigned long long) g_fb_ops[i]);
+    for (int r = 0; r < 60; r++) {
+        u32 best = 0, bi = 0;
+        for (u32 i = 0; i < 65536; i++) if (g_pw[i].n > best) { best = g_pw[i].n; bi = i; }
+        if (!best) break;
+        fprintf(stderr, "[prof] w %08x %u\n", g_pw[bi].w, best);
+        g_pw[bi].n = 0;
+    }
+    extern u64 g_nmiss, g_nfb, g_nresolve_interp;
+    fprintf(stderr, "[prof] miss=%llu fb=%llu interp=%llu\n", (unsigned long long) g_nmiss, (unsigned long long) g_nfb, (unsigned long long) g_nresolve_interp);
+    for (int r = 0; r < 25; r++) {
+        u32 best = 0, bi = 0;
+        for (u32 i = 0; i < 65536; i++) if (g_prof[i].n > best) { best = g_prof[i].n; bi = i; }
+        if (!best) break;
+        fprintf(stderr, "[prof] %08x %u\n", g_prof[bi].key, best);
+        g_prof[bi].n = 0;
+    }
+}
+#endif
 
 void rt_init(u32 exit_key) {
     memset(&g_rt, 0, sizeof g_rt);
@@ -18,6 +60,9 @@ void rt_init(u32 exit_key) {
     g_rt.mask = (1u << g_rt.bits) - 1;
     g_rt.tab = calloc(1u << g_rt.bits, sizeof(rt_hent_t));
     g_rt.exit_key = exit_key;
+#ifdef BR32_PROFILE
+    atexit(br32_prof_dump);
+#endif
 }
 
 static void put(rt_hent_t *tab, u32 bits, u32 key, u32 base, u64 host) {
@@ -94,6 +139,10 @@ static u64 resolve(cpu_t *c) {
 #endif
         /* 仮想 CPU で 1 つ動かす (分岐の先が表にあれば、次の回りで移る) */
         c->itstate = 0;
+        g_nresolve_interp++;
+#ifdef BR32_PROFILE
+        br32_prof_note(key);
+#endif
         u32 before = c->r[15];
         int r = interp_step(c);
         if (r == 2) { c->exit_reason = 2; return 1; }
@@ -106,6 +155,7 @@ static u64 resolve(cpu_t *c) {
 }
 
 u64 br32_miss(cpu_t *c, u32 key) {
+    g_nmiss++;
 #ifdef BR32_DEBUG
     fprintf(stderr, "[miss %08x lr=%08x sp=%08x r0=%08x]\n", key, c->r[14], c->r[13], c->r[0]);
 #endif
@@ -114,6 +164,7 @@ u64 br32_miss(cpu_t *c, u32 key) {
 }
 
 u64 br32_fb(cpu_t *c, u32 key, u32 in_it) {
+    g_nfb++;
 #ifdef BR32_DEBUG
     fprintf(stderr, "[fb %08x]\n", key);
 #endif
@@ -136,6 +187,13 @@ void rt_call(cpu_t *c, u32 key) {
     u64 h = resolve(c);
     if (h != 1) br32_enter(c, (void *) (uintptr_t) h);
     c->depth--;
+    if (c->exit_reason == 2) {
+        /* 止まった場所を残す (呼び出しの前の状態に戻す前に) */
+        u32 *f = (u32 *) c->scratch;
+        f[0] = c->r[15] | (c->thumb ? 1u : 0u);
+        f[1] = c->r[14];
+        f[2] = c->r[13];
+    }
     u32 r0 = c->r[0], r1 = c->r[1];
     memcpy(c->r, save_r, sizeof save_r);
     c->r[0] = r0;
