@@ -45,6 +45,9 @@ import java.util.zip.ZipOutputStream;
  */
 final class ApkAbi {
 
+    /** 1981-01-01 (zip の時刻として使える一番古いあたり) */
+    private static final long T1981 = 347155200000L;
+
     static final Set<String> ABI32 = new HashSet<>(Arrays.asList("armeabi", "armeabi-v7a", "x86", "mips"));
 
     private ApkAbi() {
@@ -145,7 +148,25 @@ final class ApkAbi {
         }
     }
 
+    /**
+     * in から、remove の CPU の部品と古い署名を外し、add (APK の中の名前 → ファイル) を足した APK を out に作り、
+     * key で署名する (v2)。足すものは無圧縮で、.so は 16KB の境界に置く
+     */
+    static void replaceAbis(File in, File out, Set<String> remove, Map<String, File> add, PrivateKey key, X509Certificate cert) throws Exception {
+        File unsigned = new File(out.getPath() + ".unsigned");
+        try {
+            writeStripped(in, unsigned, remove, add);
+            signV2(unsigned, out, key, cert);
+        } finally {
+            unsigned.delete();
+        }
+    }
+
     private static void writeStripped(File in, File out, Set<String> remove) throws IOException {
+        writeStripped(in, out, remove, java.util.Collections.<String, File>emptyMap());
+    }
+
+    private static void writeStripped(File in, File out, Set<String> remove, Map<String, File> add) throws IOException {
         try (ZipFile z = new ZipFile(in);
              Counting c = new Counting(new BufferedOutputStream(new FileOutputStream(out), 1 << 16));
              ZipOutputStream zo = new ZipOutputStream(c)) {
@@ -162,7 +183,8 @@ final class ApkAbi {
                     if (p.length >= 3 && remove.contains(p[1])) continue;
                 }
                 ZipEntry ne = new ZipEntry(name);
-                ne.setTime(e.getTime());
+                // 1980 年より前の時刻だと、Java が見出しに別の欄を足すので、境界の計算がずれる
+                ne.setTime(Math.max(e.getTime(), T1981));
                 boolean stored = e.getMethod() == ZipEntry.STORED || name.equals("resources.arsc");
                 if (stored) {
                     long size = 0;
@@ -174,22 +196,7 @@ final class ApkAbi {
                             size += n;
                         }
                     }
-                    ne.setMethod(ZipEntry.STORED);
-                    ne.setSize(size);
-                    ne.setCompressedSize(size);
-                    ne.setCrc(crc.getValue());
-                    int nameLen = name.getBytes(StandardCharsets.UTF_8).length;
-                    int align = name.endsWith(".so") ? 16384 : 4;
-                    long at = c.count + 30 + nameLen;
-                    int pad = (int) ((align - ((at + 6) % align)) % align);
-                    byte[] extra = new byte[6 + pad];
-                    extra[0] = (byte) 0x35;
-                    extra[1] = (byte) 0xD9;
-                    extra[2] = (byte) ((2 + pad) & 0xff);
-                    extra[3] = (byte) ((2 + pad) >> 8);
-                    extra[4] = (byte) (align & 0xff);
-                    extra[5] = (byte) (align >> 8);
-                    ne.setExtra(extra);
+                    stored(ne, name, size, crc.getValue(), c.count);
                 } else {
                     ne.setMethod(ZipEntry.DEFLATED);
                 }
@@ -200,7 +207,49 @@ final class ApkAbi {
                 }
                 zo.closeEntry();
             }
+            for (Map.Entry<String, File> a : add.entrySet()) {
+                String name = a.getKey();
+                if (!done.add(name)) throw new IOException("同じ名前が 2 つあります: " + name);
+                long size = 0;
+                CRC32 crc = new CRC32();
+                try (InputStream is = new java.io.FileInputStream(a.getValue())) {
+                    int n;
+                    while ((n = is.read(buf)) > 0) {
+                        crc.update(buf, 0, n);
+                        size += n;
+                    }
+                }
+                ZipEntry ne = new ZipEntry(name);
+                ne.setTime(T1981);
+                stored(ne, name, size, crc.getValue(), c.count);
+                zo.putNextEntry(ne);
+                try (InputStream is = new java.io.FileInputStream(a.getValue())) {
+                    int n;
+                    while ((n = is.read(buf)) > 0) zo.write(buf, 0, n);
+                }
+                zo.closeEntry();
+            }
         }
+    }
+
+    /** 無圧縮にして、中身の始まりを境界 (.so は 16KB、ほかは 4) にそろえる。at = いまの書いた位置 */
+    private static void stored(ZipEntry ne, String name, long size, long crc, long at0) {
+        ne.setMethod(ZipEntry.STORED);
+        ne.setSize(size);
+        ne.setCompressedSize(size);
+        ne.setCrc(crc);
+        int nameLen = name.getBytes(StandardCharsets.UTF_8).length;
+        int align = name.endsWith(".so") ? 16384 : 4;
+        long at = at0 + 30 + nameLen;
+        int pad = (int) ((align - ((at + 6) % align)) % align);
+        byte[] extra = new byte[6 + pad];
+        extra[0] = (byte) 0x35;
+        extra[1] = (byte) 0xD9;
+        extra[2] = (byte) ((2 + pad) & 0xff);
+        extra[3] = (byte) ((2 + pad) >> 8);
+        extra[4] = (byte) (align & 0xff);
+        extra[5] = (byte) (align >> 8);
+        ne.setExtra(extra);
     }
 
     /** 書いたバイト数を数える */

@@ -4104,7 +4104,8 @@ public class MainActivity extends Activity {
                 : ApkAbi.anySupported(abis, Build.SUPPORTED_ABIS) ? ""
                 : fix32 ? "⚠ このアプリは 32bit の部品 (" + String.join("・", abis) + ") しか持っていません。"
                 + "この端末は 32bit のアプリを入れられないので、そのままでは入りません。"
-                + "「64bit 用に直す」で、32bit の部品を外して入れることができます (部品を使うアプリは動きません)。\n\n"
+                + "「64bit 用に直す」で、32bit の部品を 64bit に翻訳して入れるか (試験中)、"
+                + "部品を外して入れることができます。\n\n"
                 : "⚠ このアプリの部品 (" + String.join("・", abis) + ") は、この端末の CPU ("
                 + String.join("・", Build.SUPPORTED_ABIS) + ") に合わないので、入らないか、動きません。\n\n";
         AlertDialog.Builder ab = new AlertDialog.Builder(this)
@@ -4126,11 +4127,113 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("キャンセル", (d, w) -> tmp.delete())
                 .setOnCancelListener(d -> tmp.delete());
-        if (fix32) ab.setNeutralButton("64bit 用に直す", (d, w) -> checkFix32(tmp, name, info, abis));
+        if (fix32) ab.setNeutralButton("64bit 用に直す", (d, w) -> chooseFix32(tmp, name, info, abis));
         ab.show();
     }
 
     // ------------------------------------------------------ 32bit の部品しか無い APK を 64bit 用に直す
+
+    /** 直し方を選ぶ: 翻訳する (ARM の 32bit の部品で、この端末が arm64 のとき) か、外すか */
+    private void chooseFix32(final File tmp, final String name, final ApkCheck.Info info, final java.util.Set<String> abis) {
+        boolean arm64 = java.util.Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a");
+        File conv = new File(getApplicationInfo().nativeLibraryDir, "libbr32conv.so");
+        final boolean canXl = arm64 && Br32Apk.sourceAbi(abis) != null && conv.isFile();
+        if (!canXl) {
+            checkFix32(tmp, name, info, abis);
+            return;
+        }
+        String[] items = {"64bit に翻訳して入れる (試験中)", "32bit の部品を外して入れる"};
+        new AlertDialog.Builder(this)
+                .setTitle("64bit 用に直す")
+                .setItems(items, (d, w) -> {
+                    if (w == 0) confirmTranslate32(tmp, name, info);
+                    else checkFix32(tmp, name, info, abis);
+                })
+                .setNegativeButton("キャンセル", (d, w) -> tmp.delete())
+                .setOnCancelListener(d -> tmp.delete())
+                .show();
+    }
+
+    private void confirmTranslate32(final File tmp, final String name, final ApkCheck.Info info) {
+        String msg = "32bit の ARM の部品 (.so) の命令を、前もってすべて 64bit (arm64) の命令に翻訳して、"
+                + "64bit のアプリとして入れます。翻訳した部品は、一緒に入れる「実行の仕組み」(libbr32rt.so) の上で動きます。\n\n"
+                + "試験中の機能です。動かないアプリもあります。わかっている制限:\n"
+                + "・NEON の命令の一部と、めずらしい命令は、1 つずつ真似をするので遅くなります\n"
+                + "・シグナル (異常のときの処理) は使えません\n"
+                + "・音 (OpenSL ES・AAudio)、NativeActivity だけのアプリ、Vulkan は使えません\n"
+                + "・OpenGL ES は一部だけです\n"
+                + "・部品が多い・大きいと、翻訳に数分かかり、APK も大きくなります\n\n"
+                + "直すと元の署名がこわれるので、この端末の鍵で署名し直します。そのため、元の発行元のアプリとは"
+                + "別の扱いになります (同じアプリが入っていれば、先に削除が要ります)。"
+                + "直したものは Download フォルダにも「…-arm64.apk」で残します。";
+        new AlertDialog.Builder(this)
+                .setTitle("64bit に翻訳して入れる (試験中)")
+                .setMessage(msg)
+                .setPositiveButton("翻訳して入れる", (d, w) -> translate32AndInstall(tmp, name, info))
+                .setNegativeButton("キャンセル", (d, w) -> tmp.delete())
+                .setOnCancelListener(d -> tmp.delete())
+                .show();
+    }
+
+    private void translate32AndInstall(final File tmp, final String name, final ApkCheck.Info info) {
+        note("32bit の部品を 64bit に翻訳します…");
+        new Thread(() -> {
+            File work = new File(getCacheDir(), "apkxl-" + System.nanoTime());
+            File fixed = new File(work, "fixed.apk");
+            String err = null;
+            File saved = null;
+            java.util.Map<String, String> notes = null;
+            try {
+                if (!work.mkdirs()) throw new IOException("作業用のフォルダを作れません");
+                File lib = new File(getApplicationInfo().nativeLibraryDir);
+                java.security.KeyStore ks = AiMake.key("bionicrunner-apkfix", "CN=Bionic Runner APK fix, O=springcat");
+                java.security.PrivateKey key = (java.security.PrivateKey) ks.getKey("bionicrunner-apkfix", null);
+                java.security.cert.X509Certificate cert = (java.security.cert.X509Certificate) ks.getCertificate("bionicrunner-apkfix");
+                notes = Br32Apk.translate(tmp, fixed, new File(lib, "libbr32conv.so"), new File(lib, "libbr32rt.so"),
+                        work, key, cert, t -> ui.post(() -> note(t)));
+                File dl = new File(Environment.getExternalStorageDirectory(), "Download");
+                String base = name.replaceFirst("(?i)\\.apk$", "").replaceAll("[^\\p{L}\\p{N}._-]", "_");
+                File copy = new File(dl, base + "-arm64.apk");
+                try {
+                    copyFile(fixed, copy);
+                    saved = copy;
+                } catch (IOException | RuntimeException e) {
+                    saved = null;
+                }
+            } catch (Exception e) {
+                err = e.getMessage() == null ? e.toString() : e.getMessage();
+            } finally {
+                tmp.delete();
+            }
+            final String e2 = err;
+            final File s2 = saved != null && saved.isFile() ? saved : null;
+            final java.util.Map<String, String> n2 = notes;
+            ui.post(() -> {
+                if (e2 != null) {
+                    Archive.deleteTree(work);
+                    note("翻訳できませんでした: " + e2);
+                    return;
+                }
+                StringBuilder sb = new StringBuilder("✔ 64bit に翻訳しました");
+                if (s2 != null) sb.append(" (").append(s2.getAbsolutePath()).append(" にも残しました)");
+                sb.append("。インストールします");
+                if (n2 != null) for (java.util.Map.Entry<String, String> e : n2.entrySet()) sb.append("\n  ").append(e.getKey()).append(": ").append(e.getValue());
+                note(sb.toString());
+                installFixedApk(fixed, work, info != null ? info.packageName : "");
+            });
+        }, "apk-xl32").start();
+    }
+
+    /** 直した APK を入れる (root なら pm、無ければ Android のインストールの仕組み) */
+    private void installFixedApk(File fixed, File work, String pkg) {
+        boolean root = shell != null && shell.isAlive() && shell.isRoot();
+        if (root) {
+            String p = sq(fixed.getAbsolutePath());
+            sendLine("cat " + p + " | pm install -r -S " + fixed.length() + "; rm -rf " + sq(work.getAbsolutePath()));
+        } else {
+            installBundleSession(fixed, java.util.Collections.singletonList(fixed), work, pkg, new java.util.ArrayList<>());
+        }
+    }
 
     /** 外す部品を、アプリのコードが使っていそうかを調べてから、もう一度確かめる (読み込み用のスレッドで調べる) */
     private void checkFix32(final File tmp, final String name, final ApkCheck.Info info, final java.util.Set<String> abis) {
@@ -4213,16 +4316,7 @@ public class MainActivity extends Activity {
                 }
                 note("✔ 64bit 用に直しました" + (s2 != null ? " (" + s2.getAbsolutePath() + " にも残しました)" : "")
                         + "。インストールします");
-                boolean root = shell != null && shell.isAlive() && shell.isRoot();
-                String pkg = info != null ? info.packageName : "";
-                if (root) {
-                    String p = sq(fixed.getAbsolutePath());
-                    sendLine("cat " + p + " | pm install -r -S " + fixed.length() + "; rm -rf "
-                            + sq(work.getAbsolutePath()));
-                } else {
-                    installBundleSession(fixed, java.util.Collections.singletonList(fixed), work, pkg,
-                            new java.util.ArrayList<>());
-                }
+                installFixedApk(fixed, work, info != null ? info.packageName : "");
             });
         }, "apk-fix32").start();
     }
