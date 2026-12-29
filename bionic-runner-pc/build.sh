@@ -1,7 +1,7 @@
 #!/bin/sh
 # Bionic Runner PC (Windows x64 用) の配る zip を作る。
 #   1. Java のソースから BionicRunnerPC.jar (resources/ の machorun・brpcinit も中に入れる)
-#   2. launcher/launcher.c から BionicRunnerPC.exe (zig cc で Windows 用にビルド)
+#   2. launcher/launcher.c から BionicRunnerPC.exe、launcher/brinput.c から brinput.exe (zig cc で Windows 用にビルド)
 #   3. Java (Eclipse Temurin 21 の JRE、Windows x64) を取ってきて SHA-256 で照合し、jre/ として入れる
 #   4. dist/BionicRunnerPC-<版>-windows-x64.zip
 # 必要なもの: JDK 17 以上 (javac・jar)、zig (ZIG に、zig cc を呼ぶ命令。例: "python3 -m ziglang")、curl、unzip、python3
@@ -30,6 +30,9 @@ jar cfm "$out/BionicRunnerPC.jar" "$work/manifest.txt" -C "$work/classes" .
 # 2. exe
 $ZIG cc -target x86_64-windows-gnu -O2 -Wall -Wextra -municode -Wl,--subsystem,windows -s \
     -o "$out/BionicRunnerPC.exe" launcher/launcher.c
+# スマホから打った文字を Windows に入れる部品 (スマホとつなぐ)
+$ZIG cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Wl,--subsystem,windows -s \
+    -o "$out/brinput.exe" launcher/brinput.c
 
 # 3. JRE
 jre_zip="${JRE_CACHE:-$work}/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip"

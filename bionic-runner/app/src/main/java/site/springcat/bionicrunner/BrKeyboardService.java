@@ -150,6 +150,61 @@ public class BrKeyboardService extends InputMethodService {
         return build();
     }
 
+    // ------------------------------------------------------------------ パソコンからの入力 (パソコンとつなぐ)
+
+    /** 動いているこのキーボード (選ばれていなければ null) */
+    private static volatile BrKeyboardService active;
+    /** 入力欄につながっているか */
+    private volatile boolean inputStarted;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        active = this;
+    }
+
+    @Override
+    public void onDestroy() {
+        if (active == this) active = null;
+        super.onDestroy();
+    }
+
+    @Override
+    public void onStartInput(EditorInfo attribute, boolean restarting) {
+        super.onStartInput(attribute, restarting);
+        inputStarted = true;
+    }
+
+    /**
+     * パソコンで打った文字を、いまの入力欄に入れる (パスワードの欄にも入る)。
+     * このキーボードが選ばれていて、入力欄があれば true。文字は渡すだけで、覚えない
+     */
+    static boolean remoteText(final String text) {
+        final BrKeyboardService k = active;
+        if (k == null || !k.inputStarted) return false;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            InputConnection ic = k.getCurrentInputConnection();
+            if (ic == null) return;
+            if (!k.romaji.isEmpty()) k.commitCompose(ic);
+            ic.commitText(text, 1);
+        });
+        return true;
+    }
+
+    /** パソコンからのキー (Android の keyCode と metaState)。このキーボードが入力欄につながっていれば true */
+    static boolean remoteKey(final int keyCode, final int meta) {
+        final BrKeyboardService k = active;
+        if (k == null || !k.inputStarted) return false;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            InputConnection ic = k.getCurrentInputConnection();
+            if (ic == null) return;
+            if (!k.romaji.isEmpty()) k.commitCompose(ic);
+            if (keyCode == KeyEvent.KEYCODE_ENTER && meta == 0 && k.performEditorAction(ic)) return;
+            k.sendKey(ic, keyCode, meta);
+        });
+        return true;
+    }
+
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
@@ -186,6 +241,7 @@ public class BrKeyboardService extends InputMethodService {
     @Override
     public void onFinishInput() {
         super.onFinishInput();
+        inputStarted = false;
         // 次の入力欄へ修飾キーを持ち越さない
         for (int i = 0; i < mods.length; i++) mods[i] = OFF;
         refreshMods();

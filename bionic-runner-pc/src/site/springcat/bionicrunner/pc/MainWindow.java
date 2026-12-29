@@ -28,7 +28,7 @@ import java.util.stream.Stream;
 /** はじめの窓。上に QEMU の状態、左に仮想マシンの一覧、右にその仮想マシンの操作、下に記録 */
 final class MainWindow extends JFrame {
 
-    static final String VERSION = "1.0.0";
+    static final String VERSION = "1.1.0";
 
     private final JLabel qemuState = new JLabel();
     private final JButton qemuInstall = new JButton("QEMU を入れる");
@@ -99,6 +99,7 @@ final class MainWindow extends JFrame {
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("仮想マシン", vmTab);
         tabs.addTab("Mac のコマンド", new MacPanel(this::log));
+        tabs.addTab("スマホとつなぐ", new PhonePanel(this::log));
 
         getContentPane().add(top, BorderLayout.NORTH);
         getContentPane().add(tabs, BorderLayout.CENTER);

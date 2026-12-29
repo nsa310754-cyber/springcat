@@ -24,6 +24,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- パソコンとつなぐ: スマホの画面をパソコンに出すあいだの常駐 (利用者が許可した画面の録画) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- リアルタイム保護を、端末の起動時に自動で始めるため (オンにしているときだけ) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 通信量の制限: 使った通信量を Android の記録から読むため (利用者が「使用状況へのアクセス」で許可したときだけ) -->
@@ -212,6 +214,23 @@
             android:exported="false"
             android:persistableMode="persistNever"
             android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- パソコンとつなぐ (USB・adb): スマホの画面をパソコンに出す / パソコンの画面をスマホに出す -->
+        <activity
+            android:name=".PcLinkActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:taskAffinity="site.springcat.bionicrunner.pclink" />
+        <activity
+            android:name=".PcViewActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:taskAffinity="site.springcat.bionicrunner.pclink"
+            android:windowSoftInputMode="adjustResize" />
+        <service
+            android:name=".PcLinkService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <!-- ソースコードの復元 (逆コンパイル): jadx・ILSpy・radare2 (Linux の追加機能) で -->
         <activity

@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.14.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.13.0.README.txt`](dist/BionicRunner-2.13.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.15.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.13.0.README.txt`](dist/BionicRunner-2.13.0.README.txt))
 
-PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.0.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
+PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.1.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.14)
+## 最近の主な追加 (1.35〜2.15)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.15 | 「パソコンとつなぐ」(デスクトップのアイコン) を追加した: USB ケーブル + USB デバッグ (adb) で Bionic Runner PC 1.1 とつなぐ。「スマホの画面をパソコンに出す」は、画面の録画 (MediaProjection、毎回 Android が確かめる) を JPEG で送り、パソコンのマウス (クリック = タップ、ドラッグ = スワイプ、右クリック = 戻る、ホイール = スクロール) とキーボードの操作を、ユーザー補助と Bionic Runner のキーボード (パスワードの欄にも入る) で行う。「パソコンの画面をスマホに出す」は、パソコンを指で操作する (長押しで右クリック、指 2 本で拡大、Ctrl・Alt・Win も)。つなげるのは adb (シェルの権限) からだけで、ほかのアプリやネットワークからはつなげない。画面と打った文字は保存も記録もしない |
 | 2.14 | `linux`・`amd64` が起動しなかったのを直した: アプリの場所 (`/data/app/~~…==/`) に「=」があるため、`env -u LD_PRELOAD …/libproot.so` の `env` が、proot の場所を変数の代入と読んでいた。`env` を使わず、サブシェルの中で `unset LD_PRELOAD` と `export` をしてから `exec` で起動する (終了コードはそのまま返る)。同じ形だった `mkexe run` の SPR32 (sprvm32) と、`top` の開き直しも直した |
 | 2.13 | 補助ライブラリ libbrpath.so (`/root`・`/opt`・Linux のフォルダ一式を見せるもの) の繰り返しを直した: 「Linux のフォルダ一式」がオンのとき、`/usr`・`/etc` などを調べると、bionic の `access` が中で呼ぶ `faccessat` も差し替えていたため、同じ処理を何度も繰り返してスタックがあふれていた (`top` の Segmentation fault などの原因)。調べている間はスレッドごとの印を付けて書き換えないようにした。あわせて、libc の準備より前に呼ばれると環境変数を読めず、ずっと何もしないままになることがあったのを直した。全 CPU 版 (libbrpath32.so も) を作り直した |
 | 2.12 | コマンドプロンプトの `top` が落ちたとき (Segmentation fault など) に、自動で開き直す。まず補助ライブラリ (libbrpath.so) を外して Android の top をもう一度、それでも落ちたらアプリ同梱の BusyBox の top で開く。どれで動いたかを表示する |

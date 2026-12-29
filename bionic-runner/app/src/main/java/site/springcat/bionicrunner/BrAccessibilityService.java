@@ -19,7 +19,8 @@ import java.util.concurrent.TimeUnit;
  *
  * できること: いま画面に出ているもの (文字・ボタンとその位置) を読む、指定の場所をタップ / スワイプする、
  * 「戻る」「ホーム」などを押す。プログラムから br ui … / br tap … で呼ばれる ({@link Control} 経由)。
- * 自分からは何もせず、画面の内容をどこかへ送ることもしない。
+ * 「パソコンとつなぐ」で、パソコンのマウスとキーボードからの操作 (指の動き・文字の入力) も行う ({@link PcLinkService})。
+ * 自分からは何もせず、画面の内容をどこかへ送ることもしない (パソコンへの画面は、利用者が許可した画面の録画で送る)。
  */
 public class BrAccessibilityService extends AccessibilityService {
 
@@ -167,6 +168,96 @@ public class BrAccessibilityService extends AccessibilityService {
         p.moveTo(x1, y1);
         p.lineTo(x2, y2);
         return gesture(p, Math.max(50, Math.min(millis, 10_000)));
+    }
+
+    /** 点を順にたどる指の動き (パソコンのマウスのドラッグ)。点が 1 つなら、その場所を millis のあいだ押す */
+    boolean path(float[] xs, float[] ys, int n, long millis) {
+        if (n <= 0) return false;
+        Path p = new Path();
+        p.moveTo(xs[0], ys[0]);
+        for (int i = 1; i < n; i++) p.lineTo(xs[i], ys[i]);
+        return gesture(p, Math.max(1, Math.min(millis, 20_000)));
+    }
+
+    /** 入力欄 (いま文字を打つ場所) があれば、それ。無ければ null */
+    private AccessibilityNodeInfo editable() {
+        AccessibilityNodeInfo n = findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        return n != null && n.isEditable() ? n : null;
+    }
+
+    /**
+     * 入力欄の、カーソルの場所に文字を入れる (選んでいる字があれば置き換える)。
+     * パスワードの欄は中身を読めないので false (Bionic Runner のキーボードを使っていれば、そちらから入る)
+     */
+    boolean insertText(String text) {
+        AccessibilityNodeInfo n = editable();
+        if (n == null || n.isPassword()) return false;
+        String cur = current(n);
+        int[] sel = selection(n, cur);
+        return setText(n, cur.substring(0, sel[0]) + text + cur.substring(sel[1]), sel[0] + text.length());
+    }
+
+    /** 入力欄の中のキー (⌫・Del・←・→・Home・End・Enter)。できなければ false */
+    boolean editKey(int code) {
+        AccessibilityNodeInfo n = editable();
+        if (n == null) return false;
+        if (code == PcLink.K_ENTER) {
+            if (android.os.Build.VERSION.SDK_INT >= 30
+                    && n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) {
+                return true;
+            }
+            return n.isMultiLine() && insertText("\n");
+        }
+        if (n.isPassword()) return false;
+        String cur = current(n);
+        int[] sel = selection(n, cur);
+        int a = sel[0], b = sel[1];
+        switch (code) {
+            case PcLink.K_BACKSPACE:
+                if (a == b && a > 0) a = cur.offsetByCodePoints(a, -1);
+                return a != b && setText(n, cur.substring(0, a) + cur.substring(b), a);
+            case PcLink.K_DELETE:
+                if (a == b && b < cur.length()) b = cur.offsetByCodePoints(b, 1);
+                return a != b && setText(n, cur.substring(0, a) + cur.substring(b), a);
+            case PcLink.K_LEFT:
+                return select(n, a == b && a > 0 ? cur.offsetByCodePoints(a, -1) : a);
+            case PcLink.K_RIGHT:
+                return select(n, a == b && b < cur.length() ? cur.offsetByCodePoints(b, 1) : b);
+            case PcLink.K_HOME:
+                return select(n, 0);
+            case PcLink.K_END:
+                return select(n, cur.length());
+            default:
+                return false;
+        }
+    }
+
+    private static String current(AccessibilityNodeInfo n) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && n.isShowingHintText()) return "";
+        CharSequence t = n.getText();
+        return t == null ? "" : t.toString();
+    }
+
+    private static int[] selection(AccessibilityNodeInfo n, String cur) {
+        int a = n.getTextSelectionStart(), b = n.getTextSelectionEnd();
+        if (a < 0 || b < 0 || a > cur.length() || b > cur.length()) return new int[]{cur.length(), cur.length()};
+        return new int[]{Math.min(a, b), Math.max(a, b)};
+    }
+
+    private static boolean setText(AccessibilityNodeInfo n, String text, int cursor) {
+        android.os.Bundle b = new android.os.Bundle();
+        b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+        if (!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return false;
+        n.refresh();
+        select(n, cursor);
+        return true;
+    }
+
+    private static boolean select(AccessibilityNodeInfo n, int at) {
+        android.os.Bundle b = new android.os.Bundle();
+        b.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, at);
+        b.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, at);
+        return n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, b);
     }
 
     /** 指の動きを 1 つ実行し、終わるまで待つ */

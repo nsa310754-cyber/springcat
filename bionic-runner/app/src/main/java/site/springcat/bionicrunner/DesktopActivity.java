@@ -77,6 +77,8 @@ public class DesktopActivity extends Activity {
     private static final int KIND_TUTORIAL = 18;
     /** FApp (Mac に似せたアプリ) の画面 */
     private static final int KIND_FAPP = 19;
+    /** パソコンとつなぐ (USB) */
+    private static final int KIND_PCLINK = 20;
 
     /** デスクトップのアイコン 1 個 */
     private static final class Item {
@@ -657,6 +659,7 @@ public class DesktopActivity extends Activity {
         // セキュリティ研究用の仮想マシン (64bit の ARM 端末だけ)
         if (Vm.supported(this)) items.add(new Item(KIND_VM, "仮想マシン", "VM", 0xFF7F1D1D, null));
         items.add(new Item(KIND_FAPP, "FApp", "◆", 0xFF3B5FC4, null));
+        items.add(new Item(KIND_PCLINK, "パソコンとつなぐ", "PC", 0xFF0369A1, null));
         // X11 (Xサーバー): アプリの中の Linux 環境で X のアプリを動かす
         if (Linux.supported(this)) {
             items.add(new Item(KIND_X11, "X11", "X", 0xFF1E3A5F, null));
@@ -994,6 +997,11 @@ public class DesktopActivity extends Activity {
             case KIND_TUTORIAL:
                 closeStartMenu();
                 Tutorial.start(this);
+                break;
+            case KIND_PCLINK:
+                closeStartMenu();
+                startActivity(new Intent(this, PcLinkActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 break;
             case KIND_DECOMPILE:
                 closeStartMenu();

@@ -8,6 +8,8 @@ package site.springcat.bionicrunner.pc;
  *    Stefan Weil さんのビルド (qemu.weilnetz.de)。配布元の .sha512 と一致することを確かめ、SHA-256 を写した。
  *  - Alpine Linux: 各 CPU の公式の latest-releases.yaml (HTTPS) の値。aarch64 の値は Android 版の表とも同じ。
  *  - virtio-win (Windows 用のドライバ): Android 版 (WinVm.java) と同じもの。確かめ方は WinVm.java を参照。
+ *  - adb (Android SDK Platform-Tools): Google の公式の一覧 (dl.google.com/android/repository/repository2-3.xml) の
+ *    SHA-1 と大きさが一致することを確かめ、SHA-256 を写した (2026-12-29)。
  *
  * Windows の ISO はここに入れない。利用者が Microsoft の公式サイトから自分で取ってきて選ぶ。
  */
@@ -26,6 +28,12 @@ final class Catalog {
             "303f7ae40dad495d6ae474fdc571df58958a4dbc5c37a522d80f9a203867949d",
             "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/"
                     + "virtio-win-0.1.302-1/virtio-win-0.1.302.iso");
+
+    /** adb (スマホとつなぐ)。Google の Android SDK Platform-Tools 37.0.4 (Windows 用) */
+    static final Fetch.Item PLATFORM_TOOLS = new Fetch.Item("Android SDK Platform-Tools 37.0.4 (adb)",
+            "platform-tools_r37.0.4-win.zip", 8186951L,
+            "03970b47fa3fa4115287c1ed1a47226bbee4d7af467abf42b31ddcdbac02722a",
+            "https://dl.google.com/android/repository/platform-tools_r37.0.4-win.zip");
 
     /** Linux の ISO。arch は Arch の名前 */
     static final class LinuxIso {
