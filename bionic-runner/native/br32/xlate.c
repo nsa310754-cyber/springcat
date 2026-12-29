@@ -173,8 +173,11 @@ static void emit_write_pc(xl_t *x, int reg, int mode) {
 }
 
 /* 仮想 CPU で 1 つだけ動かす */
+u32 xl_fb_count[OP_COUNT]; /* 数え (どの命令が仮想 CPU へ行くか) */
+
 static void emit_fallback(xl_t *x) {
     const insn_t *in = x->p->in;
+    xl_fb_count[in->op]++;
     gaddr(x, T16, in->addr | (in->thumb ? 1u : 0u));
     E(x, a_movz(0, 26, in->in_it ? 1 : 0, 0)); /* 入口 (stub) は x17 を使うので x26 で渡す */
     E(x, a_bl((s32) (XL_STUB_FALLBACK - (s32) x->ncode * 4)));
@@ -582,11 +585,11 @@ static int emit_ldrd(xl_t *x) {
     const insn_t *in = x->p->in;
     const addr_t *a = &in->a;
     int wb = a->wback && a->rn != 15;
+    /* ldp は 2 つの番号が違うこと (stp は同じでもよい)。ldrd r0, r1, [r0] のような重なりも、ldp なら正しい */
+    int load = in->op == OP_LDRD;
+    if ((load && in->rd == in->rd2) || in->rd == 15 || in->rd2 == 15) { emit_fallback(x); return 0; }
     ea_t ea;
     emit_ea(x, &ea, -1, wb);
-    /* ldp/stp は 2 つの番号が違うこと。ldrd r0, r1, [r0] のような重なりも、ldp なら正しい */
-    int load = in->op == OP_LDRD;
-    if (in->rd == in->rd2 || in->rd == 15 || in->rd2 == 15) { emit_fallback(x); return 0; }
     E(x, a_ldp(load, 0, in->rd, in->rd2, ea.base, 0));
     if (wb && !(load && (a->rn == in->rd || a->rn == in->rd2))) E(x, a_logic_r(1, 0, 0, a->rn, RZR, T17, 0, 0));
     return 0;
