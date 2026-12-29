@@ -79,6 +79,7 @@ public class DesktopActivity extends Activity {
     private static final int KIND_FAPP = 19;
     /** パソコンとつなぐ (USB) */
     private static final int KIND_PCLINK = 20;
+    private static final int KIND_LAB = 21;
 
     /** デスクトップのアイコン 1 個 */
     private static final class Item {
@@ -658,6 +659,7 @@ public class DesktopActivity extends Activity {
         items.add(new Item(KIND_SECURITY, "セキュリティ", "🛡", 0xFF1D4ED8, null));
         // セキュリティ研究用の仮想マシン (64bit の ARM 端末だけ)
         if (Vm.supported(this)) items.add(new Item(KIND_VM, "仮想マシン", "VM", 0xFF7F1D1D, null));
+        if (Vm.supported(this)) items.add(new Item(KIND_LAB, "マルウェア解析", "LAB", 0xFF991B1B, null));
         items.add(new Item(KIND_FAPP, "FApp", "◆", 0xFF3B5FC4, null));
         items.add(new Item(KIND_PCLINK, "パソコンとつなぐ", "PC", 0xFF0369A1, null));
         // X11 (Xサーバー): アプリの中の Linux 環境で X のアプリを動かす
@@ -997,6 +999,11 @@ public class DesktopActivity extends Activity {
             case KIND_TUTORIAL:
                 closeStartMenu();
                 Tutorial.start(this);
+                break;
+            case KIND_LAB:
+                closeStartMenu();
+                startActivity(new Intent(this, LabActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 break;
             case KIND_PCLINK:
                 closeStartMenu();

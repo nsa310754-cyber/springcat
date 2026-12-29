@@ -217,6 +217,11 @@
 
         <!-- パソコンとつなぐ (USB・adb): スマホの画面をパソコンに出す / パソコンの画面をスマホに出す -->
         <activity
+            android:name=".LabActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:taskAffinity="site.springcat.bionicrunner.lab" />
+        <activity
             android:name=".PcLinkActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
             android:exported="false"

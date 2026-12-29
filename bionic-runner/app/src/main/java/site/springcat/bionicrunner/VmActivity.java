@@ -154,6 +154,12 @@ public class VmActivity extends Activity {
         }), weight());
         col.addView(kvmRow);
 
+        col.addView(heading("マルウェア解析"));
+        col.addView(note("検体を動かして、通信 (C2 の疑い)・プロセス・ファイル・システムコールを自動で記録します。"
+                + "通信は仮想マシンの中の偽のインターネットが受け、成功したふりの返事をします。"));
+        col.addView(button("マルウェア解析を開く", 0xFFDC2626,
+                v -> startActivity(new Intent(this, LabActivity.class))));
+
         col.addView(heading("ARM64 の ISO を動かす仮想マシン (Windows 11・Linux など。試験中)"));
         col.addView(note("KVM を root で使えるときは、ARM64 版の Windows 11 や Linux・BSD など、UEFI で起動できる ISO を"
                 + "仮想マシンの中で動かせます (UEFI・64GB の仮想ディスク・VNC の画面。マシンはいくつでも作れます)。"
