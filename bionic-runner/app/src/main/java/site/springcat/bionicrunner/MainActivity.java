@@ -2449,6 +2449,7 @@ public class MainActivity extends Activity {
                         });
                     }
                 });
+        bridge.track(WebStore.dir(this), new File(origin).getAbsolutePath());
         RunBridge.attach(web, bridge);
         webRunTimeout = () -> stopWebRun(124, "30 秒たっても終わらないので止めました"
                 + " (動き続けるプログラムはゲームモードで実行してください)");

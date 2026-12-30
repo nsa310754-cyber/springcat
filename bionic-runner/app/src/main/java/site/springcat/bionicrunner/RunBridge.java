@@ -16,6 +16,9 @@ final class RunBridge {
 
     private final String kind, mode, name, source;
     private final Listener listener;
+    /** localStorage のキーの記録 ({@link WebStore})。null なら記録しない */
+    private volatile java.io.File storeDir;
+    private volatile String path;
 
     /** kind は "html" / "js" / "ts" / "jsx" / "bhtml" / "bjs" / "bjsx"、mode は "run" / "game" */
     RunBridge(String kind, String mode, String name, String source, Listener listener) {
@@ -24,6 +27,19 @@ final class RunBridge {
         this.name = name;
         this.source = source;
         this.listener = listener;
+    }
+
+    /** このページが使った localStorage のキーを、ファイルの場所ごとに記録する */
+    void track(java.io.File dir, String path) {
+        this.storeDir = dir;
+        this.path = path;
+    }
+
+    /** ページ (harness.js) から: このページが書いた・消したキーの名前 (JSON の配列)。値は来ない */
+    @JavascriptInterface
+    public void storageKeys(String json) {
+        java.io.File d = storeDir;
+        if (d != null && json != null && json.length() < 1 << 20) WebStore.note(d, path, name, json);
     }
 
     @JavascriptInterface

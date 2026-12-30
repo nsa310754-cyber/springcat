@@ -90,18 +90,67 @@ public class WebGameActivity extends Activity {
                         // ゲームモードのページは自分からは終わらない
                     }
                 });
+        bridge.track(WebStore.dir(this), new File(origin).getAbsolutePath());
         RunBridge.attach(web, bridge);
         col.addView(web, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         Button close = GameKeys.button(this, "✕ 閉じる");
         close.setOnClickListener(v -> finish());
+        final String path = new File(origin).getAbsolutePath();
+        Button reset = GameKeys.button(this, "⟲ 初期化");
+        reset.setOnClickListener(v -> confirmReset(path));
         col.addView(GameKeys.bar(this, (k, down) -> web.evaluateJavascript(
                 "window.__brKey&&__brKey('" + (down ? "keydown" : "keyup") + "','" + k.key + "','"
-                        + k.code + "'," + k.keyCode + ")", null), close));
+                        + k.code + "'," + k.keyCode + ")", null), reset, close));
         setContentView(col);
         setTitle(new File(origin).getName());
         local = RunBridge.load(web, bridge, new File(origin).getParentFile());
+    }
+
+    /** このゲームの保存 (localStorage のうち、このゲームが使ったキー) を消して、始めから動かす */
+    private void confirmReset(final String path) {
+        final WebStore.Game g = WebStore.gameFor(this, path);
+        if (g == null || g.keys.isEmpty()) {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("このゲームを初期化")
+                    .setMessage("このゲームが保存に使ったキーの記録が、まだありません (保存をしないゲームか、まだ保存していません)。"
+                            + "「localStorage の管理」で、キーを選んで消すこともできます。")
+                    .setPositiveButton("管理を開く", (d, w) -> startActivity(new android.content.Intent(this, StorageActivity.class)
+                            .putExtra(StorageActivity.EXTRA_PATH, path)))
+                    .setNegativeButton("閉じる", null)
+                    .show();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("このゲームを初期化")
+                .setMessage("このゲームの保存 (localStorage のキー " + g.keys.size() + " 個) を消して、始めから動かします。"
+                        + "元には戻せません (「localStorage の管理」で先に書き出しておけます)。")
+                .setPositiveButton("初期化する", (d, w) -> reset(g.keys))
+                .setNeutralButton("管理を開く", (d, w) -> startActivity(new android.content.Intent(this, StorageActivity.class)
+                        .putExtra(StorageActivity.EXTRA_PATH, path)))
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
+    private void reset(final java.util.List<String> keys) {
+        if (web == null) return;
+        // 先にゲームのページを閉じる (閉じるときに保存するゲームがあるため)。それから同じ場所 (file://) の空のページで消す
+        web.setWebViewClient(new WebViewClient() {
+            private boolean done;
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (done) return;
+                done = true;
+                view.evaluateJavascript(WebStore.removeScript(keys), v -> {
+                    Toast.makeText(WebGameActivity.this, "初期化しました", Toast.LENGTH_SHORT).show();
+                    recreate();
+                });
+            }
+        });
+        web.loadDataWithBaseURL("file:///android_asset/run/", "<!doctype html><html><body style=\"background:#000\"></body></html>",
+                "text/html", "UTF-8", null);
     }
 
     static String readText(File f) throws IOException {

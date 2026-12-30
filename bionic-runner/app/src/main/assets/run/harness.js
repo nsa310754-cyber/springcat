@@ -24,6 +24,45 @@
   var kind = B.kind(), mode = B.mode();
   var exited = false;
 
+  // ---------------------------------------------------------------- localStorage のキーの記録
+  // ファイルから開いたページは、みんな同じ localStorage を使う。どのゲームのキーかを後で分けられるように、
+  // このページが書いた・消したキーの名前だけを BR.storageKeys へ知らせる (値は知らせない)。
+  var storeCheck = function () {};
+  (function () {
+    var ls;
+    try { ls = window.localStorage; } catch (e) { return; }
+    if (!ls || typeof B.storageKeys !== 'function') return;
+    function snap() {
+      var o = {};
+      try { for (var i = 0; i < ls.length; i++) { var k = ls.key(i); o[k] = ls.getItem(k); } } catch (e) {}
+      return o;
+    }
+    var base = snap(), touched = {}, sent = '';
+    storeCheck = function () {
+      var now = snap(), k;
+      for (k in now) if (!Object.prototype.hasOwnProperty.call(base, k) || base[k] !== now[k]) touched[k] = 1;
+      for (k in base) if (!Object.prototype.hasOwnProperty.call(now, k)) touched[k] = 1;
+      base = now;
+      var list = Object.keys(touched).sort(), s = JSON.stringify(list);
+      if (list.length && s !== sent) { sent = s; try { B.storageKeys(s); } catch (e) {} }
+    };
+    var P = window.Storage && Storage.prototype, later = null, st = window.setTimeout; // 実行モードの数えに入れない
+    function soon() { if (!later) later = st(function () { later = null; storeCheck(); }, 300); }
+    if (P) ['setItem', 'removeItem', 'clear'].forEach(function (m) {
+      var f = P[m];
+      if (typeof f !== 'function') return;
+      P[m] = function () {
+        if (this === ls && m !== 'clear' && arguments.length) touched[String(arguments[0])] = 1;
+        var r = f.apply(this, arguments);
+        if (this === ls) soon();
+        return r;
+      };
+    });
+    setInterval(storeCheck, 2000);
+    window.addEventListener('pagehide', storeCheck);
+    document.addEventListener('visibilitychange', storeCheck);
+  })();
+
   // ---------------------------------------------------------------- 出力
 
   function show(v, depth) {
@@ -174,6 +213,7 @@
   function exit(code) {
     if (exited) return;
     exited = true;
+    storeCheck();
     B.exit(code);
   }
 

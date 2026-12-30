@@ -221,6 +221,13 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
             android:exported="false"
             android:taskAffinity="site.springcat.bionicrunner.lab" />
+        <!-- localStorage の管理 (HTML のゲームの保存を見る・直す・初期化する) -->
+        <activity
+            android:name=".StorageActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:taskAffinity="site.springcat.bionicrunner.storage" />
         <activity
             android:name=".PcLinkActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode|smallestScreenSize|density"
