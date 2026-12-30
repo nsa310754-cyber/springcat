@@ -427,7 +427,9 @@ final class Linux {
                 "--kill-on-exit", "--link2symlink", "--sysvipc", "-0",
                 "-r", root.getAbsolutePath(), "-w", "/root",
                 "-b", "/dev", "-b", "/proc", "-b", "/sys",
-                "-b", "/proc/self/fd:/dev/fd"));
+                "-b", "/proc/self/fd:/dev/fd",
+                // Android のシステムのファイルも、コマンドプロンプトと同じ場所 (/root/Androidsysfile) に見せる
+                "-b", "/:" + PseudoRoot.SYS_DIR));
         // 設定で /tmp を実行禁止にしたとき、実行禁止にできていなければ /tmp を使えなくする
         a.addAll(TmpNoexec.prootArgs(c, root));
         // 端末の内部ストレージを /sdcard として見せる (読み書きできる場合)

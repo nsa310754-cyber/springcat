@@ -179,6 +179,66 @@ public class SettingsActivity extends Activity {
 
     private boolean rmGuardBusy;
 
+    private boolean pseudoBusy;
+
+    /**
+     * 「擬似 root」。アプリの専用領域を使う許可のように、オンにするときに許可を聞く。
+     * 本物の Android のファイルは変えず、変更はアプリの中の専用領域に入る
+     */
+    private View pseudoRootSwitch() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(14), 0, 0);
+        final Switch sw = new Switch(this);
+        sw.setText("擬似 root (アプリの専用領域を root の領域として使う)");
+        sw.setTextColor(0xFFE5E7EB);
+        sw.setTextSize(14);
+        sw.setChecked(Prefs.pseudoRoot(this));
+        box.addView(sw);
+        TextView note = body("root が無い端末や、銀行アプリなどのために root を外した端末でも、root のように "
+                + "Android のシステムのファイル (/root/Androidsysfile の中) を書き換えられるようにします。\n"
+                + "本物の Android のファイルは変えません。変えたものは、アプリの中の「擬似 root の専用領域」に写しとして入り、"
+                + "このアプリ (エクスプローラー・コマンドプロンプト) の中だけで、本物の代わりに見えます。"
+                + "ほかのアプリや Android 自身には効きません。\n"
+                + "専用領域そのものは削除できません。写しを消すと、本物の中身に戻ります。"
+                + "このアプリ自身の領域は、写しではなく本当に書き換わります。\n"
+                + "コマンドプロンプトでは、次に開いたものから効きます (sudo も、su が無ければ擬似 root で動かします)");
+        note.setTextSize(12);
+        note.setTextColor(0x99FFFFFF);
+        box.addView(note);
+        sw.setOnCheckedChangeListener((v, on) -> {
+            if (pseudoBusy) return;
+            if (!on) {
+                Prefs.setPseudoRoot(this, false);
+                toast("擬似 root をオフにしました (専用領域の写しは残しています)");
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("擬似 root を許可しますか?")
+                    .setMessage("Bionic Runner に、アプリの中の専用領域を root の領域として使うことを許可します。\n\n"
+                            + "・Android のシステムのファイルは変わりません (変更は専用領域の写しに入ります)\n"
+                            + "・写しが見えるのは、このアプリの中だけです\n"
+                            + "・専用領域は削除できません")
+                    .setPositiveButton("許可", (d, w) -> {
+                        Prefs.setPseudoRoot(this, true);
+                        PseudoRoot.ensure(this);
+                        toast("擬似 root をオンにしました");
+                    })
+                    .setNegativeButton("許可しない", (d, w) -> {
+                        pseudoBusy = true;
+                        sw.setChecked(false);
+                        pseudoBusy = false;
+                    })
+                    .setOnCancelListener(d -> {
+                        pseudoBusy = true;
+                        sw.setChecked(false);
+                        pseudoBusy = false;
+                    })
+                    .show();
+        });
+        return box;
+    }
+
     /** 「破損の恐れがあるコードは禁止する」。オフにするときは 10 秒待ってもらう */
     private View rmGuardSwitch() {
         LinearLayout box = new LinearLayout(this);
@@ -945,6 +1005,7 @@ public class SettingsActivity extends Activity {
                 v -> openTerminal(MainActivity.ACTION_PICK_EXEC)));
 
         col.addView(rmGuardSwitch());
+        col.addView(pseudoRootSwitch());
 
         col.addView(heading("自動操作と画面上の表示"));
         Switch control = new Switch(this);

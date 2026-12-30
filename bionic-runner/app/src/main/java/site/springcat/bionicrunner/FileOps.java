@@ -36,12 +36,105 @@ final class FileOps {
         rootStarted = started;
     }
 
+    // ------------------------------------------------------------ 擬似 root
+
+    /** 擬似 root の専用領域 (null なら擬似 root はオフ) と、アプリの作業領域 (files) */
+    private volatile File pseudo;
+    private volatile String appFiles;
+
+    /**
+     * 擬似 root をオン (area が null でなければ) にする。オンのときは、アプリが変えられない場所 (Android の
+     * システムやほかのアプリの領域) への書き込み・作成を、本物ではなく専用領域の中の同じ場所へ入れる。
+     * 読むときは、専用領域にあればそちらを見せる。本物の Android のファイルは決して変えない
+     */
+    void setPseudo(File area, String appFilesDir) {
+        pseudo = area;
+        appFiles = appFilesDir;
+    }
+
+    /** 擬似 root で、その場所の代わりに使う専用領域の中の場所。代わりにしない (本物を使う) なら null */
+    File pseudoFor(String path) {
+        File area = pseudo;
+        if (area == null || path == null || !path.startsWith("/")) return null;
+        String c = canon(path);
+        if (RootSession.isEditable(c, appFiles)) return null; // アプリが本当に変えられる場所は、そのまま
+        String a = area.getAbsolutePath();
+        if (c.equals(a) || c.startsWith(a + "/")) return null;
+        for (String skip : new String[]{"/proc", "/sys", "/dev"}) {
+            if (c.equals(skip) || c.startsWith(skip + "/")) return null;
+        }
+        return new File(area, c.substring(1));
+    }
+
+    /** 専用領域そのもの (と、それを含む上のフォルダ) は、消したり移したりできない */
+    private void guardArea(String path) throws IOException {
+        if (path == null || canon(path).equals("/")) throw new IOException("一番上 (/) は削除・移動できません");
+        File area = pseudo;
+        if (area == null) return;
+        String c = canon(path), a = area.getAbsolutePath();
+        if (a.equals(c) || a.startsWith(c.endsWith("/") ? c : c + "/")) {
+            throw new IOException("擬似 root の専用領域は削除できません (削除厳禁)");
+        }
+    }
+
+    /** リンクをたどった場所 (まだ無い部分は、そのままつなげる) */
+    static String canon(String path) {
+        File f = new File(path);
+        StringBuilder rest = new StringBuilder();
+        while (f != null && !f.exists()) {
+            rest.insert(0, "/" + f.getName());
+            f = f.getParentFile();
+        }
+        if (f == null) return path;
+        try {
+            String base = f.getCanonicalPath();
+            return base.equals("/") && rest.length() > 0 ? rest.toString() : base + rest;
+        } catch (IOException e) {
+            return path;
+        }
+    }
+
+    private static void parentDirs(File f) throws IOException {
+        File p = f.getParentFile();
+        if (p != null && !p.isDirectory() && !p.mkdirs()) throw new IOException("専用領域にフォルダを作れませんでした");
+    }
+
+    /** 専用領域にあれば、その場所。無ければ元の場所 (読むとき・写すときの元) */
+    private String effective(String path) {
+        File o = pseudoFor(path);
+        return o != null && o.exists() ? o.getAbsolutePath() : path;
+    }
+
     private boolean useRoot() {
         return root != null && rootStarted;
     }
 
     /** フォルダの中身。どちらの方法でも開けなければ null */
     RootSession.Listing list(String dir) {
+        RootSession.Listing real = list0(dir);
+        File o = pseudoFor(dir);
+        if (o == null || !o.isDirectory()) return real;
+        // 擬似 root: 専用領域の中身を重ねる (同じ名前は専用領域の側を見せる)
+        RootSession.Listing over = localList(o.getAbsolutePath());
+        if (over == null) return real;
+        if (real == null) {
+            real = new RootSession.Listing();
+            real.path = canon(dir);
+        }
+        for (RootSession.Entry e : over.entries) {
+            e.pseudo = true;
+            for (int i = 0; i < real.entries.size(); i++) {
+                if (real.entries.get(i).name.equals(e.name)) {
+                    real.entries.remove(i);
+                    break;
+                }
+            }
+            real.entries.add(e);
+        }
+        return real;
+    }
+
+    private RootSession.Listing list0(String dir) {
         if (useRoot()) {
             try {
                 RootSession.Listing l = root.list(dir);
@@ -54,6 +147,8 @@ final class FileOps {
     }
 
     byte[] read(String file, int limit) throws IOException {
+        File o = pseudoFor(file);
+        if (o != null && o.exists()) return localRead(o.getAbsolutePath(), limit);
         IOException first = null;
         if (useRoot()) {
             try {
@@ -70,10 +165,24 @@ final class FileOps {
     }
 
     void write(final String file, final byte[] data) throws IOException {
+        File o = pseudoFor(file);
+        if (o != null) {
+            parentDirs(o);
+            localWrite(o.getAbsolutePath(), data);
+            return;
+        }
         either(() -> root.write(file, data), () -> localWrite(file, data));
     }
 
     void makeDir(final String path) throws IOException {
+        File o = pseudoFor(path);
+        if (o != null) {
+            requireAbsent(o);
+            requireAbsent(new File(path));
+            parentDirs(o);
+            if (!o.mkdir()) throw new IOException("フォルダを作成できませんでした");
+            return;
+        }
         either(() -> root.makeDir(path), () -> {
             File f = new File(path);
             requireAbsent(f);
@@ -82,6 +191,14 @@ final class FileOps {
     }
 
     void makeFile(final String path) throws IOException {
+        File o = pseudoFor(path);
+        if (o != null) {
+            requireAbsent(o);
+            requireAbsent(new File(path));
+            parentDirs(o);
+            if (!o.createNewFile()) throw new IOException("ファイルを作成できませんでした");
+            return;
+        }
         either(() -> root.makeFile(path), () -> {
             File f = new File(path);
             requireAbsent(f);
@@ -92,6 +209,21 @@ final class FileOps {
     void move(final String from, final String to) throws IOException {
         // Windows・Mac の標準のフォルダは、移すことも名前を変えることもできない
         StdFolders.check(from);
+        guardArea(from);
+        File of = pseudoFor(from), ot = pseudoFor(to);
+        if (of != null || ot != null) {
+            // 擬似 root: 本物の Android のファイルは動かさない。専用領域のものだけを動かす
+            if (of != null && !of.exists()) throw new IOException("本物の Android のファイルは移せません (コピーはできます)");
+            File src = of != null ? of : new File(from);
+            File dst = ot != null ? ot : new File(to);
+            requireAbsent(dst);
+            parentDirs(dst);
+            if (!src.renameTo(dst)) {
+                copyTree(src, dst);
+                deleteTree(src);
+            }
+            return;
+        }
         either(() -> root.move(from, to), () -> {
             File src = new File(from), dst = new File(to);
             requireAbsent(dst);
@@ -102,7 +234,15 @@ final class FileOps {
         });
     }
 
-    void copy(final String from, final String to) throws IOException {
+    void copy(final String from0, final String to) throws IOException {
+        final String from = effective(from0);
+        File ot = pseudoFor(to);
+        if (ot != null) {
+            requireAbsent(ot);
+            parentDirs(ot);
+            copyTree(new File(from), ot);
+            return;
+        }
         either(() -> root.copy(from, to), () -> {
             File dst = new File(to);
             requireAbsent(dst);
@@ -112,6 +252,15 @@ final class FileOps {
 
     void delete(final String path) throws IOException {
         StdFolders.check(path);
+        guardArea(path);
+        File o = pseudoFor(path);
+        if (o != null) {
+            if (!o.exists()) {
+                throw new IOException("本物の Android のファイルは消せません (擬似 root で作った・変えたものだけ消せます)");
+            }
+            deleteTree(o); // 専用領域の写しを消すと、本物の中身が見えるようになる
+            return;
+        }
         either(() -> root.delete(path), () -> deleteTree(new File(path)));
     }
 
@@ -129,8 +278,14 @@ final class FileOps {
      * まずアプリの権限で行い、読み書きできない場所なら root のシェルで一時置き場へ写してから行う。
      * kind は {@link Archive#KINDS} のどれか。password が空でなければ暗号化する (zip と 7z のみ)。
      */
-    void compress(List<String> sources, String dest, String kind, char[] password)
+    void compress(List<String> sources0, String dest0, String kind, char[] password)
             throws IOException {
+        // 擬似 root: 元は専用領域の写しがあればそれを、作るものは専用領域に入れる
+        List<String> sources = new ArrayList<>();
+        for (String x : sources0) sources.add(effective(x));
+        File po = pseudoFor(dest0);
+        if (po != null) parentDirs(po);
+        String dest = po != null ? po.getAbsolutePath() : dest0;
         File out = new File(dest);
         IOException first;
         try {
@@ -177,7 +332,11 @@ final class FileOps {
      * password はパスワード付きの zip 用。要るのに無い、または違うときは
      * {@link ZipCrypt.PasswordException} (呼び出し側で尋ね直す)。
      */
-    void extract(String archive, String dest, char[] password) throws IOException {
+    void extract(String archive0, String dest0, char[] password) throws IOException {
+        String archive = effective(archive0);
+        File po = pseudoFor(dest0);
+        if (po != null) parentDirs(po);
+        String dest = po != null ? po.getAbsolutePath() : dest0;
         File src = new File(archive), out = new File(dest);
         IOException first;
         // 途中のものは隣の隠しフォルダに作り、出来上がってから目的の名前にする

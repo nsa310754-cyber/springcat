@@ -37,6 +37,15 @@ final class Prefs {
      * エクスプローラーで、見えない制御文字 (0x00〜0x1F・0x7F) を、1 文字の大きさの記号 (␀ ␁ … ␟ ␡) で表示するか
      * (既定は表示する)
      */
+    /** 擬似 root (アプリの中の専用領域に、システムのファイルへの変更を入れる) を許可するか (既定はしない) */
+    static boolean pseudoRoot(Context c) {
+        return sp(c).getBoolean("pseudo_root", false);
+    }
+
+    static void setPseudoRoot(Context c, boolean on) {
+        sp(c).edit().putBoolean("pseudo_root", on).apply();
+    }
+
     static boolean controlPictures(Context c) {
         return sp(c).getBoolean("control_pictures", true);
     }

@@ -72,6 +72,8 @@ public class FilesActivity extends Activity {
     /** 最初の準備 (シェルの起動) が済んだか */
     private volatile boolean started;
     private boolean currentEditable;
+    /** 今のフォルダが擬似 root で変える場所 (変更は専用領域へ入る) か */
+    private boolean currentPseudo;
     /** コピー・移動の対象として覚えている場所 (無ければ空) */
     private final List<String> clipPaths = new ArrayList<>();
     private boolean clipMove;
@@ -281,6 +283,7 @@ public class FilesActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        applyPseudo();
         Tutorial.attach(this); // 使い方の案内中なら、ネコの案内を出す
         // 追加機能の画面で「Linux のフォルダ一式」を入れた・外したあとに戻ってきたら、一番上を出し直す
         boolean fhs = LinuxFhs.enabled(this);
@@ -294,6 +297,13 @@ public class FilesActivity extends Activity {
         } else if (storageBlocked && !needsStorageAccess(current)) {
             reload(); // 許可されたので「編集できます」の表示に直す
         }
+    }
+
+    /** 設定の「擬似 root」を読み直して、ファイルの操作に伝える */
+    private void applyPseudo() {
+        if (appFiles == null) return;
+        File area = PseudoRoot.ensure(this);
+        ops.setPseudo(area, appFiles);
     }
 
     private static String join(String dir, String name) {
@@ -325,6 +335,9 @@ public class FilesActivity extends Activity {
     /** /root/… や /opt/… を本当の場所に直す */
     private String realPath(String path) {
         String shown = shownPath(path);
+        if (shown.equals("/")) return TOP;
+        if (shown.equals(PseudoRoot.SYS_DIR)) return "/";
+        if (shown.startsWith(PseudoRoot.SYS_DIR + "/")) return shown.substring(PseudoRoot.SYS_DIR.length());
         for (String[] d : linuxDirs()) {
             if (shown.equals(d[0]) || shown.startsWith(d[0] + "/")) {
                 //noinspection ResultOfMethodCallIgnored
@@ -337,7 +350,7 @@ public class FilesActivity extends Activity {
                 return mapped;
             }
         }
-        return path;
+        return path.startsWith(TOP) ? shown : path;
     }
 
     /** Android にも本物がある、Linux のフォルダ一式の一番上 (/etc など) か */
@@ -362,11 +375,17 @@ public class FilesActivity extends Activity {
 
     /** 本当の場所を、表示用の /root/… や /opt/… に直す */
     private String shownPath(String path) {
+        if (path.equals(TOP)) return "/";
+        if (path.startsWith(TOP + "/")) return path.substring(TOP.length());
         for (String[] d : linuxDirs()) {
             if (path.equals(d[1]) || path.startsWith(d[1] + "/")) return d[0] + path.substring(d[1].length());
         }
-        return path;
+        // アプリの領域は /root だけ。Android のシステムのファイルは /root/Androidsysfile の中に見せる
+        return path.equals("/") ? PseudoRoot.SYS_DIR : PseudoRoot.SYS_DIR + path;
     }
+
+    /** 一番上 (/) を表す、本当の場所の代わりの印 (一番上には /root・/opt だけを見せる) */
+    static final String TOP = "\u0001top";
 
     /** 1 つ上の場所 (/root と /opt の上は /) */
     private String upOf(String path) {
@@ -411,7 +430,8 @@ public class FilesActivity extends Activity {
         LinearLayout places = new LinearLayout(this);
         places.setPadding(dp(4), 0, dp(4), 0);
         places.addView(barButton("↑ 上へ", v -> open(upOf(current))));
-        places.addView(barButton("システム", v -> open("/")));
+        places.addView(barButton("一番上 (/)", v -> open(TOP)));
+        places.addView(barButton("Androidsysfile", v -> open("/")));
         places.addView(barButton("内部ストレージ", v -> open(internalStorage())));
         places.addView(barButton("SD カード", v -> {
             String sd = sdCard();
@@ -522,9 +542,18 @@ public class FilesActivity extends Activity {
     private void open(final String dir, final boolean remember) {
         emptyView.setText("読み込み中…");
         worker.execute(() -> {
-            final RootSession.Listing listing = ops.list(realPath(dir));
-            if (listing != null && "/".equals(listing.path)) addLinuxDirs(listing);
-            else if (listing != null) mergeOverlay(listing);
+            final String real = realPath(dir);
+            final RootSession.Listing listing;
+            if (real.equals(TOP)) {
+                // 一番上: アプリの領域 (/root) と /opt (と Linux のフォルダ一式) だけ
+                listing = new RootSession.Listing();
+                listing.path = TOP;
+                addLinuxDirs(listing);
+            } else {
+                listing = ops.list(real);
+                if (listing != null) mergeOverlay(listing);
+                if (listing != null && "/root".equals(shownPath(listing.path))) addSysDir(listing);
+            }
             ui.post(() -> {
                 if (listing == null) {
                     emptyView.setText(entries.isEmpty() ? "開けませんでした" : "");
@@ -555,6 +584,17 @@ public class FilesActivity extends Activity {
         }
     }
 
+    /** /root の中に、Android のシステムのファイルの入口 (Androidsysfile) を足す */
+    private void addSysDir(RootSession.Listing listing) {
+        String name = PseudoRoot.SYS_DIR.substring("/root/".length());
+        for (RootSession.Entry x : listing.entries) if (x.name.equals(name)) return;
+        RootSession.Entry e = new RootSession.Entry();
+        e.name = name;
+        e.type = "directory";
+        e.mtime = new File("/system").lastModified() / 1000;
+        listing.entries.add(e);
+    }
+
     private void reload() {
         open(current, false);
     }
@@ -568,7 +608,8 @@ public class FilesActivity extends Activity {
         }
         listed = true;
         current = listing.path;
-        currentEditable = RootSession.isEditable(current, appFiles);
+        currentEditable = !TOP.equals(current) && (RootSession.isEditable(current, appFiles) || ops.pseudoFor(current) != null);
+        currentPseudo = !TOP.equals(current) && ops.pseudoFor(current) != null;
         // フォルダを先に、あとは名前順
         Collections.sort(listing.entries, (a, b) -> {
             if (a.isDir() != b.isDir()) return a.isDir() ? -1 : 1;
@@ -591,11 +632,15 @@ public class FilesActivity extends Activity {
                 askedStorage = true;
                 askStorageAccess();
             }
+        } else if (currentPseudo) {
+            modeView.setText("擬似 root: 変更は専用領域の写しに入ります (本物の Android のファイルは変わりません。🛡 は写し)");
+            modeView.setTextColor(0xFFF472B6);
         } else if (currentEditable) {
             modeView.setText("編集できます (長押しで名前変更・コピー・移動・圧縮・解凍・削除)");
             modeView.setTextColor(0xFF4ADE80);
         } else {
-            modeView.setText("閲覧のみ (システム領域は変更できません)");
+            modeView.setText(TOP.equals(current) ? "一番上です。アプリの領域は root、Android のシステムは root/Androidsysfile にあります"
+                    : "閲覧のみ (システム領域は変更できません。設定 →「擬似 root」をオンにすると、専用領域で変えられます)");
             modeView.setTextColor(0xFFFACC15);
         }
         actions.setVisibility(currentEditable ? View.VISIBLE : View.GONE);
@@ -870,6 +915,14 @@ public class FilesActivity extends Activity {
         final List<Runnable> runs = new ArrayList<>();
         labels.add("開く");
         runs.add(() -> onEntryClick(e));
+        // 入口 (Androidsysfile)・一番上の root と opt は、開くだけ (消したり名前を変えたりしない)
+        if ("/".equals(path) || TOP.equals(current)) {
+            new AlertDialog.Builder(this)
+                    .setTitle(e.name)
+                    .setItems(labels.toArray(new String[0]), (d, which) -> runs.get(which).run())
+                    .show();
+            return;
+        }
         labels.add("場所 (パス) をコピー");
         runs.add(() -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -913,7 +966,10 @@ public class FilesActivity extends Activity {
             labels.add("削除");
             runs.add(() -> new AlertDialog.Builder(this)
                     .setTitle("削除")
-                    .setMessage(e.name + " を削除します。"
+                    .setMessage(currentPseudo
+                            ? (e.pseudo ? e.name + " の擬似 root の写しを消します。本物の Android のファイルがあれば、その中身に戻ります。"
+                            : e.name + " は本物の Android のファイルなので、擬似 root では消せません。")
+                            : e.name + " を削除します。"
                             + (e.isDir() ? "フォルダの中身もすべて消えます。" : "") + "元に戻せません。")
                     .setPositiveButton("削除", (d, w) ->
                             runJob(() -> ops.delete(path), this::reload))
@@ -1021,7 +1077,7 @@ public class FilesActivity extends Activity {
             String icon = e.isDir() ? "📁 " : e.isLink() ? "🔗 " : e.isRegular() ? "📄 " : "⚙ ";
             boolean on = selecting && selected.contains(e.name);
             ((TextView) row.getChildAt(0)).setText((selecting ? (on ? "☑ " : "☐ ") : "")
-                    + icon + e.name);
+                    + icon + e.name + (e.pseudo ? "  🛡" : ""));
             row.setBackgroundColor(on ? 0x553B82F6 : Color.TRANSPARENT);
             String when = DateFormat.format("yyyy/MM/dd HH:mm", e.mtime * 1000L).toString();
             String what = e.isDir() ? "フォルダ" : e.isLink() ? "リンク"
@@ -1090,7 +1146,7 @@ public class FilesActivity extends Activity {
                 break;
             }
         }
-        boolean canEdit = RootSession.isEditable(parent(path), appFiles) && !binary && !truncated;
+        boolean canEdit = (RootSession.isEditable(parent(path), appFiles) || ops.pseudoFor(path) != null) && !binary && !truncated;
         String note;
         String text;
         boolean pictures = Prefs.controlPictures(this);

@@ -40,6 +40,8 @@ final class RootSession {
         long size;
         /** 更新時刻 (秒) */
         long mtime;
+        /** 擬似 root の専用領域の中のもの (本物の代わりに見せている) */
+        boolean pseudo;
 
         boolean isDir() {
             return "directory".equals(type);

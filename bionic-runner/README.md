@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.22.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.22.0.README.txt`](dist/BionicRunner-2.22.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.23.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.23.0.README.txt`](dist/BionicRunner-2.23.0.README.txt))
 
 PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.1.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.22)
+## 最近の主な追加 (1.35〜2.23)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.23 | エクスプローラーの一番上 (/) は、アプリの領域 (root) と opt (と Linux のフォルダ一式) だけにし、Android のシステムのファイルは `/root/Androidsysfile` の中に見せる (Windows の C:\\Windows のように)。コマンドプロンプト (`/root/Androidsysfile/…` → 本当の場所) と Linux 環境の中でも同じ場所に見える。設定に「擬似 root」を追加 (許可を聞いてからオン)。オンにすると、アプリが変えられない場所 (システム・ほかのアプリの領域) への書き込みは、アプリの中の専用領域 (files/pseudoroot) の同じ場所に写しとして入り、このアプリの中だけで本物の代わりに見える。本物の Android のファイルは変えない。一覧は本物と写しを合わせて見せ (写しは 🛡)、写しを消すと本物に戻る。専用領域そのものは削除できない (エクスプローラー・rm -rf とも)。このアプリ自身の領域は本当に書き換わる。`sudo`・`asroot` は su が無ければ擬似 root (proot で uid 0 に見せ、すべての場所の書き込みを専用領域へ) で動かす。`psu [コマンド]` で、root があっても擬似 root を使える |
 | 2.22 | コマンド `prun [-l\|-a] プログラム [引数]` を追加。どんなプログラムでも、手で proot (root 不要) を通して動かせる。`-l` は Linux 環境 (Alpine) の中、`-a` は amd64 の Linux 環境の中 (QEMU)。端末の場所 (/data・/storage・/system) と今いるフォルダは中でも同じ。root のシェルからはアプリの権限に戻して動かす。`help` にも載せた |
 | 2.21 | root が無くても、ELF を proot (同梱) を通して動かす。静的リンクの ELF (前は root のシェルでしか起動できなかった) は Linux 環境が無くても動く。同梱の glibc 以外のローダ (musl など) を使うものは、Linux 環境の中にそのローダがあれば、その中で動かす (/data・/storage・/system は同じ場所で見える)。PC 用 (x86_64) で amd64 の Linux 環境の中にローダがあるものは、QEMU を通してその中で動かす。登録したもの・圧縮ファイルから入れたもの・デスクトップの窓・`./プログラム` と打ったとき (brpath) のどれでも同じ。前の版で登録した静的リンクの ELF もそのまま動く |
 | 2.20 | APK の検査のリスクのスコアに、端末管理 (admin) と root のリスクを足した。端末管理: 受け手 (receiver) に付く BIND_DEVICE_ADMIN を見つけるようにし (前は見落としていた)、device_admin の XML の求める力 (データの消去 wipe-data +20・ロックのパスワードの変更 reset-password +20・すぐにロック・カメラを止める など)、端末の持ち主 (Device Owner) +20、MANAGE_DEVICE_POLICY_… +15、端末管理 + ユーザー補助 +10 を数える。root: dex・.so・スクリプトの中の記述を探し、root を取る攻撃 (Dirty COW・Dirty Pipe などの脆弱性の名前) +50、su でコマンドを動かす (libsu・RootTools・`su -c`) +30、システムの領域の remount +20、ACCESS_SUPERUSER +20、root の有無を調べるだけ (銀行アプリなどにもある) +5 |

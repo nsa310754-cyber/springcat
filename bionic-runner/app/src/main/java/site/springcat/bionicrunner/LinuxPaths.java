@@ -118,6 +118,9 @@ final class LinuxPaths {
         m.put("BR_EXEC_CACHE", execCache(c).getAbsolutePath());
         File g = glibcLib(c);
         if (g != null) m.put("BR_GLIBC_LIB", g.getAbsolutePath());
+        // 擬似 root: /root/Androidsysfile の中への書き込みを専用領域へ入れる
+        File pr = PseudoRoot.ensure(c);
+        if (pr != null) m.put("BR_PSEUDO_DIR", canonical(pr));
         return m;
     }
 
@@ -145,7 +148,7 @@ final class LinuxPaths {
     static String shellExports(Context c) {
         String lib = new File(c.getApplicationInfo().nativeLibraryDir, "libbrpath.so").getAbsolutePath();
         if (!on(c) || !new File(lib).isFile()) {
-            return "unset BR_ROOT_DIR BR_OPT_DIR BR_EMU_ROOT BR_FHS_DIR BR_MAC_DIR; [ \"$LD_PRELOAD\" = " + MainActivity.sq(lib)
+            return "unset BR_ROOT_DIR BR_OPT_DIR BR_EMU_ROOT BR_FHS_DIR BR_MAC_DIR BR_PSEUDO_DIR BR_PSEUDO_ALL; [ \"$LD_PRELOAD\" = " + MainActivity.sq(lib)
                     + " ] && unset LD_PRELOAD";
         }
         prepare(c);
@@ -157,6 +160,9 @@ final class LinuxPaths {
                 + "; export BR_MAC_DIR=" + MainActivity.sq(canonical(StdFolders.mac(rootDir(c))))
                 + "; export BR_EXEC_CACHE=" + MainActivity.sq(execCache(c).getAbsolutePath())
                 + (glibcLib(c) != null ? "; export BR_GLIBC_LIB=" + MainActivity.sq(glibcLib(c).getAbsolutePath()) : "")
+                // 擬似 root (設定でオンのときだけ)。BR_PSEUDO_ALL は擬似 root の sudo の中だけで付ける
+                + (PseudoRoot.ensure(c) != null ? "; export BR_PSEUDO_DIR=" + MainActivity.sq(canonical(PseudoRoot.area(c)))
+                : "; unset BR_PSEUDO_DIR") + "; unset BR_PSEUDO_ALL"
                 // Linux のフォルダ一式: /usr/bin などをコマンドを探す場所の最後に足す (Android のコマンドが先)
                 + (LinuxFhs.enabled(c) ? "; export BR_FHS_DIR=" + MainActivity.sq(canonical(LinuxFhs.dir(c)))
                 + "; case \":$PATH:\" in *:/usr/bin:*) ;; *) export PATH=\"$PATH:/usr/local/bin:/usr/bin\" ;; esac"
