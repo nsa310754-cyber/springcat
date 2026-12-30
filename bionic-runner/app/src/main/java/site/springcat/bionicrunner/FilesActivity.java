@@ -304,7 +304,10 @@ public class FilesActivity extends Activity {
         if (appFiles == null) return;
         File area = PseudoRoot.ensure(this);
         ops.setPseudo(area, appFiles);
+        pseudoButton.setText(area != null ? "擬似 root: オン" : "擬似 root: オフ");
     }
+
+    private Button pseudoButton;
 
     private static String join(String dir, String name) {
         return dir.endsWith("/") ? dir + name : dir + "/" + name;
@@ -432,6 +435,15 @@ public class FilesActivity extends Activity {
         places.addView(barButton("↑ 上へ", v -> open(upOf(current))));
         places.addView(barButton("一番上 (/)", v -> open(TOP)));
         places.addView(barButton("Androidsysfile", v -> open("/")));
+        // 擬似 root の切り替え (設定の画面と同じもの) と、内部ストレージの root フォルダ
+        pseudoButton = barButton("擬似 root: オフ", v -> startActivity(new android.content.Intent(this, SettingsActivity.class)
+                .putExtra(SettingsActivity.EXTRA_TAB, SettingsActivity.TAB_SYSTEM)));
+        places.addView(pseudoButton);
+        places.addView(barButton("内部の root", v -> {
+            File r = PseudoRoot.storageRoot();
+            if (r != null && r.isDirectory()) open(r.getAbsolutePath());
+            else toast("内部ストレージの root フォルダはまだありません (設定 →「擬似 root」をオンにすると作ります)");
+        }));
         places.addView(barButton("内部ストレージ", v -> open(internalStorage())));
         places.addView(barButton("SD カード", v -> {
             String sd = sdCard();

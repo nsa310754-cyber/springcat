@@ -144,6 +144,11 @@ final class LinuxPaths {
         return Glibc.libDir(c, abi);
     }
 
+    private static String pseudoExport(Context c) {
+        File pr = PseudoRoot.ensure(c);
+        return pr != null ? "; export BR_PSEUDO_DIR=" + MainActivity.sq(canonical(pr)) : "; unset BR_PSEUDO_DIR";
+    }
+
     /** シェルの環境 (1 行)。オンなら補助ライブラリを読み込ませる。オフなら外す */
     static String shellExports(Context c) {
         String lib = new File(c.getApplicationInfo().nativeLibraryDir, "libbrpath.so").getAbsolutePath();
@@ -161,8 +166,7 @@ final class LinuxPaths {
                 + "; export BR_EXEC_CACHE=" + MainActivity.sq(execCache(c).getAbsolutePath())
                 + (glibcLib(c) != null ? "; export BR_GLIBC_LIB=" + MainActivity.sq(glibcLib(c).getAbsolutePath()) : "")
                 // 擬似 root (設定でオンのときだけ)。BR_PSEUDO_ALL は擬似 root の sudo の中だけで付ける
-                + (PseudoRoot.ensure(c) != null ? "; export BR_PSEUDO_DIR=" + MainActivity.sq(canonical(PseudoRoot.area(c)))
-                : "; unset BR_PSEUDO_DIR") + "; unset BR_PSEUDO_ALL"
+                + pseudoExport(c) + "; unset BR_PSEUDO_ALL"
                 // Linux のフォルダ一式: /usr/bin などをコマンドを探す場所の最後に足す (Android のコマンドが先)
                 + (LinuxFhs.enabled(c) ? "; export BR_FHS_DIR=" + MainActivity.sq(canonical(LinuxFhs.dir(c)))
                 + "; case \":$PATH:\" in *:/usr/bin:*) ;; *) export PATH=\"$PATH:/usr/local/bin:/usr/bin\" ;; esac"

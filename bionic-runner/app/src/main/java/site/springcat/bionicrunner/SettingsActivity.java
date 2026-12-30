@@ -188,21 +188,25 @@ public class SettingsActivity extends Activity {
     private View pseudoRootSwitch() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(14), 0, 0);
         final Switch sw = new Switch(this);
-        sw.setText("擬似 root (アプリの専用領域を root の領域として使う)");
+        sw.setText("擬似 root を使う (内部ストレージに root フォルダを作る)");
         sw.setTextColor(0xFFE5E7EB);
         sw.setTextSize(14);
         sw.setChecked(Prefs.pseudoRoot(this));
         box.addView(sw);
         TextView note = body("root が無い端末や、銀行アプリなどのために root を外した端末でも、root のように "
                 + "Android のシステムのファイル (/root/Androidsysfile の中) を書き換えられるようにします。\n"
-                + "本物の Android のファイルは変えません。変えたものは、アプリの中の「擬似 root の専用領域」に写しとして入り、"
-                + "このアプリ (エクスプローラー・コマンドプロンプト) の中だけで、本物の代わりに見えます。"
-                + "ほかのアプリや Android 自身には効きません。\n"
-                + "専用領域そのものは削除できません。写しを消すと、本物の中身に戻ります。"
-                + "このアプリ自身の領域は、写しではなく本当に書き換わります。\n"
-                + "コマンドプロンプトでは、次に開いたものから効きます (sudo も、su が無ければ擬似 root で動かします)");
+                + "オンにすると、内部ストレージ (ファイルアプリから見える場所) に「root」フォルダを作ります。中身:\n"
+                + "・Androidsysfile … 擬似 root で変えたシステムのファイルの写し\n"
+                + "・bin・etc・home・usr など … Linux のファイルを置くフォルダ\n"
+                + "本物の Android のファイルは変えません。写しは、このアプリ (エクスプローラー・コマンドプロンプト) の中だけで、"
+                + "本物の代わりに見えます。ほかのアプリや Android 自身には効きません。"
+                + "写しを消すと、本物の中身に戻ります。このアプリ自身の領域は、写しではなく本当に書き換わります。\n"
+                + "内部ストレージに書くには「全ファイルへのアクセス」の許可が要ります (無ければアプリの中に作ります)。"
+                + "Bionic Runner の中からは Androidsysfile を削除できませんが、ほかのファイルアプリからは消せてしまうので、"
+                + "消さないでください。\n"
+                + "コマンドプロンプトでは、次に開いたものから効きます (sudo も、su が無ければ擬似 root で動きます。"
+                + "下の「/root と /opt」がオンのときだけ)。psu と打つと、擬似 root のシェルに入ります");
         note.setTextSize(12);
         note.setTextColor(0x99FFFFFF);
         box.addView(note);
@@ -215,14 +219,20 @@ public class SettingsActivity extends Activity {
             }
             new AlertDialog.Builder(this)
                     .setTitle("擬似 root を許可しますか?")
-                    .setMessage("Bionic Runner に、アプリの中の専用領域を root の領域として使うことを許可します。\n\n"
+                    .setMessage("Bionic Runner に、内部ストレージの root フォルダを root の領域として使うことを許可します。\n\n"
                             + "・Android のシステムのファイルは変わりません (変更は専用領域の写しに入ります)\n"
                             + "・写しが見えるのは、このアプリの中だけです\n"
                             + "・専用領域は削除できません")
                     .setPositiveButton("許可", (d, w) -> {
                         Prefs.setPseudoRoot(this, true);
-                        PseudoRoot.ensure(this);
-                        toast("擬似 root をオンにしました");
+                        new Thread(() -> {
+                            final java.io.File a = PseudoRoot.ensure(this);
+                            final boolean st = PseudoRoot.onStorage(this);
+                            runOnUiThread(() -> toast(a == null ? "専用領域を作れませんでした"
+                                    : st ? "擬似 root をオンにしました (内部ストレージの root フォルダ)。新しいコマンドプロンプトから効きます"
+                                    : "擬似 root をオンにしました。内部ストレージに書けないので、アプリの中に作りました"
+                                    + " (「全ファイルへのアクセス」を許可すると、内部ストレージの root フォルダになります)"));
+                        }, "pseudo-root").start();
                     })
                     .setNegativeButton("許可しない", (d, w) -> {
                         pseudoBusy = true;
@@ -444,6 +454,8 @@ public class SettingsActivity extends Activity {
 
     private View buildSystemPage() {
         LinearLayout col = column();
+        col.addView(heading("擬似 root (root が無い端末用)"));
+        col.addView(pseudoRootSwitch());
         col.addView(heading("バッテリー最適化モード"));
         powerText = body("");
         col.addView(powerText);
@@ -1005,7 +1017,6 @@ public class SettingsActivity extends Activity {
                 v -> openTerminal(MainActivity.ACTION_PICK_EXEC)));
 
         col.addView(rmGuardSwitch());
-        col.addView(pseudoRootSwitch());
 
         col.addView(heading("自動操作と画面上の表示"));
         Switch control = new Switch(this);

@@ -66,6 +66,38 @@ final class FileOps {
         return new File(area, c.substring(1));
     }
 
+    /**
+     * dir がこのアプリの領域 (/data/user/0/<パッケージ> など) の上のフォルダなら、次のフォルダの名前を一覧に足す。
+     * 一覧を読めなかった (null) なら、その名前だけの一覧を作る
+     */
+    private RootSession.Listing addAppChain(String dir, RootSession.Listing l) {
+        String files = appFiles;
+        if (files == null) return l;
+        String data = new File(files).getParent();
+        if (data == null) return l;
+        String pkg = new File(data).getName();
+        String d = canon(dir);
+        List<String> paths = new ArrayList<>(Arrays.asList(data, "/data/data/" + pkg, "/data/user/0/" + pkg));
+        for (String target : paths) {
+            if (!target.startsWith(d.equals("/") ? "/" : d + "/")) continue;
+            String rest = target.substring(d.equals("/") ? 1 : d.length() + 1);
+            String name = rest.contains("/") ? rest.substring(0, rest.indexOf('/')) : rest;
+            if (name.isEmpty()) continue;
+            if (l == null) {
+                l = new RootSession.Listing();
+                l.path = d;
+            }
+            boolean have = false;
+            for (RootSession.Entry e : l.entries) if (e.name.equals(name)) have = true;
+            if (have) continue;
+            RootSession.Entry e = new RootSession.Entry();
+            e.name = name;
+            e.type = "directory";
+            l.entries.add(e);
+        }
+        return l;
+    }
+
     /** 専用領域そのもの (と、それを含む上のフォルダ) は、消したり移したりできない */
     private void guardArea(String path) throws IOException {
         if (path == null || canon(path).equals("/")) throw new IOException("一番上 (/) は削除・移動できません");
@@ -113,6 +145,13 @@ final class FileOps {
     RootSession.Listing list(String dir) {
         RootSession.Listing real = list0(dir);
         File o = pseudoFor(dir);
+        // root が無いと /data などは中を見られない。このアプリの領域までは、たどれるように名前を足す
+        real = addAppChain(dir, real);
+        // 擬似 root: 中を見られない場所も、空のフォルダとして開ける (作ったものは専用領域に入る)
+        if (real == null && o != null && new File(canon(dir)).exists()) {
+            real = new RootSession.Listing();
+            real.path = canon(dir);
+        }
         if (o == null || !o.isDirectory()) return real;
         // 擬似 root: 専用領域の中身を重ねる (同じ名前は専用領域の側を見せる)
         RootSession.Listing over = localList(o.getAbsolutePath());
