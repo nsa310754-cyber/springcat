@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.21.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.21.0.README.txt`](dist/BionicRunner-2.21.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.22.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.22.0.README.txt`](dist/BionicRunner-2.22.0.README.txt))
 
 PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.1.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.21)
+## 最近の主な追加 (1.35〜2.22)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.22 | コマンド `prun [-l\|-a] プログラム [引数]` を追加。どんなプログラムでも、手で proot (root 不要) を通して動かせる。`-l` は Linux 環境 (Alpine) の中、`-a` は amd64 の Linux 環境の中 (QEMU)。端末の場所 (/data・/storage・/system) と今いるフォルダは中でも同じ。root のシェルからはアプリの権限に戻して動かす。`help` にも載せた |
 | 2.21 | root が無くても、ELF を proot (同梱) を通して動かす。静的リンクの ELF (前は root のシェルでしか起動できなかった) は Linux 環境が無くても動く。同梱の glibc 以外のローダ (musl など) を使うものは、Linux 環境の中にそのローダがあれば、その中で動かす (/data・/storage・/system は同じ場所で見える)。PC 用 (x86_64) で amd64 の Linux 環境の中にローダがあるものは、QEMU を通してその中で動かす。登録したもの・圧縮ファイルから入れたもの・デスクトップの窓・`./プログラム` と打ったとき (brpath) のどれでも同じ。前の版で登録した静的リンクの ELF もそのまま動く |
 | 2.20 | APK の検査のリスクのスコアに、端末管理 (admin) と root のリスクを足した。端末管理: 受け手 (receiver) に付く BIND_DEVICE_ADMIN を見つけるようにし (前は見落としていた)、device_admin の XML の求める力 (データの消去 wipe-data +20・ロックのパスワードの変更 reset-password +20・すぐにロック・カメラを止める など)、端末の持ち主 (Device Owner) +20、MANAGE_DEVICE_POLICY_… +15、端末管理 + ユーザー補助 +10 を数える。root: dex・.so・スクリプトの中の記述を探し、root を取る攻撃 (Dirty COW・Dirty Pipe などの脆弱性の名前) +50、su でコマンドを動かす (libsu・RootTools・`su -c`) +30、システムの領域の remount +20、ACCESS_SUPERUSER +20、root の有無を調べるだけ (銀行アプリなどにもある) +5 |
 | 2.19 | 赤いスマートスクリーンを追加した: APK のリスクのスコアが 80 点以上なら、青いスマートスクリーンの代わりに赤い画面「このアプリは、保護のためにブロックされました」で止める。Windows の赤い SmartScreen のように、ふだんは「インストールしない」しか出さず、「詳細情報」を開いたときだけ「Bionic Runner のマルウェア警告を無視してインストールする」が出る (押すともう一度確かめる)。許可は覚えないので、同じ APK でも毎回出る |
