@@ -1,0 +1,47 @@
+# facemosaic (Android / bionic 用の顔モザイクのコマンド) をビルドして、Artifacts に置く。
+# Actions のページ → このワークフロー → 最新の実行 → 一番下の Artifacts の
+# 「facemosaic-android-arm64」をダウンロードすると、zip の中に facemosaic が入っています。
+name: build facemosaic
+
+on:
+  push:
+    paths:
+      - "facemosaic/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:   # Actions のページの「Run workflow」ボタンからも動かせる
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 道具を入れる
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config make unzip curl git
+
+      - name: 依存ライブラリのキャッシュ (2 回目から速くなる)
+        uses: actions/cache@v4
+        with:
+          path: |
+            facemosaic/build/android-ndk-r27c
+            facemosaic/build/prefix
+            facemosaic/build/src/libfacedetection
+          key: facemosaic-deps-${{ hashFiles('facemosaic/build.sh') }}
+
+      - name: ビルド
+        # Android NDK は版を固定するため、ランナーに入っているものは使わず r27c をダウンロードする
+        run: ANDROID_NDK_HOME= facemosaic/build.sh
+
+      - name: 確認
+        run: |
+          file facemosaic/build/facemosaic
+          ls -l facemosaic/build/facemosaic
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: facemosaic-android-arm64
+          path: facemosaic/build/facemosaic
+          if-no-files-found: error
