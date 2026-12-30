@@ -234,15 +234,15 @@ public final class ElfInfo {
         }
     }
 
-    /** SPR64 の印 (e_machine)。Bionic Runner 独自の CPU (native/spr/SPR64.md) */
+    /** splibic の印 (e_machine)。Bionic Runner 独自の CPU (native/spr/SPR64.md) */
     public static final int EM_SPR64 = 0x5350;
 
-    /** Bionic Runner 独自の CPU「SPR64」のプログラムか (sprvm で動かす) */
+    /** Bionic Runner 独自の CPU「splibic」のプログラムか (sprvm で動かす) */
     public boolean isSpr64() {
         return machine == EM_SPR64 && is64;
     }
 
-    /** SPR32 の印 (e_machine)。SPR64 の 32bit 版 (native/spr/SPR32.md) */
+    /** SPR32 の印 (e_machine)。splibic の 32bit 版 (native/spr/SPR32.md) */
     public static final int EM_SPR32 = 0x5351;
 
     /** Bionic Runner 独自の CPU「SPR32」のプログラムか (sprvm32 で動かす) */
@@ -250,7 +250,7 @@ public final class ElfInfo {
         return machine == EM_SPR32 && !is64;
     }
 
-    /** SPR64 か SPR32 か */
+    /** splibic か SPR32 か */
     public boolean isSpr() {
         return isSpr64() || isSpr32();
     }
@@ -265,7 +265,7 @@ public final class ElfInfo {
         if (abi != null) return abi;
         switch (machine) {
             case 4: return "m68k (68000 系)";
-            case EM_SPR64: return "SPR64 (Bionic Runner 独自の CPU)";
+            case EM_SPR64: return "splibic (Bionic Runner 独自の CPU)";
             case EM_SPR32: return "SPR32 (Bionic Runner 独自の CPU、32bit)";
             case 8: return "MIPS" + (is64 ? "64" : isMipsN32() ? " (n32)" : "") + (bigEndian ? "" : " (リトルエンディアン)");
             case 20: return "PowerPC" + (bigEndian ? "" : " (リトルエンディアン)");

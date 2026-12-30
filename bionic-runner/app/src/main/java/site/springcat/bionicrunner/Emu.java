@@ -14,7 +14,7 @@ import java.io.IOException;
  *  - RISC-V (64bit / 32bit): qemu-riscv64・qemu-riscv32
  *  - PowerPC (32bit / 64bit。どちらもビッグエンディアン): qemu-ppc・qemu-ppc64
  *  - m68k (68000 系): qemu-m68k
- *  - SPR64 (Bionic Runner 独自の CPU): sprvm (native/spr)。QEMU ではない。SPR64 のプログラムは
+ *  - splibic (Bionic Runner 独自の CPU): sprvm (native/spr)。QEMU ではない。splibic のプログラムは
  *    端末の bionic の関数をそのまま呼ぶので、Android の上でしか動かない (「完全 bionic」)
  *  - MIPS (32bit / 64bit / n32、ビッグ・リトルエンディアン): qemu-mips など 6 つ。Termux には無いので、
  *    Termux の Android 向けの手直しを当てて自分でビルドしたもの (native/build-qemu-mips.sh)
@@ -82,7 +82,7 @@ final class Emu {
             {164, false, false, "libqemuhexagon.so", "Qualcomm Hexagon"},
             {40, false, true, "libqemuarmeb.so", "32bit の ARM (ビッグエンディアン)"},
             {183, true, true, "libqemuaarch64be.so", "64bit の ARM (ビッグエンディアン)"},
-            {ElfInfo.EM_SPR64, true, false, "libsprvm.so", "SPR64 (Bionic Runner 独自の CPU)"},
+            {ElfInfo.EM_SPR64, true, false, "libsprvm.so", "splibic (Bionic Runner 独自の CPU)"},
             {ElfInfo.EM_SPR32, false, false, "libsprvm32.so", "SPR32 (Bionic Runner 独自の CPU、32bit)"},
     };
     /** MIPS の n32 (e_flags で見分ける。表は 32bit の MIPS と同じ形なので別に持つ) */
@@ -258,7 +258,7 @@ final class Emu {
         String real = MainActivity.sq(realBinary.getAbsolutePath());
         StringBuilder sb = new StringBuilder();
         if (info.isSpr()) {
-            // SPR64・SPR32: sprvm・sprvm32 が読んで動かす。中のプログラムは端末の bionic をそのまま使う
+            // splibic・SPR32: sprvm・sprvm32 が読んで動かす。中のプログラムは端末の bionic をそのまま使う
             if (info.isSpr32()) {
                 // sprvm32 は 32bit。読み込ませる補助 (/root・/opt 用の libbrpath) も 32bit 版にする
                 sb.append("case \"${LD_PRELOAD:-}\" in *libbrpath.so*)\n")

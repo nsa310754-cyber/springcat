@@ -11,8 +11,8 @@ import java.util.Locale;
  *
  *   bionic 用 (Android の libc で動く)   … 名前.Belf
  *   glibc 用 (普通の Linux の libc で動く) … 名前.Gelf
- *   SPR64 (Bionic Runner 独自の CPU)       … 名前.Self
- *   SPR32 (SPR64 の 32bit 版)              … 名前.Self32
+ *   splibic (Bionic Runner 独自の CPU)       … 名前.Self
+ *   SPR32 (splibic の 32bit 版)              … 名前.Self32
  *   そのほかの ELF (静的リンクなど)        … 名前.elf
  *
  * 元の名前に付いていた実行ファイルらしい拡張子 (.elf・.bin・.out・.so など) は外してから付ける。

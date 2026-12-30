@@ -2977,7 +2977,7 @@ public class MainActivity extends Activity {
                         + " ARM の命令に変換する仕組み) で実行します。Box64 が使えないときは CPU エミュレータ (QEMU) で"
                         + "実行します。設定 → 個人設定 →「x86_64 の実行方法」で切り替えられます。");
             } else if (info.isSpr64()) {
-                sb.append("✔ SPR64 (Bionic Runner 独自の CPU) のプログラムです。同梱の sprvm が命令を 1 つずつ読んで"
+                sb.append("✔ splibic (Bionic Runner 独自の CPU) のプログラムです。同梱の sprvm が命令を 1 つずつ読んで"
                         + "動かします。printf などの関数は端末の bionic のものをそのまま使います (mkexe -t spr64 で作れます)。");
             } else if (info.isSpr32() && Emu.has32Bit()) {
                 sb.append("✔ SPR32 (Bionic Runner 独自の CPU、32bit) のプログラムです。同梱の sprvm32 が命令を 1 つずつ読んで"
@@ -2985,7 +2985,7 @@ public class MainActivity extends Activity {
             } else if (info.isSpr32()) {
                 sb.append("✖ SPR32 (Bionic Runner 独自の CPU、32bit) のプログラムです。SPR32 は端末の 32bit の bionic を使いますが、"
                         + "この端末は 32bit のプログラムを動かせない (64bit 専用の) ため、実行できません。"
-                        + "SPR64 で作り直してください (mkexe -t spr64)。");
+                        + "splibic で作り直してください (mkexe -t spr64)。");
             } else if (Emu.supports(this, info, Build.SUPPORTED_ABIS)) {
                 sb.append("✔ " + cpu + " 用です。この端末の CPU では直接動かないので、CPU エミュレータ"
                         + " (QEMU) で実行します。直接動かすより遅くなります。");

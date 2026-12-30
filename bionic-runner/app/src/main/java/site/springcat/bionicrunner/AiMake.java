@@ -47,7 +47,7 @@ final class AiMake {
         BELF("Belf", "Belf (Android 用の実行ファイル)", "main.c"),
         GELF("Gelf", "Gelf (Linux・glibc 用の実行ファイル)", "main.c"),
         MACHO("macho", "Mach-O (Mac・Apple シリコンのプログラム)", "main.c"),
-        SELF("Self", "Self (独自の CPU「SPR64」の実行ファイル)", "main.c"),
+        SELF("Self", "Self (独自の CPU「splibic」の実行ファイル)", "main.c"),
         SELF32("Self32", "Self32 (独自の CPU「SPR32」・32bit の実行ファイル)", "main.c"),
         EXE("exe", "EXE (Windows のプログラム)", "main.c"),
         FAPP("fapp", "FApp (Mac 風のアプリ・HTML)", "index.html"),
@@ -154,7 +154,7 @@ final class AiMake {
             case SELF32:
                 if (!Mkexe.available(c)) return "この端末では作れません (64bit の ARM 端末だけ)";
                 return can32() ? null : "この端末は 32bit のプログラムを動かせないので、SPR32 (Self32) は動きません。"
-                        + "「Self (SPR64)」を選んでください";
+                        + "「Self (splibic)」を選んでください";
             case HTML:
                 return null;
             case MACHO:
@@ -313,7 +313,7 @@ final class AiMake {
             case SELF:
             case SELF32: {
                 boolean b32 = k == Kind.SELF32;
-                String cpu = b32 ? "SPR32" : "SPR64";
+                String cpu = b32 ? "SPR32" : "splibic";
                 return intro + "C 言語で、コマンドとして動くプログラムを作り、**C のソース 1 つ (main.c)** をファイルで渡してください。"
                         + "アプリ「Bionic Runner」が、Android の端末の上で、独自の CPU「" + cpu + "」の実行ファイル (" + n + "." + k.ext
                         + ") にして動かします (" + cpu + " は Bionic Runner のために作った架空の CPU なので、あなたの環境ではビルドできません。"
@@ -606,6 +606,53 @@ final class AiMake {
         }
     }
 
+    /**
+     * 任意: Bionic Runner の「擬似 root」を使うプログラムにしたいときに、指示の終わりに足す説明。
+     * 種類ごとに使える形だけを伝える。使えない種類なら null
+     */
+    static String pseudoNote(Kind k) {
+        String common = "# 擬似 root (任意で使ってよい)\n"
+                + "この端末のアプリ「Bionic Runner」には「擬似 root」がある (root が無い端末用)。本物の root ではなく、"
+                + "Android のシステムのファイルを書き換えたように見せるしくみ:\n"
+                + "- 書き換えた内容は Bionic Runner の専用領域 (内部ストレージの root/Androidsysfile) に写しとして入り、"
+                + "本物の Android のファイルは変わらない。写しは Bionic Runner の中だけで本物の代わりに見える\n"
+                + "- Android のシステムのファイル (/) は /root/Androidsysfile の中に見える (例: /system/etc/hosts は "
+                + "/root/Androidsysfile/system/etc/hosts)\n"
+                + "- 擬似 root で動かしたものの中では getuid() (id -u) が 0 に見える。本物の root の機能 "
+                + "(カーネル・ほかのアプリの中身・mount・端末の設定を変える) は使えない\n"
+                + "- 利用者が設定で「擬似 root を使う」をオンにしていないと働かない。働かないときは、そのことを画面に出して、"
+                + "できる範囲で動く (止まったり壊れたりしない) ようにする\n"
+                + "- 本物の root を前提にした処理や、端末やほかのアプリを壊す・隠す・守りを外す処理は書かない\n";
+        switch (k) {
+            case BELF:
+            case SELF:
+            case SELF32:
+                return common
+                        + "- このプログラムは Bionic Runner のコマンドプロンプトで動く。/root/Androidsysfile/… の場所を"
+                        + "普通の fopen・open で読み書きすれば、擬似 root がオンのときは書き込みが専用領域に入る (特別な API は要らない)\n"
+                        + "- 利用者は `sudo ./" + "プログラム` か、コマンドプロンプトで /psu (プロンプトが @ になる) と打ってから動かすと、"
+                        + "擬似 root で動かせる。root が要る操作の前に getuid() を調べ、0 でなければ「sudo か /psu で動かしてください」と出す\n\n";
+            case GELF:
+                return common
+                        + "- Gelf (glibc 用) は、Bionic Runner の場所の付け替えが効かないことがある。擬似 root を使う処理は、"
+                        + "利用者がコマンドプロンプトで /psu と打ってから動かす前提にし、getuid() が 0 でなければその案内を出す\n\n";
+            case APK:
+                return common
+                        + "- Android アプリからは、Bionic Runner に擬似 root でシェルのコマンドを 1 つ動かしてもらえる:\n"
+                        + "  Intent i = new Intent(\"" + PseudoSuActivity.ACTION + "\");\n"
+                        + "  i.setPackage(\"site.springcat.bionicrunner\");\n"
+                        + "  i.putExtra(\"command\", \"id -u; cat /system/etc/hosts\");\n"
+                        + "  startActivityForResult(i, 1);  // 必ず startActivityForResult で呼ぶ\n"
+                        + "  結果: RESULT_OK なら extras の \"output\" (出力、最大 1MB) と \"exit_code\"。だめなら \"error\" (理由の文)\n"
+                        + "- 初めて呼ぶと Bionic Runner が利用者に許可を聞く (拒否されることもある)。時間は 2 分まで\n"
+                        + "- Android 11 以上で Bionic Runner が入っているか調べるなら、AndroidManifest.xml の <queries> に "
+                        + "<package android:name=\"site.springcat.bionicrunner\" /> を入れる。入っていなければ、そのことを画面に出す\n"
+                        + "- 利用者が打った文字をそのままコマンドに入れない (入れるなら ' で囲み、中の ' を '\\'' にする)\n\n";
+            default:
+                return null;
+        }
+    }
+
     /** AI にソースを書かせる指示 (ほかのアプリが aimake でこの端末の上で作るとき) */
     static String prompt(Context c, Kind k, String name, String request) {
         String want = request == null || request.trim().isEmpty() ? "(ここに作りたいものを書いてください)" : request.trim();
@@ -658,7 +705,7 @@ final class AiMake {
                 return filePrompt(c, k, name, request);
             case SELF:
             case SELF32: {
-                String cpu = k == Kind.SELF32 ? "SPR32" : "SPR64";
+                String cpu = k == Kind.SELF32 ? "SPR32" : "splibic";
                 return "C 言語でコマンドラインのプログラムを作ってください。アプリ「Bionic Runner」が、Android 端末の上の"
                         + "コンパイラ TCC で、独自の CPU「" + cpu + "」の実行ファイル (" + n + "." + k.ext + ") にします。\n\n" + common
                         + "# 条件\n"

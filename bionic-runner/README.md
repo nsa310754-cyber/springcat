@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.26.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.26.0.README.txt`](dist/BionicRunner-2.26.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.27.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.27.0.README.txt`](dist/BionicRunner-2.27.0.README.txt))
 
 PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.1.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.26)
+## 最近の主な追加 (1.35〜2.27)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.27 | 独自の CPU「SPR64」の表記を **splibic** に変えた (画面・説明・mkexe。`mkexe -t splibic` でも作れる。`-t spr64` もそのまま使える。ファイルの形式 (.Self) は同じ)。「AI に作らせる」に「擬似 root の使い方も AI に伝える (任意)」のチェックを追加。オンにすると、指示の終わりに擬似 root の説明を足す (Belf・Self・Self32: /root/Androidsysfile をそのまま読み書きし、sudo か /psu で動かす。Gelf: /psu 前提。APK: `PSEUDO_SU` の呼び方)。使えない種類ではチェックできない |
 | 2.26 | コマンドプロンプトに擬似 root モード `/psu` を追加。プロンプトが `#` (root)・`$` (普通) ではなく `@` になり、シェルそのものが擬似 root (proot で uid 0 に見せる) で動く (例: `@ echo hello` → hello、`id -u` → 0)。書き込みは擬似 root の専用領域に入り、本物の Android のファイルは変わらない。`/exsu` で普通のモード、`/su` で root モードに戻る。選んだモードは次回も使う。設定の「擬似 root を使う」と「/root と /opt」がオンのときだけ |
 | 2.25 | 設定の「擬似 root」に「擬似 root を許可するアプリ」を追加 (root 管理アプリの su の許可と同じ考え)。アプリを選んで追加・外すことができる。許可したアプリは、アクション `site.springcat.bionicrunner.action.PSEUDO_SU` (extra `command`) を startActivityForResult で呼ぶと、Bionic Runner の擬似 root (psu と同じ) でコマンドを動かし、`output` と `exit_code` を受け取れる。許可していないアプリからは、コマンドを見せて「許可 / 今回だけ許可 / 拒否」を聞く。呼んだアプリは getCallingPackage で確かめる。本物の Android のファイルは変わらない |
 | 2.24 | 擬似 root を直した。設定の「システム」の一番上に「擬似 root (root が無い端末用)」を置いた (前は安全の項目の中にあって見つけにくかった)。オンにすると、内部ストレージ (ファイルアプリから見える場所) に root フォルダを作り、擬似 root の写し (root/Androidsysfile) と Linux のフォルダ (bin・etc・home・usr など) を入れる (「全ファイルへのアクセス」が無ければアプリの中)。エクスプローラー: root が無くて中を見られないフォルダ (/data など) も擬似 root なら空のフォルダとして開けるようにし、このアプリ自身の領域 (/data/user/0/…) までたどれるよう名前を足した。「擬似 root: オン/オフ」「内部の root」のボタンを追加。root モードのコマンドプロンプトで cd /root・cd /root/Androidsysfile/… が効かなかったのを直した。sudo で su が無いときに擬似 root の案内を出す |
@@ -27,7 +28,7 @@ PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/Bionic
 | 2.13 | 補助ライブラリ libbrpath.so (`/root`・`/opt`・Linux のフォルダ一式を見せるもの) の繰り返しを直した: 「Linux のフォルダ一式」がオンのとき、`/usr`・`/etc` などを調べると、bionic の `access` が中で呼ぶ `faccessat` も差し替えていたため、同じ処理を何度も繰り返してスタックがあふれていた (`top` の Segmentation fault などの原因)。調べている間はスレッドごとの印を付けて書き換えないようにした。あわせて、libc の準備より前に呼ばれると環境変数を読めず、ずっと何もしないままになることがあったのを直した。全 CPU 版 (libbrpath32.so も) を作り直した |
 | 2.12 | コマンドプロンプトの `top` が落ちたとき (Segmentation fault など) に、自動で開き直す。まず補助ライブラリ (libbrpath.so) を外して Android の top をもう一度、それでも落ちたらアプリ同梱の BusyBox の top で開く。どれで動いたかを表示する |
 | 2.11 | 「AI に作らせる」に **Mach-O** (Mac・Apple シリコンのコマンドのプログラム) を追加。AI に `zig cc -target aarch64-macos` でビルドしてもらい、自作のローダーで動かす。届いたものの CPU・種類・入っていない部品を確かめる。ローダーを直した: zig c++ で作った C++ の例外が止まっていた (Android の libc の古い `_Unwind_SetGR` が見つかっていた)、地域の設定付きの関数 (`…_l`)・`newlocale`・`dlsym` などを追加、Mac の `long double` (8 バイト) の `%Lf`・`strtold` が違う数になっていたのを直した |
-| 2.10 | 「AI に作らせる」の種類に **Self (SPR64)**・**Self32 (SPR32)**・**HTML** (ゲームモードのページ。`<localbase>` で近くの人と遊ぶものも)・**拡張 HTML (.bhtml)** を追加。Self は AI から C のソースをもらい、この端末で `mkexe -t spr64` で作る。HTML・拡張 HTML は `ai/名前/` に置いてゲームモードで開く。指示には、ゲームモードのボタン・保存・`<localbase>` の pass と rule・大きな数の道具などを書く。届いた SPR64・SPR32 の実行ファイルも見分ける |
+| 2.10 | 「AI に作らせる」の種類に **Self (splibic)**・**Self32 (SPR32)**・**HTML** (ゲームモードのページ。`<localbase>` で近くの人と遊ぶものも)・**拡張 HTML (.bhtml)** を追加。Self は AI から C のソースをもらい、この端末で `mkexe -t spr64` で作る。HTML・拡張 HTML は `ai/名前/` に置いてゲームモードで開く。指示には、ゲームモードのボタン・保存・`<localbase>` の pass と rule・大きな数の道具などを書く。届いた splibic・SPR32 の実行ファイルも見分ける |
 | 2.09 | `<localbase>` の `rule {…}` の書き方を決めた (Firebase のルールに似た独自の小さな言語)。名前ごとの欄 (`chat { … }`・`game.* { … }`・`* { … }`) に `allow:` `deny:` `limit: 回数 / 秒数` `size:` を書く。式は `data` `name` `from` `now`・比べる・計算・`is string` などの型・`in`・`.length` `.contains()` など。書き方の誤りがあれば何も受け取らない。説明は `samples/localbase/RULE.md` |
 | 2.08 | HTML に独自のタグ `<localbase>` (`pass:` と `rule {}`) を追加。近くの端末同士が、テザリング (同じローカルネットワーク) だけで直接やり取りできる (サーバー無し・UDP で探して TCP でつなぐ・受け取った側が合言葉と rule で判定・モバイル回線側からは受け付けない)。JavaScript から `localbase.send` / `on` / `onPeer`。`pass: input` で開いたときに合言葉を入れる。確認用のページは `samples/localbase` |
 | 2.07 | 追加機能に PowerShell 7.6.11 (Microsoft の Linux 版) を追加。コマンドプロンプトで `pwsh` / `powershell`。アプリの glibc の上で動き、C: (= `/root/Windows`)・D: のドライブも使える。Wine の中の `powershell.exe`・`pwsh.exe` も、この PowerShell を呼ぶものに置き換える (引数の C:\… は直して渡し、終了コードも返す)。打った命令の履歴は保存せず、テレメトリも止める |
@@ -46,11 +47,11 @@ PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/Bionic
 | 1.94 | 追加機能の「CPU エミュレータ」に「Termux に無い CPU (18 種類)」を追加: ppc64le・LoongArch64・s390x・SPARC (32bit・v8plus・64bit)・Alpha・HP PA-RISC・SuperH (SH-4)・MicroBlaze・OpenRISC・Xtensa・Hexagon・ビッグエンディアンの ARM。QEMU 11.1.4 を自分でビルド (native/build-qemu-extra.sh) し、アプリの中に圧縮して持ち、入れたときだけ広げる。DOSBox を直した (Alpine 3.25 に「dosbox」が無くなったので DOSBox Staging を入れ、アプリの X11 の画面で動く設定で起動する) |
 | 1.93 | 32bit の部品 (lib/armeabi-v7a など) しか無い APK を、64bit 専用の端末に入れられるようにした (APK のインストールの「64bit 用に直す」)。部品を外し、この端末の鍵で署名し直して (v2) 入れる。アプリのコードが部品を使っていそうかも調べて知らせる (部品は CPU の命令なので変換はできず、使うアプリは動かない)。直したものは Download に「…-64bit.apk」で残す。分割 APK のまとめでは、端末に合う CPU の分割だけを入れる |
 | 1.92 | 追加機能の「CPU エミュレータ」に「32bit のアプリ (APK) を入れられるか」を追加。小さな 32bit のプログラム (native/arm32check.S) を実際に動かし、CPU のコアの種類・32bit のローダと libc・zygote も見て、そのまま入れられるか・ブートローダーを解除して ROM を入れれば可能になりうるか・CPU に 32bit の命令が無いので不可能か、を表示する (システムは書き換えない) |
-| 1.91 | 追加機能に「CPU エミュレータ」を追加。CPU ごと (arm64・32bit の ARM・x86_64・x86・RISC-V・PowerPC・m68k) に、この端末でそのまま動くか・同梱か・ダウンロードできるかを表示し、同梱していない端末 (x86_64 の端末など) では、その端末用の QEMU を Termux の配布元からダウンロードして入れられる (一覧の SHA-256 で照合、要るライブラリだけ残す)。Box64・MIPS・SPR64/SPR32 の状態も表示 |
-| 1.90 | 独自の CPU の 32bit 版「SPR32」を追加。`mkexe -t spr32 hello.c` で `.Self32` を作り、`./hello.Self32` で動かせる。呼び出し規約は 32bit の ARM の Android (armeabi-v7a) と同じで、端末の 32bit の bionic を呼ぶ (32bit のプログラムを動かせる端末だけ)。SPR64 も `stdatomic.h` (`__atomic_*`) がスレッドで正しく動くようにした。Android 7・8 で同梱のプログラムが毎回出していた `unsupported flags DT_FLAGS_1` の警告を消した。説明は native/spr/SPR32.md |
+| 1.91 | 追加機能に「CPU エミュレータ」を追加。CPU ごと (arm64・32bit の ARM・x86_64・x86・RISC-V・PowerPC・m68k) に、この端末でそのまま動くか・同梱か・ダウンロードできるかを表示し、同梱していない端末 (x86_64 の端末など) では、その端末用の QEMU を Termux の配布元からダウンロードして入れられる (一覧の SHA-256 で照合、要るライブラリだけ残す)。Box64・MIPS・splibic/SPR32 の状態も表示 |
+| 1.90 | 独自の CPU の 32bit 版「SPR32」を追加。`mkexe -t spr32 hello.c` で `.Self32` を作り、`./hello.Self32` で動かせる。呼び出し規約は 32bit の ARM の Android (armeabi-v7a) と同じで、端末の 32bit の bionic を呼ぶ (32bit のプログラムを動かせる端末だけ)。splibic も `stdatomic.h` (`__atomic_*`) がスレッドで正しく動くようにした。Android 7・8 で同梱のプログラムが毎回出していた `unsupported flags DT_FLAGS_1` の警告を消した。説明は native/spr/SPR32.md |
 | 1.89 | 設定を「破損の恐れがあるコードは禁止する」に広げた (はじめからオン)。コマンドプロンプトに打った・貼り付けた行が、フォーク爆弾 (`:(){ :|:& };:` など)・ストレージへの直接書き込み (`dd of=/dev/block/…`)・フォーマット・パーティションの書き換え・`rm -rf /` や `chmod -R 777 /`・`kill -9 -1`・`/proc/sysrq-trigger`・端末の初期化・Android に欠かせないアプリの削除・ストレージを使い切る書き込みなら、実行せずに止める。root の `rm -rf` も引き続き止める。オフにするには 10 秒待つ |
 | 1.88 | 設定の「セキュリティ」に「root のシェルで rm -rf を禁止する」を追加 (はじめからオン)。root で動いているとき (root のシェル・sudo・asroot) に、-rf・-fr・-r -f・--recursive --force などの rm (busybox rm・del・erase も) を止める。オフにするには確認画面で 10 秒待つ。mkexe の bionic 用ヘッダの補いに NAN・INFINITY・isnan などを追加 |
-| 1.87 | 独自の CPU「SPR64」を追加。`mkexe -t spr64 hello.c` で SPR64 用の実行ファイル (`.Self`) を作り、`./hello.Self` で動かせる。命令の形と ELF の印は独自、呼び出し規約は arm64 と同じなので、中から端末の bionic をそのまま呼ぶ (glibc では動かない)。C だけ。説明は native/spr/SPR64.md |
+| 1.87 | 独自の CPU「splibic」を追加。`mkexe -t spr64 hello.c` で splibic 用の実行ファイル (`.Self`) を作り、`./hello.Self` で動かせる。命令の形と ELF の印は独自、呼び出し規約は arm64 と同じなので、中から端末の bionic をそのまま呼ぶ (glibc では動かない)。C だけ。説明は native/spr/SPR64.md |
 | 1.86 | **MIPS のエミュレータを追加** (32bit・64bit・n32 の、ビッグ・リトルエンディアンの 6 つ)。Termux に無いので、QEMU 11.1.4 のソースに Termux の Android 向けの手直しを当てて NDK でビルドした (`native/build-qemu-mips.sh`)。静的リンクの MIPS のプログラムを「実行ファイル」で登録すると動く |
 | 1.85 | **`./` で動かせないときに黙って「Permission denied」になっていたのを直した**: 実行の権限が無ければ「chmod +x で付けて」と出す。内部ストレージ・SD カード (chmod +x が効かず、Android が中のプログラムを実行させない) のプログラムは、権限が無くても、アプリの中 (cache/exec) に写してから動かす |
 | 1.84 | **エクスプローラーで、Linux のフォルダ一式の中にファイル・フォルダを作れるように**: Android に本物がある /etc・/bin・/tmp・/mnt なども、本物の中身と一式の中身 (files/fhs) を合わせて見せ、新しく作るもの・貼り付けるものは一式の側に入る (コマンドプロンプトの重ね合わせと同じ)。本物のファイルは今までどおり閲覧のみ |
@@ -491,7 +492,7 @@ PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/Bionic
       root があれば静的リンク (zig cc・musl・Go・Rust) でもよい
     - **Gelf**: glibc に動的リンクした ELF (zig cc -target aarch64-linux-gnu・gcc-aarch64-linux-gnu)。root は要らない
     - **EXE**: x86_64 の exe 1 つ (DLL が要らないよう静的リンク)。Wine で動かす
-    - **Self・Self32 (2.10.0〜)**: 独自の CPU (SPR64・SPR32) は AI の環境ではビルドできないので、C のソース `main.c` 1 つを
+    - **Self・Self32 (2.10.0〜)**: 独自の CPU (splibic・SPR32) は AI の環境ではビルドできないので、C のソース `main.c` 1 つを
       もらい、この端末の上で `mkexe -t spr64` (`spr32`) で `.Self` (`.Self32`) にする。TCC で通る C99・bionic の libc と
       libm だけ・データの形・遅さを指示に書く。SPR32 は 32bit を動かせる端末だけ
     - **Mach-O (2.11.0〜)**: Mac (Apple シリコン・arm64) のコマンドのプログラム。AI に `zig cc -target aarch64-macos`

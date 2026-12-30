@@ -344,16 +344,16 @@ final class AiCheck {
         r.type = Type.ELF;
         ElfInfo e = ElfInfo.read(f);
         String cpu = e.machineName();
-        // Bionic Runner 独自の CPU (SPR64・SPR32)。同梱の sprvm・sprvm32 で動かす
+        // Bionic Runner 独自の CPU (splibic・SPR32)。同梱の sprvm・sprvm32 で動かす
         if (e.isSpr64()) {
             r.kind = AiMake.Kind.SELF;
-            r.what = "SPR64 (Bionic Runner 独自の CPU) の実行ファイル (.Self)";
+            r.what = "splibic (Bionic Runner 独自の CPU) の実行ファイル (.Self)";
             return;
         }
         if (e.isSpr32()) {
             r.kind = AiMake.Kind.SELF32;
             r.what = "SPR32 (Bionic Runner 独自の CPU、32bit) の実行ファイル (.Self32)";
-            if (!AiMake.can32()) r.problems.add("この端末は 32bit のプログラムを動かせないので、SPR32 は動きません。SPR64 (Self) で作り直してほしい");
+            if (!AiMake.can32()) r.problems.add("この端末は 32bit のプログラムを動かせないので、SPR32 は動きません。splibic (Self) で作り直してほしい");
             return;
         }
         String abi = e.abi();

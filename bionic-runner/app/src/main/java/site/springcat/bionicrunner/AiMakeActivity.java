@@ -92,6 +92,10 @@ public class AiMakeActivity extends Activity {
         col.addView(nameHint);
         wantField = field("作りたいもの (例: 買い物リスト。チェックを付けられて、閉じても残る)", true);
         col.addView(wantField);
+        pseudoBox = new android.widget.CheckBox(this);
+        pseudoBox.setText("擬似 root の使い方も AI に伝える (任意)");
+        pseudoBox.setTextColor(0xFFE5E7EB);
+        col.addView(pseudoBox);
         examples = new LinearLayout(this);
         col.addView(scroll(examples));
         col.addView(button("指示をコピー", v -> copy(prompt(null))));
@@ -293,11 +297,11 @@ public class AiMakeActivity extends Activity {
                         + (MachORun.available(this) ? "" : "\nこの端末は arm64 ではないので動かせません。");
                 break;
             case SELF:
-                what = "Bionic Runner 独自の CPU「SPR64」の実行ファイル (.Self)。SPR64 は架空の CPU なので、AI には C のソースを"
+                what = "Bionic Runner 独自の CPU「splibic」の実行ファイル (.Self)。splibic は架空の CPU なので、AI には C のソースを"
                         + "書いてもらい、この端末の上で mkexe -t spr64 で作ります。コマンドプロンプトから動かせます。";
                 break;
             case SELF32:
-                what = "SPR64 の 32bit 版「SPR32」の実行ファイル (.Self32)。AI に C のソースを書いてもらい、この端末で作ります。"
+                what = "splibic の 32bit 版「SPR32」の実行ファイル (.Self32)。AI に C のソースを書いてもらい、この端末で作ります。"
                         + (AiMake.can32() ? "" : "\nこの端末は 32bit のプログラムを動かせないので、SPR32 は動きません (Self を選んでください)。");
                 break;
             case HTML:
@@ -338,6 +342,12 @@ public class AiMakeActivity extends Activity {
             }));
         }
         updateNameHint();
+        if (pseudoBox != null) {
+            boolean can = AiMake.pseudoNote(kind) != null;
+            pseudoBox.setEnabled(can);
+            if (!can) pseudoBox.setChecked(false);
+            pseudoBox.setText(can ? "擬似 root の使い方も AI に伝える (任意)" : "擬似 root の使い方も AI に伝える (この種類では使えません)");
+        }
     }
 
     private void updateNameHint() {
@@ -353,8 +363,12 @@ public class AiMakeActivity extends Activity {
 
     // ------------------------------------------------------------------ 指示
 
+    private android.widget.CheckBox pseudoBox;
+
     private String prompt(String problem) {
-        return AiMake.filePrompt(this, kind, nameField.getText().toString(), wantField.getText().toString(), problem);
+        String p = AiMake.filePrompt(this, kind, nameField.getText().toString(), wantField.getText().toString(), problem);
+        String note = pseudoBox != null && pseudoBox.isChecked() ? AiMake.pseudoNote(kind) : null;
+        return note == null ? p : p.trim() + "\n\n" + note;
     }
 
     private void copy(String text) {

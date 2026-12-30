@@ -540,8 +540,8 @@ public class LinuxAddonsActivity extends Activity {
                 : "x86_64".equals(abi) ? "この端末は x86_64 なので要りません"
                 : "64bit の ARM の端末用だけです。この端末では QEMU を使います"));
         boolean spr32 = new java.io.File(getApplicationInfo().nativeLibraryDir, "libsprvm32.so").isFile();
-        list.addView(infoCard("SPR64・SPR32 (Bionic Runner 独自の CPU)",
-                (arm64 ? "✓ SPR64 はアプリに同梱しています" : "SPR64 は 64bit の ARM の端末だけです")
+        list.addView(infoCard("splibic・SPR32 (Bionic Runner 独自の CPU)",
+                (arm64 ? "✓ splibic はアプリに同梱しています" : "splibic は 64bit の ARM の端末だけです")
                         + (spr32 ? (Emu.has32Bit() ? "。✓ SPR32 も動きます" : "。SPR32 は、この端末が 32bit のプログラムを動かせないので動きません")
                         : "")));
     }
