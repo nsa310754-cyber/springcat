@@ -280,7 +280,7 @@ public class MainActivity extends Activity {
         // glibc 用プログラムの起動スクリプトを今の版の作りに合わせて作り直してから、シェルを起動する
         Glibc.rewriteWrappers(this);
         // 前に「root のシェルでは作業領域に入れない」と分かった端末では、最初から root を使わない
-        if (!adoptParkedShell()) startShell(Prefs.shellNoRoot(this));
+        if (!adoptParkedShell()) startShell(Prefs.shellNoRoot(this) || Prefs.shellPseudo(this));
         handleViewIntent(getIntent());
     }
 
@@ -855,15 +855,42 @@ public class MainActivity extends Activity {
     private void switchMode(boolean root) {
         appendOutput("> " + (root ? "/su" : "/exsu") + "\n");
         boolean nowRoot = shell != null && shell.isAlive() && shell.isRoot();
+        boolean nowPseudo = shell != null && shell.isAlive() && shell.isPseudo();
+        if (nowPseudo) {
+            Prefs.setShellPseudo(this, false);
+            Prefs.setShellNoRoot(this, !root);
+            note(root ? "擬似 root モードから root モードに切り替えます…" : "擬似 root モードから普通のモードに戻します…");
+            startShell(!root);
+            return;
+        }
         if (nowRoot == root) {
             note(root ? "すでに root モードです (uid 0)。普通のモードに戻るには /exsu"
                     : "すでに普通のモードです。root モードにするには /su");
             return;
         }
         Prefs.setShellNoRoot(this, !root);
+        Prefs.setShellPseudo(this, false);
         note(root ? "root モードに切り替えます… (root の許可を求められたら「許可」してください)"
                 : "普通のモード (アプリの権限) に切り替えます…");
         startShell(!root);
+    }
+
+    /** /psu: 擬似 root モード (プロンプトは @)。本物の root は使わず、変更は擬似 root の専用領域に入る */
+    private void switchPseudo() {
+        appendOutput("> /psu\n");
+        if (shell != null && shell.isAlive() && shell.isPseudo()) {
+            note("すでに擬似 root モードです (@)。普通のモードに戻るには /exsu、root モードは /su");
+            return;
+        }
+        if (!Prefs.pseudoRoot(this) || !LinuxPaths.on(this)) {
+            note("擬似 root モードを使うには、設定 →「システム」の「擬似 root を使う」と「/root と /opt (プログラムからも使う)」を"
+                    + "オンにしてください");
+            return;
+        }
+        Prefs.setShellPseudo(this, true);
+        note("擬似 root モードに切り替えます… (uid 0 に見えますが本物の root ではありません。"
+                + "変更は擬似 root の専用領域に入り、本物の Android のファイルは変わりません)");
+        startShell(true);
     }
 
     private void startShell(final boolean noRoot) {
@@ -912,6 +939,8 @@ public class MainActivity extends Activity {
         }
 
         s.setNoRoot(noRoot);
+        final boolean pseudo = Prefs.shellPseudo(this) && Prefs.pseudoRoot(this) && LinuxPaths.on(this);
+        s.setPseudo(pseudo);
         // 設定で /tmp を実行禁止にしていれば、裏で (root で) マウントしておく (linux と打つまでに済む)
         if (TmpNoexec.on(this)) {
             final android.content.Context app = getApplicationContext();
@@ -966,7 +995,12 @@ public class MainActivity extends Activity {
                 }
                 // root のシェルで問題なく読めたなら、次回も root から試す
                 if (s.isRoot()) Prefs.setShellNoRoot(this, false);
-                if (noRoot) {
+                if (s.isPseudo()) {
+                    setStatus("擬似 root モード (@)  ·  " + Build.SUPPORTED_ABIS[0], 0xFFF472B6);
+                    note("擬似 root モードでシェルを開始しました (プロンプトは @)。id -u は 0 に見えますが、"
+                            + "本物の root ではありません。書き込みは擬似 root の専用領域に入り、本物の Android のファイルは"
+                            + "変わりません。普通のモードに戻るには /exsu");
+                } else if (noRoot) {
                     setStatus("普通のモード (root なし)  ·  " + Build.SUPPORTED_ABIS[0], 0xFFFACC15);
                     note("普通のモード (アプリ自身の権限) でシェルを開始しました。登録したプログラムやゲームは"
                             + "実行できます。APK のインストールは標準インストーラ経由になります。"
@@ -1230,6 +1264,10 @@ public class MainActivity extends Activity {
         }
         if (line.trim().equals("/exsu")) {
             switchMode(false);
+            return;
+        }
+        if (line.trim().equals("/psu")) {
+            switchPseudo();
             return;
         }
         if (blockedAsDangerous(line)) return;

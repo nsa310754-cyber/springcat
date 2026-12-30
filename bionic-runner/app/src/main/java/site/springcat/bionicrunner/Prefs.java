@@ -93,6 +93,15 @@ final class Prefs {
     }
 
     /** root のシェルがアプリの作業領域に入れない端末だと分かっているか (次回から root を試さずに起動する) */
+    /** コマンドプロンプトを擬似 root モード (/psu) で開くか */
+    static boolean shellPseudo(Context c) {
+        return sp(c).getBoolean("shellPseudo", false);
+    }
+
+    static void setShellPseudo(Context c, boolean on) {
+        sp(c).edit().putBoolean("shellPseudo", on).apply();
+    }
+
     static boolean shellNoRoot(Context c) {
         return sp(c).getBoolean("shellNoRoot", false);
     }

@@ -47,6 +47,8 @@ public final class RootShell {
     private int appPid;
     /** root が使えても使わない (root のシェルがアプリの作業領域に入れない端末向け) */
     private boolean noRoot;
+    /** 擬似 root モード (proot で uid 0 に見せる。プロンプトは @)。root は使わない */
+    private boolean pseudo;
     private volatile boolean filesReadable = true;
 
     /** @param ptyHelper ptyrun 実行ファイルのパス。無ければ null (パイプモードになる) */
@@ -57,6 +59,16 @@ public final class RootShell {
 
     public boolean isRoot() {
         return root;
+    }
+
+    /** 擬似 root モードで起動させる。start() の前に呼ぶ (root は使わない) */
+    public void setPseudo(boolean pseudo) {
+        this.pseudo = pseudo;
+        if (pseudo) noRoot = true;
+    }
+
+    public boolean isPseudo() {
+        return pseudo;
     }
 
     /** 端末モードで動いているか。真なら入力した行は端末が表示するので、呼び出し側で表示しなくてよい */
@@ -208,6 +220,19 @@ public final class RootShell {
         if (setup != null) {
             for (String line : setup) send(line);
         }
+        if (pseudo) {
+            // 擬似 root: このシェルを proot (-0 で uid 0 に見せる) の中のシェルに置き換える。
+            // 書き込みは擬似 root の専用領域に入り、本物の Android のファイルは変わらない。
+            // 動かせなければ置き換えずに、普通のシェルのまま続ける
+            send("if [ -n \"$BR_PSEUDO_DIR\" ] && [ -x \"$BR_NATIVE/libproot.so\" ]; then "
+                    + "export BR_PSEUDO_ALL=1 PROOT_LOADER=\"$BR_NATIVE/libproot-loader.so\" "
+                    + "PROOT_TMP_DIR=\"${PROOT_TMP_DIR:-$TMPDIR}\"; "
+                    + "[ -f \"$BR_NATIVE/libproot-loader32.so\" ] && export PROOT_LOADER_32=\"$BR_NATIVE/libproot-loader32.so\"; "
+                    + "exec \"$BR_NATIVE/libproot.so\" -0 --kill-on-exit -w \"$PWD\" /system/bin/sh; "
+                    + "else echo '擬似 root を使えません (設定の「擬似 root」と「/root と /opt」をオンにしてください)。普通のモードで続けます'; fi");
+            pause(600); // 置き換わった後のシェルが次の行を読むようにする
+            send("set +o emacs +o vi 2>/dev/null");
+        }
 
         // 次の 1 行で、PID と「端末かどうか」を報告させ、仕上げの初期設定をして、
         // プロンプトを付ける。目印は文字列を途中で切って書く: 端末モードではこの行自体が
@@ -223,11 +248,13 @@ public final class RootShell {
                 // 初期設定より先に済ませる: 初期設定の途中で失敗しても、プロンプトは出るように。
                 // 先頭の見えない印 (AnsiLog.PROMPT) は「プログラムが終わってプロンプトに戻った」合図。
                 // 全画面で描いていたプログラムが終わったら、画面をログ表示に戻すのに使う
-                + "if [ $_t = 1 ]; then PS1='" + AnsiLog.PROMPT + "${PWD} " + (root ? "# " : "$ ") + "'; "
+                + "if [ $_t = 1 ]; then PS1='" + AnsiLog.PROMPT + "${PWD} " + (root ? "# " : pseudo ? "@ " : "$ ") + "'; "
                 // 続きの入力を待つプロンプト (for 文などの途中) にも同じ印を付ける。複数行を貼り付けたとき、
                 // 「次の行を送ってよい」合図になる
                 + "PS2='" + AnsiLog.PROMPT + "> '; fi"
-                + (initScript == null || initScript.isEmpty() ? "" : "; " + initScript));
+                + (initScript == null || initScript.isEmpty() ? "" : "; " + initScript)
+                // 設定ファイルは BR_PSEUDO_ALL を外すので、擬似 root ではその後にもう一度付ける
+                + (pseudo ? "; [ \"$(id -u)\" = 0 ] && export BR_PSEUDO_ALL=1" : ""));
 
         // 端末モードかどうかが分かるまで待ってから戻る。呼び出し側は戻った直後にコマンドを
         // 送ることがあり、そのとき「入力を自分で表示するか」を正しく判断できるようにするため。
