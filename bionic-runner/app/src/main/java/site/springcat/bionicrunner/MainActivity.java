@@ -3793,6 +3793,7 @@ public class MainActivity extends Activity {
     private void checkApk(final Uri uri, final File tmp, final String name) {
         ui.post(() -> note("APK を調べています: " + name));
         final ApkCheck.Info info = ApkCheck.inspect(this, tmp);
+        ApkCheck.rootScan(tmp, info); // root の記述 (スコアに入れる)
         final ExeScanner.Report report;
         if (Prefs.scanEnabled(this)) {
             File work = new File(getCacheDir(), "apkscan-" + System.nanoTime());

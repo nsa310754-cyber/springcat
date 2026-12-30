@@ -55,6 +55,15 @@ final class ApkCheck {
         /** 同じパッケージが入っているが署名が違う (別の発行元。インストールは失敗する) */
         boolean otherSignerInstalled;
         String installedVersion = "";
+        /** 端末管理 (デバイス管理アプリ) になろうとする (BIND_DEVICE_ADMIN の受け手がある) */
+        boolean deviceAdmin;
+        /** 端末管理で求める力 (wipe-data など、device_admin の XML の uses-policies) */
+        final List<String> adminPolicies = new ArrayList<>();
+        /** 端末の持ち主 (Device Owner)・仕事用のプロファイルの管理になろうとする */
+        boolean deviceOwner;
+        /** root の記述 ({@link #rootScan})。それぞれ「場所: 見つかった文字」 */
+        final List<String> rootUse = new ArrayList<>(), rootExploit = new ArrayList<>(), rootCheck = new ArrayList<>(),
+                remount = new ArrayList<>();
     }
 
     /** 注意が必要な権限と、その説明 */
@@ -168,6 +177,38 @@ final class ApkCheck {
         if (p.contains("android.permission.REQUEST_INSTALL_PACKAGES") && p.contains("android.permission.BIND_ACCESSIBILITY_SERVICE")) {
             add(s, 10, "組み合わせ: ほかのアプリを入れる + ユーザー補助 (自分で別のアプリを入れて操作できる)");
         }
+        // 端末管理 (admin)
+        if (info.deviceOwner) add(s, 20, "端末の持ち主 (Device Owner)・仕事用のプロファイルの管理になろうとする (端末をまるごと管理できる)");
+        for (String pol : info.adminPolicies) {
+            switch (pol) {
+                case "wipe-data": add(s, 20, "端末管理: 端末のデータをすべて消せる (wipe-data)"); break;
+                case "reset-password": add(s, 20, "端末管理: 画面ロックのパスワードを変えられる (身代金を求める手口に使われる)"); break;
+                case "force-lock": add(s, 5, "端末管理: 画面をすぐにロックできる"); break;
+                case "disable-keyguard-features": add(s, 5, "端末管理: ロック画面の機能を止められる"); break;
+                case "disable-camera": add(s, 5, "端末管理: カメラを使えなくできる"); break;
+                case "limit-password": case "watch-login": add(s, 2, "端末管理: パスワードの決まり・ログインの見張り (" + pol + ")"); break;
+                default: break;
+            }
+        }
+        if (info.deviceAdmin && p.contains("android.permission.BIND_ACCESSIBILITY_SERVICE")) {
+            add(s, 10, "組み合わせ: 端末管理 + ユーザー補助 (自分を消されないようにする手口に使われる)");
+        }
+        for (String x : p) {
+            if (x.startsWith("android.permission.MANAGE_DEVICE_POLICY_")) {
+                add(s, 15, "端末のポリシーを管理する権限 (MANAGE_DEVICE_POLICY_…)");
+                break;
+            }
+        }
+        // root
+        if (!selfUpdate) {
+            if (p.contains("android.permission.ACCESS_SUPERUSER")) add(s, 20, "root 権限を求める (ACCESS_SUPERUSER)");
+            if (!info.rootExploit.isEmpty()) add(s, 50, "root を取る攻撃 (Android の脆弱性を突く) の記述: " + first(info.rootExploit));
+            if (!info.rootUse.isEmpty()) add(s, 30, "root 権限を使う (su でコマンドを動かす) 記述: " + first(info.rootUse));
+            if (!info.remount.isEmpty()) add(s, 20, "システムの領域を書き込めるようにする (remount) 記述: " + first(info.remount));
+            if (info.rootUse.isEmpty() && info.rootExploit.isEmpty() && !info.rootCheck.isEmpty()) {
+                add(s, 5, "root の有無を調べる記述 (銀行・ゲームのアプリにもあり、使うとは限らない): " + first(info.rootCheck));
+            }
+        }
         if (info.otherSignerInstalled) add(s, 30, "同じパッケージのアプリが別の署名で入っている (偽物の可能性)");
         if (info.unsigned) add(s, 10, "署名を読めない");
         else if (info.debugSigned) add(s, 5, "開発用の署名 (Android Debug)");
@@ -190,6 +231,10 @@ final class ApkCheck {
         return s;
     }
 
+    private static String first(List<String> l) {
+        return l.get(0) + (l.size() > 1 ? " ほか " + (l.size() - 1) + " 件" : "");
+    }
+
     private static void add(Score s, int points, String why) {
         s.points += points;
         s.reasons.add(why + " +" + points);
@@ -199,7 +244,8 @@ final class ApkCheck {
     static Info inspect(Context c, File apk) {
         Info info = new Info();
         PackageManager pm = c.getPackageManager();
-        int flags = PackageManager.GET_PERMISSIONS | PackageManager.GET_SERVICES | PackageManager.GET_SIGNATURES;
+        int flags = PackageManager.GET_PERMISSIONS | PackageManager.GET_SERVICES | PackageManager.GET_SIGNATURES
+                | PackageManager.GET_RECEIVERS | PackageManager.GET_META_DATA;
         PackageInfo pi = null;
         try {
             pi = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
@@ -228,9 +274,26 @@ final class ApkCheck {
         if (pi.services != null) {
             for (ServiceInfo s : pi.services) if (s.permission != null) perms.add(s.permission);
         }
+        // 端末管理は、受け手 (receiver) に付く権限として書かれる。求める力は device_admin の XML にある
+        if (pi.receivers != null) {
+            for (android.content.pm.ActivityInfo r : pi.receivers) {
+                if (!"android.permission.BIND_DEVICE_ADMIN".equals(r.permission)) continue;
+                info.deviceAdmin = true;
+                perms.add(r.permission);
+                int id = r.metaData != null ? r.metaData.getInt("android.app.device_admin", 0) : 0;
+                if (id != 0 && pi.applicationInfo != null) readAdminPolicies(pm, pi.applicationInfo, id, info.adminPolicies);
+            }
+        }
+        info.deviceOwner = hasProvisioning(apk);
         for (String p : perms) info.permissions.add(p.startsWith("android.permission.") ? p.substring(19) : p);
         java.util.Collections.sort(info.permissions);
         for (String[] r : RISKY) if (perms.contains(r[0])) info.risky.add(r[1]);
+        for (String pol : info.adminPolicies) {
+            if (pol.equals("wipe-data")) info.risky.add("端末管理: 端末のデータをすべて消せる");
+            if (pol.equals("reset-password")) info.risky.add("端末管理: 画面ロックのパスワードを変えられる");
+        }
+        if (info.deviceOwner) info.risky.add("端末の持ち主 (Device Owner) として端末をまるごと管理しようとする");
+        if (perms.contains("android.permission.ACCESS_SUPERUSER")) info.risky.add("root 権限を求める (ACCESS_SUPERUSER)");
         info.fullPermissions.addAll(perms);
 
         byte[] cert = pi.signatures != null && pi.signatures.length > 0 ? pi.signatures[0].toByteArray() : null;
@@ -255,6 +318,103 @@ final class ApkCheck {
             // 入っていない
         }
         return info;
+    }
+
+    /** device_admin の XML の uses-policies の中の名前 (wipe-data など) */
+    private static void readAdminPolicies(PackageManager pm, android.content.pm.ApplicationInfo ai, int id, List<String> out) {
+        try {
+            android.content.res.Resources res = pm.getResourcesForApplication(ai);
+            try (android.content.res.XmlResourceParser x = res.getXml(id)) {
+                boolean in = false;
+                for (int ev = x.getEventType(); ev != org.xmlpull.v1.XmlPullParser.END_DOCUMENT && out.size() < 32; ev = x.next()) {
+                    if (ev == org.xmlpull.v1.XmlPullParser.START_TAG) {
+                        if ("uses-policies".equals(x.getName())) in = true;
+                        else if (in && !out.contains(x.getName())) out.add(x.getName());
+                    } else if (ev == org.xmlpull.v1.XmlPullParser.END_TAG && "uses-policies".equals(x.getName())) {
+                        in = false;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // 読めなければ、端末管理になろうとすることだけを数える
+        }
+    }
+
+    /** 端末の持ち主・仕事用のプロファイルの管理になる受け手を持つか (AndroidManifest.xml の中の文字で見る) */
+    private static boolean hasProvisioning(File apk) {
+        try (ZipFile z = new ZipFile(apk)) {
+            ZipEntry e = z.getEntry("AndroidManifest.xml");
+            if (e == null || e.getSize() > 8L * 1024 * 1024) return false;
+            byte[] d;
+            try (InputStream in = z.getInputStream(e)) {
+                d = AiApk.readAll(in);
+            }
+            // バイナリの XML の文字列は UTF-16 (英字なら「文字, 0」) か UTF-8
+            String u16 = new String(d, java.nio.charset.StandardCharsets.UTF_16LE), u8 = new String(d, java.nio.charset.StandardCharsets.ISO_8859_1);
+            for (String k : new String[]{"android.app.action.PROFILE_PROVISIONING_COMPLETE", "android.app.action.PROVISION_MANAGED_DEVICE",
+                    "android.app.action.GET_PROVISIONING_MODE"}) {
+                if (u16.contains(k) || u8.contains(k)) return true;
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // 読めなければ調べない
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------ root の記述
+
+    /** root 権限を使う (su を呼ぶ・root 用の部品) */
+    static final String[] ROOT_USE = {"com/topjohnwu/superuser", "eu/chainfire/libsuperuser", "com/stericson/RootTools",
+            "com/stericson/RootShell", "su -c ", "su --mount-master"};
+    /** root を取る攻撃 (よく知られた Android・Linux の脆弱性) */
+    static final String[] ROOT_EXPLOIT = {"CVE-2016-5195", "dirtycow", "dirty_cow", "CVE-2022-0847", "dirtypipe", "dirty_pipe",
+            "CVE-2019-2215", "CVE-2015-1805", "CVE-2014-3153", "CVE-2020-0041", "CVE-2021-1048", "CVE-2021-0920", "CVE-2023-0266",
+            "towelroot", "rageagainstthecage", "zergRush", "GingerBreak", "psneuter", "mempodroid", "framaroot", "kingroot", "KingoRoot"};
+    /** システムの領域を書き込めるようにする */
+    static final String[] REMOUNT = {"remount,rw", "-o rw,remount", "mount -o rw"};
+    /** root の有無を調べるだけ (銀行アプリなどにもある) */
+    static final String[] ROOT_CHECK = {"/system/xbin/su", "/system/bin/su", "/sbin/su", "/su/bin/su", "com.topjohnwu.magisk",
+            "eu.chainfire.supersu", "com.noshufou.android.su", "com.koushikdutta.superuser", "Superuser.apk", "com/scottyab/rootbeer"};
+
+    /**
+     * APK の中の実行できる部分 (dex・.so・スクリプト) から、root の記述を探して info に入れる。
+     * 端末の中だけで調べる。大きすぎる部分は先頭から上限までにする
+     */
+    static void rootScan(File apk, Info info) {
+        String[][] groups = {ROOT_USE, ROOT_EXPLOIT, REMOUNT, ROOT_CHECK};
+        @SuppressWarnings("unchecked")
+        List<String>[] outs = new List[]{info.rootUse, info.rootExploit, info.remount, info.rootCheck};
+        int maxLen = 0;
+        for (String[] g : groups) for (String k : g) maxLen = Math.max(maxLen, k.length());
+        long total = 0;
+        try (ZipFile z = new ZipFile(apk)) {
+            Enumeration<? extends ZipEntry> es = z.entries();
+            byte[] buf = new byte[1 << 20];
+            while (es.hasMoreElements() && total < MAX_TOTAL) {
+                ZipEntry e = es.nextElement();
+                String name = e.getName();
+                if (e.isDirectory() || !executablePart(name)) continue;
+                String tail = "";
+                long done = 0;
+                try (InputStream in = z.getInputStream(e)) {
+                    int n;
+                    while ((n = in.read(buf)) > 0 && done < MAX_ENTRY) {
+                        done += n;
+                        String t = tail + new String(buf, 0, n, java.nio.charset.StandardCharsets.ISO_8859_1);
+                        for (int g = 0; g < groups.length; g++) {
+                            for (String k : groups[g]) {
+                                String hit = name + ": " + k;
+                                if (outs[g].size() < 20 && !outs[g].contains(hit) && t.contains(k)) outs[g].add(hit);
+                            }
+                        }
+                        tail = t.substring(Math.max(0, t.length() - maxLen + 1));
+                    }
+                }
+                total += done;
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // 読めなければ調べない
+        }
     }
 
     /** 証明書の持ち主の名前 (CN と O) */
