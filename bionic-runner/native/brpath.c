@@ -714,11 +714,21 @@ L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
                : "この端末と違う CPU 用のプログラムです。エクスプローラーで長押し →「実行ファイル」で登録すると、エミュレータで動くことがあります");
         goto fail;
     }
-    if (in && machine == MY_MACHINE && (!in[0] || contains(in, "ld-musl"))) {
+    /*
+     * Linux 環境 (Alpine) の中にローダがあるもの (musl など。Android のローダと、同梱の glibc で動くものは除く)。
+     * ld-musl は、無くても下で「Linux 環境が要る」と案内する
+     */
+    int in_rootfs = 0;
+    if (in && in[0] && machine == MY_MACHINE && !contains(in, "/linker") && in[0] == '/') {
+        char lp[MAXP];
+        int glibc_ok = contains(in, "/ld-linux") && native_len && glibc_len;
+        if (!glibc_ok && linux_len && join2(lp, linux_root, linux_len, in) && raccess(lp, 0) == 0) in_rootfs = 1;
+    }
+    if (in && machine == MY_MACHINE && (!in[0] || contains(in, "ld-musl") || in_rootfs)) {
         /*
-         * 静的リンク (読み込み先なし) と musl 用: proot (アプリの lib/ にあるので実行できる) に動かしてもらう。
-         * proot は自分のローダでプログラムを読み込むので、作業領域のファイルでも動く。
-         * musl 用は Linux 環境 (Alpine) の musl を使う (/data などはそのままの場所で見えるようにする)
+         * 静的リンク (読み込み先なし) と、Linux 環境の中のローダを使うもの (musl など): proot (アプリの lib/ に
+         * あるので実行できる) に動かしてもらう。proot は自分のローダでプログラムを読み込むので、作業領域の
+         * ファイルでも動く。Linux 環境を使うときは、/data などはそのままの場所で見えるようにする
          */
         char cwd[MAXP], prb[MAXP], ldm[MAXP];
         static char *(*rgetcwd)(char *, size_t);
@@ -726,7 +736,7 @@ L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
         if (!native_len || !join2(prb, native_dir, native_len, "/libproot.so") || !rgetcwd || !rgetcwd(cwd, sizeof cwd))
             goto fail;
         int musl = in[0] != 0;
-        if (musl) {
+        if (musl && !in_rootfs) {
             const char *base = in;
             for (const char *t = in; *t; t++) if (*t == '/') base = t + 1;
             if (!linux_len || !join2(ldm, linux_root, linux_len, "/lib/") || !join2(ldm, ldm, slen(ldm), base)

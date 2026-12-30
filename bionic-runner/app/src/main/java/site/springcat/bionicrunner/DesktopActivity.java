@@ -1568,8 +1568,10 @@ public class DesktopActivity extends Activity {
         File f = new File(new File(getFilesDir(), "bin"), name);
         if (!f.isFile() || name.contains("/")) return false;
         try {
-            // 静的リンクの ELF は、root が無いとアプリの領域から起動できない (Android の制限)
-            if (ElfInfo.read(f).kind == ElfInfo.Kind.STATIC) return false;
+            // 静的リンクの ELF は、root が無いとアプリの領域から起動できない (Android の制限)。
+            // proot があれば、それを通して窓でも動かせる
+            ElfInfo info = ElfInfo.read(f);
+            if (info.kind == ElfInfo.Kind.STATIC && ProotRun.mode(this, info) == ProotRun.Mode.NONE) return false;
         } catch (java.io.IOException e) {
             return false;
         }

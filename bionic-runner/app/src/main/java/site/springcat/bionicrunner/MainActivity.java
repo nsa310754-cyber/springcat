@@ -2823,6 +2823,8 @@ public class MainActivity extends Activity {
                     }
                     boolean viaGlibc = Glibc.supports(info) && info.cpuMatches(Build.SUPPORTED_ABIS);
                     boolean viaEmu = Emu.supports(this, info, Build.SUPPORTED_ABIS);
+                    ProotRun.Mode viaProot = viaGlibc || viaEmu || info.kind == ElfInfo.Kind.SCRIPT
+                            ? ProotRun.Mode.NONE : ProotRun.mode(this, info);
                     new File(glibcBinDir(), name).delete();
                     new File(Emu.binDir(this), name).delete();
                     if (viaGlibc) Glibc.ensureInstalled(this, info.abi());
@@ -2831,7 +2833,8 @@ public class MainActivity extends Activity {
                     dst.delete();
                     Glibc.writeText(dst, Archive.launcherScript(info, exe, pkg.cd,
                             viaEmu ? Emu.launchLines(this, info, exe)
-                            : viaGlibc ? Glibc.launchLines(this, info.abi(), exe) : null));
+                            : viaGlibc ? Glibc.launchLines(this, info.abi(), exe)
+                            : viaProot != ProotRun.Mode.NONE ? ProotRun.launchLines(this, viaProot, exe) : null));
                     dst.setReadable(true, false);
                     dst.setExecutable(true, false);
                     done.add(name);
@@ -2922,6 +2925,11 @@ public class MainActivity extends Activity {
             }
         }
         sb.append('\n');
+        if (ProotRun.mode(this, info) == ProotRun.Mode.AMD64 && !Emu.supports(this, info, Build.SUPPORTED_ABIS)) {
+            sb.append("✔ PC 用 (x86_64) で、このローダ (" + info.interpreter + ") は amd64 の Linux 環境の中にあります。"
+                    + "root なしで、その環境の中で QEMU を通して起動します (遅くなります)。");
+            return sb.toString();
+        }
         if (Emu.isForeign(info, Build.SUPPORTED_ABIS) && Emu.available(this, info)) {
             // 端末の CPU では直接動かない (32bit の ARM 用・PC 用の x86_64)。エミュレータなら動くものがある
             String cpu = Emu.cpuLabel(info);
@@ -2963,14 +2971,23 @@ public class MainActivity extends Activity {
                         + Arrays.toString(Build.SUPPORTED_ABIS) + " 用です。" + Emu.downloadHint(info)
                         : !info.fitsPageSize(pageSize()) ? pageSizeProblem(info)
                         : info.kind == ElfInfo.Kind.STATIC && (shell == null || !shell.isRoot())
-                        ? "△ 静的リンクの ELF は root のシェルでしか起動できません "
-                        + "(Android は、アプリのデータ領域にあるファイルの直接実行を禁じています)。"
+                        ? (ProotRun.mode(this, info) != ProotRun.Mode.NONE
+                        ? "✔ 静的リンクの ELF です。root が無いので、proot (同梱) を通して起動します。"
+                        : "△ 静的リンクの ELF は root のシェルでしか起動できません "
+                        + "(Android は、アプリのデータ領域にあるファイルの直接実行を禁じています)。")
                         : "✔ この端末で実行できる形式です。");
                 break;
             case FOREIGN_LIBC:
-                if (!Glibc.supports(info)) {
+                ProotRun.Mode pm = ProotRun.mode(this, info);
+                if (pm == ProotRun.Mode.LINUX || pm == ProotRun.Mode.AMD64) {
+                    sb.append("✔ このローダ (" + info.interpreter + ") は、入れてある"
+                            + (pm == ProotRun.Mode.AMD64 ? "amd64 の " : "") + "Linux 環境の中にあります。"
+                            + "root なしで、Linux 環境の中 (proot) で起動します"
+                            + (pm == ProotRun.Mode.AMD64 ? " (QEMU を通すので遅くなります)" : "") + "。");
+                } else if (!Glibc.supports(info)) {
                     sb.append("✖ このローダは Android にもアプリ同梱の glibc にも無いため起動できません。"
-                            + "静的リンク版を使ってください。");
+                            + "静的リンク版を使ってください"
+                            + (Linux.ready(this) ? "。" : " (musl 用なら、Linux 環境を入れると動きます)。"));
                 } else if (!cpuOk) {
                     sb.append("✖ CPU が合いません。この端末は "
                             + Arrays.toString(Build.SUPPORTED_ABIS) + " 用です。" + Emu.downloadHint(info));
@@ -3541,6 +3558,9 @@ public class MainActivity extends Activity {
         final boolean viaGlibc = Glibc.supports(info) && info.cpuMatches(Build.SUPPORTED_ABIS);
         // 32bit の ARM 用を 64bit 専用の端末で: エミュレータ経由で起動する
         final boolean viaEmu = Emu.supports(this, info, Build.SUPPORTED_ABIS);
+        // 静的リンクのものや、Linux 環境の中のローダ (musl など) を使うもの: root なしでも proot で動かす
+        final ProotRun.Mode viaProot = viaGlibc || viaEmu || info.kind == ElfInfo.Kind.SCRIPT
+                ? ProotRun.Mode.NONE : ProotRun.mode(this, info);
         if (viaGlibc) note("glibc を準備しています…");
         if (viaEmu) note("エミュレータを準備しています…");
         new Thread(() -> {
@@ -3563,17 +3583,20 @@ public class MainActivity extends Activity {
                     }
                     new File(glibcBinDir(), name).delete();
                     new File(Emu.binDir(this), name).delete();
+                    new File(ProotRun.binDir(this), name).delete();
                     if (viaGlibc) Glibc.ensureInstalled(this, info.abi());
                     if (viaEmu) Emu.ensureInstalled(this, info);
                     dst.delete();
                     Glibc.writeText(dst, Archive.launcherScript(launch, exe, pkg.cd,
                             viaEmu ? Emu.launchLines(this, info, exe)
-                            : viaGlibc ? Glibc.launchLines(this, info.abi(), exe) : null));
+                            : viaGlibc ? Glibc.launchLines(this, info.abi(), exe)
+                            : viaProot != ProotRun.Mode.NONE ? ProotRun.launchLines(this, viaProot, exe) : null));
                     dst.setReadable(true, false);
                     dst.setExecutable(true, false);
                 } else {
                     File real = viaEmu ? new File(Emu.binDir(this), name)
-                            : viaGlibc ? new File(glibcBinDir(), name) : dst;
+                            : viaGlibc ? new File(glibcBinDir(), name)
+                            : viaProot != ProotRun.Mode.NONE ? new File(ProotRun.binDir(this), name) : dst;
                     real.getParentFile().mkdirs();
                     real.delete();
                     if (!tmp.renameTo(real)) throw new IOException("ファイルを移動できません");
@@ -3587,7 +3610,14 @@ public class MainActivity extends Activity {
                     }
                     Archive.deletePackage(getFilesDir(), name); // 同名の古い一式が残らないように
                     if (!viaEmu) new File(Emu.binDir(this), name).delete(); // 同名の古いものを残さない
-                    if (viaEmu) {
+                    if (viaProot == ProotRun.Mode.NONE) new File(ProotRun.binDir(this), name).delete();
+                    if (viaProot != ProotRun.Mode.NONE) {
+                        new File(glibcBinDir(), name).delete();
+                        dst.delete();
+                        Glibc.writeText(dst, ProotRun.wrapperScript(this, viaProot, real));
+                        dst.setReadable(true, false);
+                        dst.setExecutable(true, false);
+                    } else if (viaEmu) {
                         new File(glibcBinDir(), name).delete();
                         Emu.ensureInstalled(this, info);
                         Glibc.writeText(dst, Emu.wrapperScript(this, info, real));
@@ -3609,7 +3639,8 @@ public class MainActivity extends Activity {
             }
             ui.post(() -> {
                 note((updating ? "アップデートしました: " : "登録しました: ") + name + (viaEmu ? " (エミュレータ経由で起動)"
-                        : viaGlibc ? " (glibc 経由で起動)" : "")
+                        : viaGlibc ? " (glibc 経由で起動)"
+                        : viaProot != ProotRun.Mode.NONE ? " (" + ProotRun.label(viaProot) + ")" : "")
                         + "。コマンド名としてそのまま入力できます");
                 if (runArgs != null) run(dst, runArgs);
             });
@@ -3682,6 +3713,9 @@ public class MainActivity extends Activity {
                 cmd = (info.is64 ? "/system/bin/linker64 " : "/system/bin/linker ") + cmd;
             }
         }
+        // 前の版で bin にそのまま登録した静的リンクの ELF なども、root なしで proot から動かす
+        ProotRun.Mode pm = root && info.kind == ElfInfo.Kind.STATIC ? ProotRun.Mode.NONE : ProotRun.mode(c, info);
+        if (pm != ProotRun.Mode.NONE) cmd = ProotRun.command(c, pm, f);
         String a = args.trim();
         return a.isEmpty() ? cmd : cmd + " " + a;
     }

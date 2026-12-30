@@ -116,7 +116,8 @@ final class NotFoundDoctor {
         }
         if (!root && path.startsWith(c.getFilesDir().getParent())) {
             return "原因: " + label + " はアプリの作業領域にあり、root が無いと直接は実行できません (Android の制限)。"
-                    + "名前だけで呼ぶか、/su で root モードにしてください。";
+                    + "名前だけで呼ぶか、「実行ファイル」で登録し直してください (静的リンクのものや、Linux 環境の中の"
+                    + "ローダを使うものは、root なしでも proot を通して動くようにします)。/su で root モードにしても動きます。";
         }
         if (!f.canExecute() && !root) {
             return "原因: " + label + " に実行の許可が付いていません。「実行ファイル」で選んで登録し直してください。";
