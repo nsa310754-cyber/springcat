@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.28.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.28.0.README.txt`](dist/BionicRunner-2.28.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.29.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.29.0.README.txt`](dist/BionicRunner-2.29.0.README.txt))
 
 PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.1.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.28)
+## 最近の主な追加 (1.35〜2.29)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.29 | エクスプローラーの /root/Androidsysfile に、Android の標準のシステムのファイル (system・vendor・product・apex・dev・proc・storage・sdcard・etc・bin など) が出るようにした。root が無いと / や /data は一覧を読めず data しか出なかったので、標準の名前の表と、マウントされている場所 (/proc/self/mountinfo) を調べ、在るもの (stat で確かめる) を足して出す。/data の中 (app・local・media・misc・system・user など) と /storage・/mnt なども同じ |
 | 2.28 | root が無いときの「スーパーユーザー権限」の画面に擬似 root を追加。擬似 root の説明を足し、root 管理アプリが無い端末では「擬似 root を使う」ボタンからその場でオンにできる (許可を聞き、「/root と /opt」もオンにする)。ホーム画面のタスクバーは、擬似 root がオンなら「root ✖」ではなく「擬似 root @」(ピンク) と出す |
 | 2.27 | 独自の CPU「SPR64」の表記を **splibic** に変えた (画面・説明・mkexe。`mkexe -t splibic` でも作れる。`-t spr64` もそのまま使える。ファイルの形式 (.Self) は同じ)。「AI に作らせる」に「擬似 root の使い方も AI に伝える (任意)」のチェックを追加。オンにすると、指示の終わりに擬似 root の説明を足す (Belf・Self・Self32: /root/Androidsysfile をそのまま読み書きし、sudo か /psu で動かす。Gelf: /psu 前提。APK: `PSEUDO_SU` の呼び方)。使えない種類ではチェックできない |
 | 2.26 | コマンドプロンプトに擬似 root モード `/psu` を追加。プロンプトが `#` (root)・`$` (普通) ではなく `@` になり、シェルそのものが擬似 root (proot で uid 0 に見せる) で動く (例: `@ echo hello` → hello、`id -u` → 0)。書き込みは擬似 root の専用領域に入り、本物の Android のファイルは変わらない。`/exsu` で普通のモード、`/su` で root モードに戻る。選んだモードは次回も使う。設定の「擬似 root を使う」と「/root と /opt」がオンのときだけ |

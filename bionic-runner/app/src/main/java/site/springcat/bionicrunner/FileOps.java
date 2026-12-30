@@ -98,6 +98,105 @@ final class FileOps {
         return l;
     }
 
+    /** Android の標準のシステムのファイル (フォルダごと)。在るものだけを出す */
+    private static final java.util.Map<String, String[]> STANDARD = new java.util.HashMap<>();
+
+    static {
+        STANDARD.put("/", new String[]{"acct", "apex", "bin", "bugreports", "cache", "config", "d", "data", "data_mirror",
+                "debug_ramdisk", "dev", "etc", "init", "init.environ.rc", "linkerconfig", "lost+found", "metadata", "mnt",
+                "odm", "odm_dlkm", "oem", "postinstall", "proc", "product", "sdcard", "second_stage_resources", "storage",
+                "sys", "system", "system_dlkm", "system_ext", "vendor", "vendor_dlkm", "efs", "persist", "firmware",
+                "cust", "prism", "optics", "carrier", "my_product", "my_bigball", "my_carrier", "my_company",
+                "my_engineering", "my_heytap", "my_manifest", "my_preload", "my_region", "my_stock", "my_version",
+                "mi_ext", "init.rc", "ueventd.rc", "default.prop", "property_contexts", "file_contexts.bin", "sepolicy"});
+        STANDARD.put("/data", new String[]{"adb", "anr", "apex", "app", "app-asec", "app-lib", "app-private",
+                "app-staging", "backup", "bootchart", "cache", "dalvik-cache", "data", "drm", "fonts", "gsi",
+                "incremental", "local", "lost+found", "media", "mediadrm", "misc", "misc_ce", "misc_de", "nfc",
+                "ota", "ota_package", "per_boot", "preloads", "property", "resource-cache", "rollback",
+                "rollback-history", "rollback-observer", "server_configurable_flags", "ss", "system", "system_ce",
+                "system_de", "tombstones", "unencrypted", "user", "user_de", "vendor", "vendor_ce", "vendor_de"});
+        STANDARD.put("/data/local", new String[]{"tmp", "traces"});
+        STANDARD.put("/data/user", new String[]{"0"});
+        STANDARD.put("/data/user_de", new String[]{"0"});
+        STANDARD.put("/data/media", new String[]{"0"});
+        STANDARD.put("/data/misc", new String[]{"adb", "apexdata", "bluetooth", "keystore", "net", "profiles",
+                "shared_relro", "user", "wifi", "logd", "update_engine"});
+        STANDARD.put("/data/system", new String[]{"packages.xml", "packages.list", "users", "dropbox", "usagestats",
+                "netstats", "procstats", "sync", "graphicsstats"});
+        STANDARD.put("/storage", new String[]{"emulated", "self"});
+        STANDARD.put("/storage/emulated", new String[]{"0"});
+        STANDARD.put("/mnt", new String[]{"asec", "expand", "media_rw", "obb", "pass_through", "runtime", "secure",
+                "user", "vendor", "installer", "androidwritable", "product", "sdcard", "appfuse"});
+        STANDARD.put("/system", new String[]{"apex", "app", "bin", "etc", "fonts", "framework", "lib", "lib64",
+                "media", "priv-app", "product", "system_ext", "usr", "xbin", "build.prop"});
+        STANDARD.put("/vendor", new String[]{"app", "bin", "etc", "firmware", "lib", "lib64", "overlay", "build.prop"});
+        STANDARD.put("/dev", new String[]{"block", "null", "zero", "random", "urandom", "tty", "ashmem", "binder",
+                "hwbinder", "vndbinder", "kmsg", "pts", "socket", "input", "graphics", "snd"});
+        STANDARD.put("/proc", new String[]{"self", "cpuinfo", "meminfo", "version", "uptime", "loadavg", "mounts",
+                "filesystems", "stat", "sys", "net", "cmdline"});
+    }
+
+    /** マウントされている場所 (/proc/self/mountinfo。アプリから読める)。一度だけ読む */
+    private static java.util.List<String> mountPoints;
+
+    private static synchronized java.util.List<String> mountPoints() {
+        if (mountPoints != null) return mountPoints;
+        java.util.List<String> out = new ArrayList<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/self/mountinfo"))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] f = line.split(" ");
+                if (f.length > 4) out.add(f[4].replace("\\040", " "));
+            }
+        } catch (IOException ignored) {
+            // 読めない端末: 表の名前だけを使う
+        }
+        mountPoints = out;
+        return out;
+    }
+
+    /** dir の中にあるはずの標準の名前とマウントされている場所を、在るものだけ一覧に足す */
+    private RootSession.Listing addStandard(String dir, RootSession.Listing l) {
+        String d = canon(dir);
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        String[] std = STANDARD.get(d);
+        if (std != null) names.addAll(Arrays.asList(std));
+        String pre = d.equals("/") ? "/" : d + "/";
+        for (String m : mountPoints()) {
+            if (!m.startsWith(pre) || m.length() <= pre.length()) continue;
+            String rest = m.substring(pre.length());
+            names.add(rest.contains("/") ? rest.substring(0, rest.indexOf('/')) : rest);
+        }
+        if (names.isEmpty()) return l;
+        java.util.Set<String> have = new java.util.HashSet<>();
+        if (l != null) for (RootSession.Entry e : l.entries) have.add(e.name);
+        for (String n : names) {
+            if (n.isEmpty() || have.contains(n)) continue;
+            File f = new File(pre + n);
+            // 中を読めなくても、在ることは stat (exists) で分かることが多い。マウントの場所は在るものとして出す
+            boolean mounted = mountPoints().contains(pre + n);
+            if (!f.exists() && !mounted) continue;
+            if (l == null) {
+                l = new RootSession.Listing();
+                l.path = d;
+            }
+            RootSession.Entry e = new RootSession.Entry();
+            e.name = n;
+            boolean link = false;
+            try {
+                link = !f.getCanonicalPath().equals(f.getAbsolutePath());
+            } catch (Exception ignored) {
+                // 分からなければリンクでないとみなす
+            }
+            e.type = link ? "symbolic link" : f.isFile() ? "regular file" : "directory";
+            e.size = f.isFile() ? f.length() : 0;
+            e.mtime = f.lastModified() / 1000;
+            l.entries.add(e);
+            have.add(n);
+        }
+        return l;
+    }
+
     /** 専用領域そのもの (と、それを含む上のフォルダ) は、消したり移したりできない */
     private void guardArea(String path) throws IOException {
         if (path == null || canon(path).equals("/")) throw new IOException("一番上 (/) は削除・移動できません");
@@ -147,6 +246,9 @@ final class FileOps {
         File o = pseudoFor(dir);
         // root が無いと /data などは中を見られない。このアプリの領域までは、たどれるように名前を足す
         real = addAppChain(dir, real);
+        // root が無いと / や /data は一覧を読めない。Android の標準のシステムのファイルと、マウントされている場所を
+        // 名前で調べて (stat で在るか確かめて) 足す
+        real = addStandard(dir, real);
         // 擬似 root: 中を見られない場所も、空のフォルダとして開ける (作ったものは専用領域に入る)
         if (real == null && o != null && new File(canon(dir)).exists()) {
             real = new RootSession.Listing();
