@@ -91,6 +91,46 @@ final class RootUi {
         return sb.toString();
     }
 
+    /** 擬似 root の今の状態 (root が無いときの説明の終わりに付ける) */
+    private static String pseudoState(Activity a) {
+        if (Prefs.pseudoRoot(a) && LinuxPaths.on(a)) {
+            return "\n\n🛡 擬似 root: オン。root が無くても、このアプリの中では sudo・psu・コマンドプロンプトの /psu "
+                    + "(プロンプトが @) で、root のように Android のシステムのファイル (/root/Androidsysfile) を"
+                    + "書き換えられます (変更は専用領域に入り、本物は変わりません)。";
+        }
+        return "\n\n🛡 root が無い端末でも「擬似 root」を使えます。このアプリの中だけで、root のように "
+                + "Android のシステムのファイルを書き換えたように使えます (本物は変わりません)。"
+                + "下の「擬似 root を使う」から、オンにできます。";
+    }
+
+    /** 擬似 root をオンにする (許可を聞く)。/root と /opt もオンにする。done はオンにした後に呼ぶ */
+    static void enablePseudo(final Activity a, final Runnable done) {
+        new AlertDialog.Builder(a)
+                .setTitle("🛡 擬似 root を許可しますか?")
+                .setMessage("Bionic Runner に、内部ストレージの root フォルダを root の領域として使うことを許可します。\n\n"
+                        + "・本物の Android のファイルは変わりません。変更は専用領域 (内部ストレージの root/Androidsysfile。"
+                        + "書けなければアプリの中) に写しとして入ります\n"
+                        + "・写しが本物の代わりに見えるのは、このアプリの中だけです (ほかのアプリや Android 自身には効きません)\n"
+                        + "・本物の root の代わりにはなりません (カーネル・ほかのアプリ・端末の設定は変えられません)\n"
+                        + "・設定の「/root と /opt (プログラムからも使う)」もオンにします\n"
+                        + "・あとで設定 →「システム」からオフにできます")
+                .setPositiveButton("許可", (d, w) -> {
+                    Prefs.setPseudoRoot(a, true);
+                    LinuxPaths.set(a, true);
+                    new Thread(() -> {
+                        final java.io.File area = PseudoRoot.ensure(a);
+                        a.runOnUiThread(() -> {
+                            android.widget.Toast.makeText(a, area == null ? "専用領域を作れませんでした"
+                                    : "擬似 root をオンにしました。新しいコマンドプロンプトから効きます (/psu でプロンプトが @ になります)",
+                                    android.widget.Toast.LENGTH_LONG).show();
+                            if (done != null) done.run();
+                        });
+                    }, "pseudo-root").start();
+                })
+                .setNegativeButton("許可しない", null)
+                .show();
+    }
+
     /** 管理アプリは入っているのに su が見えないときの説明。ブートローダーの状態で原因を絞る */
     private static String notRunning(String name, RootCheck.Boot boot) {
         Boolean locked = boot == null ? null : boot.locked();
@@ -122,11 +162,14 @@ final class RootUi {
         final String[] manager = manager(a);
         AlertDialog.Builder b = new AlertDialog.Builder(a)
                 .setTitle("スーパーユーザー権限")
-                .setMessage(explain(r, manager))
+                .setMessage(explain(r, manager) + (r.state != RootCheck.State.GRANTED ? pseudoState(a) : ""))
                 .setNegativeButton("閉じる", null);
         if (r.state != RootCheck.State.GRANTED) {
             b.setPositiveButton("もう一度確認", (d, w) -> recheck.run());
-            if (manager != null) {
+            if (manager == null && !(Prefs.pseudoRoot(a) && LinuxPaths.on(a))) {
+                // root 管理アプリが無い (root 化されていない) 端末: 擬似 root をすすめる
+                b.setNeutralButton("擬似 root を使う", (d, w) -> enablePseudo(a, recheck));
+            } else if (manager != null) {
                 b.setNeutralButton("管理アプリを開く", (d, w) -> {
                     Intent i = a.getPackageManager().getLaunchIntentForPackage(manager[0]);
                     if (i != null) a.startActivity(i);

@@ -265,8 +265,9 @@ public class DesktopActivity extends Activity {
             final RootCheck.Result r = RootCheck.check();
             ui.post(() -> {
                 boolean ok = r.state == RootCheck.State.GRANTED;
-                rootChip.setText(ok ? "root ✔" : "root ✖");
-                rootChip.setTextColor(ok ? 0xFF4ADE80 : 0xFFF87171);
+                boolean pseudo = !ok && Prefs.pseudoRoot(this) && LinuxPaths.on(this);
+                rootChip.setText(ok ? "root ✔" : pseudo ? "擬似 root @" : "root ✖");
+                rootChip.setTextColor(ok ? 0xFF4ADE80 : pseudo ? 0xFFF472B6 : 0xFFF87171);
                 if (!explain) return;
                 if (!ok) Prefs.setRootExplained(this);
                 RootUi.show(this, r, () -> checkRoot(true));
