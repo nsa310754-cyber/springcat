@@ -3820,7 +3820,31 @@ public class MainActivity extends Activity {
                     if (!selfUpdate || f.title.startsWith("ウイルスの定義")) danger = true;
                 }
             }
-            if (danger) {
+            if (!selfUpdate && score.points >= RED_SMART_POINTS) {
+                // リスクのスコアがとても高い: 赤いスマートスクリーン (前に許可していても、毎回出す)
+                StringBuilder d = new StringBuilder();
+                d.append("アプリ: ").append(info.label.isEmpty() ? "(読めませんでした)" : info.label).append('\n')
+                        .append("パッケージ: ").append(info.packageName).append("  版: ").append(info.versionName).append('\n');
+                if (info.otherSignerInstalled) {
+                    d.append("⚠ 同じパッケージのアプリが別の署名で入っています (発行元が違います)。偽物の可能性があります\n");
+                }
+                d.append(score.text()).append("\n");
+                if (report != null && !report.findings.isEmpty()) {
+                    d.append("\n見つかった危険な操作:\n");
+                    for (ExeScanner.Finding f : report.findings) d.append("● ").append(f.title).append("\n   記述: ").append(f.evidence).append('\n');
+                }
+                if (!info.risky.isEmpty()) {
+                    d.append("\n⚠ 注意が必要な権限:\n");
+                    for (String r : info.risky) d.append("・").append(r).append('\n');
+                }
+                d.append("\n署名の証明書の SHA-256: ").append(info.signerSha256.isEmpty() ? "(なし)" : info.signerSha256);
+                showRedSmartScreen(name, "アプリ (APK)", "インストール",
+                        info.signer.isEmpty() ? "不明な発行元 (署名を読めませんでした)" : info.signer,
+                        sha, score, d.toString(), install, () -> {
+                            tmp.delete();
+                            note("インストールをやめました: " + name);
+                        });
+            } else if (danger) {
                 showDangerScreen(tmp, display, report, null, install, "このアプリ (APK)", "インストール");
             } else if (info.sameSignerInstalled || Prefs.smartAllowed(this, sha)) {
                 install.run(); // 同じ発行元の更新か、前に許可した同じ中身の APK
@@ -3930,6 +3954,101 @@ public class MainActivity extends Activity {
         col.addView(stop);
         dialog.setContentView(col);
         // 戻るボタンなどで閉じたときも「しない」と同じ
+        dialog.setOnDismissListener(d -> {
+            if (!proceed[0]) onCancel.run();
+        });
+        dialog.show();
+    }
+
+    /** この点 (リスクのスコア) 以上の APK は、赤いスマートスクリーンで止める */
+    private static final int RED_SMART_POINTS = 80;
+
+    /**
+     * 赤いスマートスクリーン: 危険の見込みがとても高いもの (APK のリスクのスコアが 80 点以上) を止める。
+     * Windows の赤い SmartScreen のように、ふだんは「しない」しか見せず、「詳細情報」を開いたときだけ
+     * 「Bionic Runner のマルウェア警告を無視して〜する」を出す。押すと、もう一度確かめてから onRun を行う。
+     * 青い画面と違い、許可を覚えない (同じファイルでも毎回出す)
+     */
+    private void showRedSmartScreen(String fileName, String kind, final String verb, String publisher, final String sha,
+                                    ApkCheck.Score score, String details, final Runnable onRun, final Runnable onCancel) {
+        final android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar);
+        final boolean[] proceed = {false};
+        final int red = 0xFFA4262C;
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setBackgroundColor(red);
+        col.setPadding(dp(24), dp(40), dp(24), dp(24));
+
+        TextView mark = new TextView(this);
+        mark.setText("⛔");
+        mark.setTextSize(48);
+        mark.setTextColor(Color.WHITE);
+        col.addView(mark);
+
+        TextView title = new TextView(this);
+        title.setText("このアプリは、保護のためにブロックされました");
+        title.setTextSize(24);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(Color.WHITE);
+        title.setPadding(0, dp(8), 0, 0);
+        col.addView(title);
+
+        TextView body = new TextView(this);
+        body.setText("Bionic Runner のスマートスクリーンは、危険の見込みがとても高い" + kind + "の" + verb + "を止めました"
+                + " (リスクのスコア " + score.points + " / 100)。\nこの" + kind + "を" + verb + "すると、個人の情報を盗まれたり、"
+                + "スマホを勝手に操作されたり、お金を取られたりするおそれがあります。");
+        body.setTextSize(15);
+        body.setTextColor(Color.WHITE);
+        body.setPadding(0, dp(16), 0, dp(8));
+        col.addView(body);
+
+        final TextView more = new TextView(this);
+        more.setText("詳細情報");
+        more.setTextSize(15);
+        more.setTextColor(0xFFFECACA);
+        more.setPaintFlags(more.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        more.setPadding(0, dp(4), 0, dp(4));
+        col.addView(more);
+
+        final TextView detail = new TextView(this);
+        detail.setText("ファイル: " + fileName + "\n発行元: " + publisher + "\nSHA-256: "
+                + (sha.isEmpty() ? "(計算できませんでした)" : sha) + "\n\n" + details);
+        detail.setTextSize(13);
+        detail.setTextColor(Color.WHITE);
+        detail.setTextIsSelectable(true);
+        detail.setBackgroundColor(0x33000000);
+        detail.setPadding(dp(12), dp(10), dp(12), dp(10));
+        detail.setVisibility(View.GONE);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(detail);
+        LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        svp.topMargin = dp(12);
+        col.addView(sv, svp);
+
+        final Button run = dangerButton("Bionic Runner のマルウェア警告を無視して" + verb + "する", 0x33000000, 0xFFFFFFFF);
+        run.setVisibility(View.GONE);
+        run.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("警告を無視して" + verb + "しますか?")
+                .setMessage("Bionic Runner は、この" + kind + "を危険の見込みがとても高いと判断しています"
+                        + " (リスクのスコア " + score.points + " / 100)。\n" + verb + "して起きたことは、元に戻せないことがあります。"
+                        + "発行元を本当に信頼できるときだけ進んでください。")
+                .setPositiveButton("無視して" + verb + "する", (d, w) -> {
+                    proceed[0] = true;
+                    dialog.dismiss();
+                    onRun.run();
+                })
+                .setNegativeButton("やめる", null)
+                .show());
+        final Button stop = dangerButton(verb + "しない (おすすめ)", 0xFFFFFFFF, red);
+        stop.setOnClickListener(v -> dialog.dismiss());
+        more.setOnClickListener(v -> {
+            detail.setVisibility(View.VISIBLE);
+            more.setVisibility(View.GONE);
+            run.setVisibility(View.VISIBLE);
+        });
+        col.addView(stop);
+        col.addView(run);
+        dialog.setContentView(col);
         dialog.setOnDismissListener(d -> {
             if (!proceed[0]) onCancel.run();
         });
