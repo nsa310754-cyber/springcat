@@ -46,6 +46,23 @@ final class Prefs {
         sp(c).edit().putBoolean("pseudo_root", on).apply();
     }
 
+    /** 擬似 root を許可したアプリ (パッケージ名) */
+    static java.util.Set<String> pseudoRootApps(Context c) {
+        return new java.util.TreeSet<>(sp(c).getStringSet("pseudo_root_apps", java.util.Collections.emptySet()));
+    }
+
+    static void addPseudoRootApp(Context c, String pkg) {
+        java.util.Set<String> s = pseudoRootApps(c);
+        s.add(pkg);
+        sp(c).edit().putStringSet("pseudo_root_apps", s).apply();
+    }
+
+    static void removePseudoRootApp(Context c, String pkg) {
+        java.util.Set<String> s = pseudoRootApps(c);
+        s.remove(pkg);
+        sp(c).edit().putStringSet("pseudo_root_apps", s).apply();
+    }
+
     static boolean controlPictures(Context c) {
         return sp(c).getBoolean("control_pictures", true);
     }

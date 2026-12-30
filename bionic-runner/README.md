@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.24.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.24.0.README.txt`](dist/BionicRunner-2.24.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.25.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.25.0.README.txt`](dist/BionicRunner-2.25.0.README.txt))
 
 PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.1.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.24)
+## 最近の主な追加 (1.35〜2.25)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.25 | 設定の「擬似 root」に「擬似 root を許可するアプリ」を追加 (root 管理アプリの su の許可と同じ考え)。アプリを選んで追加・外すことができる。許可したアプリは、アクション `site.springcat.bionicrunner.action.PSEUDO_SU` (extra `command`) を startActivityForResult で呼ぶと、Bionic Runner の擬似 root (psu と同じ) でコマンドを動かし、`output` と `exit_code` を受け取れる。許可していないアプリからは、コマンドを見せて「許可 / 今回だけ許可 / 拒否」を聞く。呼んだアプリは getCallingPackage で確かめる。本物の Android のファイルは変わらない |
 | 2.24 | 擬似 root を直した。設定の「システム」の一番上に「擬似 root (root が無い端末用)」を置いた (前は安全の項目の中にあって見つけにくかった)。オンにすると、内部ストレージ (ファイルアプリから見える場所) に root フォルダを作り、擬似 root の写し (root/Androidsysfile) と Linux のフォルダ (bin・etc・home・usr など) を入れる (「全ファイルへのアクセス」が無ければアプリの中)。エクスプローラー: root が無くて中を見られないフォルダ (/data など) も擬似 root なら空のフォルダとして開けるようにし、このアプリ自身の領域 (/data/user/0/…) までたどれるよう名前を足した。「擬似 root: オン/オフ」「内部の root」のボタンを追加。root モードのコマンドプロンプトで cd /root・cd /root/Androidsysfile/… が効かなかったのを直した。sudo で su が無いときに擬似 root の案内を出す |
 | 2.23 | エクスプローラーの一番上 (/) は、アプリの領域 (root) と opt (と Linux のフォルダ一式) だけにし、Android のシステムのファイルは `/root/Androidsysfile` の中に見せる (Windows の C:\\Windows のように)。コマンドプロンプト (`/root/Androidsysfile/…` → 本当の場所) と Linux 環境の中でも同じ場所に見える。設定に「擬似 root」を追加 (許可を聞いてからオン)。オンにすると、アプリが変えられない場所 (システム・ほかのアプリの領域) への書き込みは、アプリの中の専用領域 (files/pseudoroot) の同じ場所に写しとして入り、このアプリの中だけで本物の代わりに見える。本物の Android のファイルは変えない。一覧は本物と写しを合わせて見せ (写しは 🛡)、写しを消すと本物に戻る。専用領域そのものは削除できない (エクスプローラー・rm -rf とも)。このアプリ自身の領域は本当に書き換わる。`sudo`・`asroot` は su が無ければ擬似 root (proot で uid 0 に見せ、すべての場所の書き込みを専用領域へ) で動かす。`psu [コマンド]` で、root があっても擬似 root を使える |
 | 2.22 | コマンド `prun [-l\|-a] プログラム [引数]` を追加。どんなプログラムでも、手で proot (root 不要) を通して動かせる。`-l` は Linux 環境 (Alpine) の中、`-a` は amd64 の Linux 環境の中 (QEMU)。端末の場所 (/data・/storage・/system) と今いるフォルダは中でも同じ。root のシェルからはアプリの権限に戻して動かす。`help` にも載せた |

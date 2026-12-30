@@ -151,6 +151,7 @@ public class SettingsActivity extends Activity {
         super.onResume();
         resumed = true;
         refreshPrograms();
+        refreshPseudoApps();
         refreshYara();
         refreshControlStatus();
         showPower();
@@ -247,6 +248,110 @@ public class SettingsActivity extends Activity {
                     .show();
         });
         return box;
+    }
+
+    private LinearLayout pseudoApps;
+
+    /** 擬似 root を許可するアプリの一覧と、追加・外すボタン */
+    private View pseudoAppsBox() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(10), 0, 0);
+        TextView t = body("擬似 root を許可するアプリ");
+        t.setTextColor(0xFFE5E7EB);
+        box.addView(t);
+        TextView note = body("ここで選んだアプリは、Bionic Runner の擬似 root でコマンドを動かせます"
+                + " (アクション site.springcat.bionicrunner.action.PSEUDO_SU、extra の command にコマンド。"
+                + "startActivityForResult で呼ぶと、output と exit_code が返ります)。"
+                + "選んでいないアプリから頼まれたときは、コマンドを見せてから許可を聞きます。\n"
+                + "許可したアプリは Bionic Runner の権限でコマンドを動かせるので、信頼できるアプリだけを選んでください。"
+                + "本物の Android のファイルは変わりません");
+        note.setTextSize(12);
+        note.setTextColor(0x99FFFFFF);
+        box.addView(note);
+        pseudoApps = new LinearLayout(this);
+        pseudoApps.setOrientation(LinearLayout.VERTICAL);
+        box.addView(pseudoApps);
+        box.addView(boxButton("アプリを選んで追加", v -> choosePseudoApp()));
+        refreshPseudoApps();
+        return box;
+    }
+
+    private void refreshPseudoApps() {
+        if (pseudoApps == null) return;
+        pseudoApps.removeAllViews();
+        java.util.Set<String> apps = Prefs.pseudoRootApps(this);
+        if (apps.isEmpty()) {
+            TextView none = body("(まだありません)");
+            none.setTextSize(12);
+            none.setTextColor(0x99FFFFFF);
+            pseudoApps.addView(none);
+            return;
+        }
+        PackageManager pm = getPackageManager();
+        for (final String pkg : apps) {
+            String label = pkg;
+            try {
+                label = String.valueOf(pm.getApplicationInfo(pkg, 0).loadLabel(pm));
+            } catch (Exception ignored) {
+                // 消されたアプリ: パッケージ名だけを出す
+            }
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView name = body("🛡 " + label + "\n" + pkg);
+            name.setTextSize(13);
+            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final String shown = label;
+            Button remove = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            remove.setText("外す");
+            remove.setAllCaps(false);
+            remove.setTextColor(0xFFF87171);
+            remove.setOnClickListener(v -> {
+                Prefs.removePseudoRootApp(this, pkg);
+                toast("「" + shown + "」の擬似 root の許可を外しました");
+                refreshPseudoApps();
+            });
+            row.addView(remove);
+            pseudoApps.addView(row);
+        }
+    }
+
+    /** 端末のアプリ (起動できるもの) から選んで、擬似 root を許可する */
+    private void choosePseudoApp() {
+        final PackageManager pm = getPackageManager();
+        final List<String[]> apps = new ArrayList<>(); // {表示名, パッケージ名}
+        java.util.Set<String> have = Prefs.pseudoRootApps(this);
+        for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
+            if (ai.packageName.equals(getPackageName()) || have.contains(ai.packageName)) continue;
+            if (pm.getLaunchIntentForPackage(ai.packageName) == null) continue;
+            apps.add(new String[]{String.valueOf(ai.loadLabel(pm)), ai.packageName});
+        }
+        if (apps.isEmpty()) {
+            toast("追加できるアプリが見つかりません");
+            return;
+        }
+        Collections.sort(apps, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+        String[] labels = new String[apps.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = apps.get(i)[0] + "\n" + apps.get(i)[1];
+        new AlertDialog.Builder(this)
+                .setTitle("擬似 root を許可するアプリ")
+                .setItems(labels, (d, which) -> {
+                    final String[] a = apps.get(which);
+                    new AlertDialog.Builder(this)
+                            .setTitle("「" + a[0] + "」に擬似 root を許可しますか?")
+                            .setMessage("このアプリは、Bionic Runner の権限 (Bionic Runner のファイル、許可していれば内部ストレージ全体) で"
+                                    + "コマンドを動かせるようになります。本物の Android のシステムのファイルは変わりません。"
+                                    + "信頼できるアプリだけを許可してください。")
+                            .setPositiveButton("許可", (d2, w2) -> {
+                                Prefs.addPseudoRootApp(this, a[1]);
+                                if (!Prefs.pseudoRoot(this)) toast("許可しました。使うには、上の「擬似 root を使う」もオンにしてください");
+                                refreshPseudoApps();
+                            })
+                            .setNegativeButton("キャンセル", null)
+                            .show();
+                })
+                .setNegativeButton("閉じる", null)
+                .show();
     }
 
     /** 「破損の恐れがあるコードは禁止する」。オフにするときは 10 秒待ってもらう */
@@ -456,6 +561,7 @@ public class SettingsActivity extends Activity {
         LinearLayout col = column();
         col.addView(heading("擬似 root (root が無い端末用)"));
         col.addView(pseudoRootSwitch());
+        col.addView(pseudoAppsBox());
         col.addView(heading("バッテリー最適化モード"));
         powerText = body("");
         col.addView(powerText);

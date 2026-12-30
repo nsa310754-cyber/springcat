@@ -443,5 +443,16 @@
             android:label="@string/settings_name"
             android:launchMode="singleTask"
             android:taskAffinity="site.springcat.bionicrunner.settings" />
-    </application>
+            <!-- ほかのアプリが Bionic Runner の擬似 root でコマンドを動かしてもらう窓口 (許可したアプリだけ。PseudoSuActivity) -->
+        <activity
+            android:name=".PseudoSuActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="site.springcat.bionicrunner.action.PSEUDO_SU" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+</application>
 </manifest>
