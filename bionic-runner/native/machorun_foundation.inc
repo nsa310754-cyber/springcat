@@ -13,7 +13,16 @@ typedef struct { double w, h; } NSSize;
 typedef struct { NSPoint o; NSSize s; } NSRect;
 
 /* Mac の可変引数 (... の部分) の並び */
+#if defined(__aarch64__)
 #define MAC_SLOTS(last) va_list ap_; va_start(ap_, last); const uint64_t *slots = (const uint64_t *) ap_.__stack; va_end(ap_)
+#define MAC_FSLOTS(last) MAC_SLOTS(last)
+#else
+/* Intel Mac: 並び (nil で終わる) と、書式 (中の % を見て読む) で読み方を変える */
+#define MAC_SLOTS(last) va_list ap_; va_start(ap_, last); uint64_t sbuf_[MAC_NSLOTS]; \
+    const uint64_t *slots = slots_from_nil(ap_, sbuf_); va_end(ap_)
+#define MAC_FSLOTS(last) va_list ap_; va_start(ap_, last); uint64_t sbuf_[MAC_NSLOTS]; \
+    const uint64_t *slots = slots_from_va(str_c(last), ap_, sbuf_); va_end(ap_)
+#endif
 
 static void *ar(void *o) { return objc_autorelease(o); }
 /* alloc で作った仮の物か (init で本当の CF の物に取り替える) */
@@ -94,7 +103,7 @@ static void *str_concat(const void *a, const void *b) {
 static void *ns_str_append(void *s, SEL c, void *o) { (void) c; return ar(str_concat(s, o)); }
 static void *ns_str_appendFormat(void *s, SEL c, void *fmt, ...) {
     (void) c;
-    MAC_SLOTS(fmt);
+    MAC_FSLOTS(fmt);
     void *t = str_fmt(fmt, slots);
     void *r = str_concat(s, t);
     sh_CFRelease(t);
@@ -337,7 +346,7 @@ static void *ns_str_cl_string(void *c, SEL s) { (void) c; (void) s; return ar(st
 static void *ns_str_cl_withString(void *c, SEL s, void *o) { (void) c; (void) s; return ar(sh_CFStringCreateMutableCopy(NULL, 0, o)); }
 static void *ns_str_cl_utf8(void *c, SEL s, const char *t) { (void) c; (void) s; return t ? ar(str_new_c(t)) : NULL; }
 static void *ns_str_cl_cstr(void *c, SEL s, const char *t, unsigned long enc) { (void) enc; return ns_str_cl_utf8(c, s, t); }
-static void *ns_str_cl_format(void *c, SEL s, void *fmt, ...) { (void) c; (void) s; MAC_SLOTS(fmt); return ar(str_fmt(fmt, slots)); }
+static void *ns_str_cl_format(void *c, SEL s, void *fmt, ...) { (void) c; (void) s; MAC_FSLOTS(fmt); return ar(str_fmt(fmt, slots)); }
 static void *ns_str_cl_chars(void *c, SEL s, const uint16_t *u, unsigned long n) { (void) c; (void) s; return ar(str_new_u16(u, (long) n)); }
 static void *read_all(const char *path, long *len) {
     FILE *f = fopen(path, "rb");
@@ -374,8 +383,8 @@ static void *ns_str_init(void *self, SEL s) { (void) s; return is_ph(self) ? con
 static void *ns_str_initWithString(void *self, SEL s, void *o) { (void) s; return consume(self, sh_CFStringCreateMutableCopy(NULL, 0, o)); }
 static void *ns_str_initUtf8(void *self, SEL s, const char *t) { (void) s; return consume(self, t ? str_new_c(t) : NULL); }
 static void *ns_str_initCstr(void *self, SEL s, const char *t, unsigned long enc) { (void) enc; return ns_str_initUtf8(self, s, t); }
-static void *ns_str_initFormat(void *self, SEL s, void *fmt, ...) { (void) s; MAC_SLOTS(fmt); return consume(self, str_fmt(fmt, slots)); }
-static void *ns_str_initFormatArgs(void *self, SEL s, void *fmt, const uint64_t *args) { (void) s; return consume(self, str_fmt(fmt, args)); }
+static void *ns_str_initFormat(void *self, SEL s, void *fmt, ...) { (void) s; MAC_FSLOTS(fmt); return consume(self, str_fmt(fmt, slots)); }
+static void *ns_str_initFormatArgs(void *self, SEL s, void *fmt, const uint64_t *args) { (void) s; return consume(self, str_fmt(fmt, MAC_VSLOTS(fmt, args))); }
 static void *ns_str_initChars(void *self, SEL s, const uint16_t *u, unsigned long n) { (void) s; return consume(self, str_new_u16(u, (long) n)); }
 static void *ns_str_initBytes(void *self, SEL s, const void *b, unsigned long n, unsigned long enc) {
     (void) s;
@@ -395,7 +404,7 @@ static int str_mutable(void *s) { return is_cf(s) && ((struct cfhdr *) s)->type 
 static void ns_mstr_append(void *s, SEL c, void *o) { (void) c; if (str_mutable(s)) sh_CFStringAppend(s, o); }
 static void ns_mstr_appendFormat(void *s, SEL c, void *fmt, ...) {
     (void) c;
-    MAC_SLOTS(fmt);
+    MAC_FSLOTS(fmt);
     void *t = str_fmt(fmt, slots);
     if (str_mutable(s)) sh_CFStringAppend(s, t);
     sh_CFRelease(t);
@@ -1631,7 +1640,7 @@ static void *exc_make(void *name, void *reason, void *info) {
 static void *ns_exc_cl_make(void *c, SEL s, void *n, void *r, void *i) { (void) c; (void) s; return ar(exc_make(n, r, i)); }
 static void ns_exc_cl_raise(void *c, SEL s, void *n, void *fmt, ...) {
     (void) c; (void) s;
-    MAC_SLOTS(fmt);
+    MAC_FSLOTS(fmt);
     void *r = str_fmt(fmt, slots);
     sh_objc_exception_throw(exc_make(n, r, NULL));
 }
@@ -1791,12 +1800,12 @@ static void nslog_out(const char *msg) {
     fprintf(stderr, "%s.%03ld %s[%d:%lx] %s\n", tb, ts.tv_nsec / 1000000, machorun_progname(), getpid(), (unsigned long) gettid(), msg);
 }
 static void sh_NSLog(const void *fmt, ...) {
-    MAC_SLOTS(fmt);
+    MAC_FSLOTS(fmt);
     char *s = fmt_slots(fmt, slots);
     nslog_out(s);
     free(s);
 }
-static void sh_NSLogv(const void *fmt, const uint64_t *args) { char *s = fmt_slots(fmt, args); nslog_out(s); free(s); }
+static void sh_NSLogv(const void *fmt, const uint64_t *args) { char *s = fmt_slots(fmt, MAC_VSLOTS(fmt, args)); nslog_out(s); free(s); }
 static void *sh_NSStringFromClass(const ocls *c) { return is_class_ptr(c) ? ar(str_new_c(c->info->name)) : NULL; }
 static void *sh_NSClassFromString(const void *s) { return s ? class_named(str_c(s)) : NULL; }
 static void *sh_NSStringFromSelector(SEL s) { return s ? ar(str_new_c(s)) : NULL; }

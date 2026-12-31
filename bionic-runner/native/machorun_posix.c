@@ -32,8 +32,17 @@
 
 #include "machorun.h"
 
+#if defined(__aarch64__)
 #define VA_MAC(ap) do { (ap).__gr_offs = 0; (ap).__vr_offs = 0; } while (0)
+#else
+#define VA_MAC(ap) do { } while (0)
+#endif
+#if defined(__aarch64__)
 static void va_from_mac(va_list *out, void *p) { memset(out, 0, sizeof(*out)); out->__stack = p; }
+#else
+/* Intel Mac (x86_64): Mac の va_list は Linux と同じ形の物を指すポインタ */
+static void va_from_mac(va_list *out, void *p) { memcpy(out, p, sizeof(*out)); }
+#endif
 
 /* ------------------------------------------------------------------ シグナル */
 

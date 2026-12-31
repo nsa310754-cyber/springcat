@@ -8,7 +8,7 @@
 # 使うソース: LLVM 18.1.8 (llvm-project-18.1.8.src.tar.xz)
 #   SHA-256 0b58557a6d32ceee97c8d533a59b9212d87e0fc4d2833924eb6c611247db2f2a
 #   (Homebrew の llvm@18 に書かれている値。照合できないものは使わない)
-# 使い方: NDK=… LLVM_SRC=…/llvm-project-18.1.8.src OUT=…/作る場所 ./build-machorun-libcxx.sh
+# 使い方: NDK=… LLVM_SRC=…/llvm-project-18.1.8.src OUT=…/作る場所 [ABI=x86_64] ./build-machorun-libcxx.sh
 # 出来るもの: $OUT/lib/libc++.a と $OUT/lib/libc++abi.a (build-machorun.sh が MACHORUN_LIBCXX=$OUT で使う)
 set -eu
 cd "$(dirname "$0")"
@@ -69,12 +69,17 @@ patch('include/regex', '''#if defined(__BIONIC__) || defined(_NEWLIB_VERSION)
 EOF
 TC="$NDK/build/cmake/android.toolchain.cmake"
 flags="-isystem $here/machorun-compat"
+# ABI=x86_64 で、Intel Mac (x86_64) 用のローダーに入れるものを作る。Intel Mac の std::string は
+# ふつうの並び (Apple シリコンだけが別の並び) なので、その書き換えは arm64 だけ
+abi=${ABI:-arm64-v8a}
+string_layout=""
+[ "$abi" = arm64-v8a ] && string_layout="_LIBCPP_ABI_ALTERNATE_STRING_LAYOUT"
 cmake -G Ninja -S "$src/runtimes" -B "$OUT/build" \
-    -DCMAKE_TOOLCHAIN_FILE="$TC" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DANDROID_STL=none \
+    -DCMAKE_TOOLCHAIN_FILE="$TC" -DANDROID_ABI="$abi" -DANDROID_PLATFORM=24 -DANDROID_STL=none \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$OUT" \
     -DCMAKE_C_FLAGS="$flags" -DCMAKE_CXX_FLAGS="$flags" \
     -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi" \
-    -DLIBCXX_ABI_VERSION=1 -DLIBCXX_ABI_NAMESPACE=__1 -DLIBCXX_ABI_DEFINES="_LIBCPP_ABI_ALTERNATE_STRING_LAYOUT" \
+    -DLIBCXX_ABI_VERSION=1 -DLIBCXX_ABI_NAMESPACE=__1 -DLIBCXX_ABI_DEFINES="$string_layout" \
     -DLIBCXX_ENABLE_SHARED=OFF -DLIBCXX_ENABLE_STATIC=ON -DLIBCXXABI_ENABLE_SHARED=OFF -DLIBCXXABI_ENABLE_STATIC=ON \
     -DLIBCXXABI_USE_LLVM_UNWINDER=OFF -DLIBCXX_CXX_ABI=libcxxabi -DLIBCXX_INCLUDE_TESTS=OFF \
     -DLIBCXX_INCLUDE_BENCHMARKS=OFF -DLIBCXXABI_INCLUDE_TESTS=OFF -DLIBCXX_ENABLE_ABI_LINKER_SCRIPT=OFF \

@@ -1070,6 +1070,8 @@ public class MainActivity extends Activity {
             Amd64.configure(app);
         }
         Wine.updatePatches(app);
+        // Intel Mac のプログラム (macho) を QEMU の上で動かすときに、QEMU が使うライブラリ
+        MachORun.prepareX86(app);
         loadBundledLibs(app);
         Emu.rewriteWrappers(app);
         Box64.linkLoader(app);
@@ -1104,6 +1106,8 @@ public class MainActivity extends Activity {
                 // root なしでも実行できる補助プログラム (glibc のローダなど) の置き場所
                 + "; export BR_NATIVE=" + sq(c.getApplicationInfo().nativeLibraryDir)
                 + "; export BR_YARA_RULES=" + sq(Yara.rulesDir(c).getAbsolutePath())
+                // Intel Mac (x86_64) のプログラムを macho で動かすときの、x86_64 用のローダーと QEMU の場所
+                + MachORun.x86Exports(c)
                 // Linux 環境 (linux・x11 の命令) の場所と、proot が使う設定。root のシェルから
                 // アプリの権限に戻すときのために、アプリの利用者番号も渡す
                 + "; " + Linux.shellExports(c)
@@ -1520,7 +1524,7 @@ public class MainActivity extends Activity {
         MachORun.Info info = MachORun.probe(tmp);
         boolean loader = MachORun.available(this);
         StringBuilder msg = new StringBuilder("Mac の実行ファイル (Mach-O) です。\n\n").append(MachORun.describe(info));
-        if (info.arm64Exe && Prefs.scanEnabled(this)) {
+        if ((info.arm64Exe || info.x86Exe) && Prefs.scanEnabled(this)) {
             try {
                 ExeScanner.Report rep = ExeScanner.scan(tmp);
                 Yara.addFindings(this, rep, tmp, null);
@@ -1532,11 +1536,20 @@ public class MainActivity extends Activity {
                 // 検査できなくても続ける
             }
         }
-        final boolean ok = info.problem == null && loader;
-        if (info.problem != null) {
-            msg.append("\n\n✖ ").append(info.problem);
+        final boolean ok = MachORun.canRun(this, info);
+        String why = MachORun.whyNot(this, info);
+        if (why != null) {
+            msg.append("\n\n✖ ").append(why);
         } else if (!loader) {
-            msg.append("\n\n✖ この端末の CPU は arm64 ではないので、Mac のプログラムの機械語を動かせません");
+            msg.append("\n\n✖ この端末の CPU では、Mac のプログラムの機械語を動かせません");
+        } else if (info.x86Exe && !MachORun.nativeX86()) {
+            msg.append("\n\nIntel Mac (x86_64) 用のプログラムです。x86_64 の CPU エミュレータ (QEMU) の上で、Intel Mac 用のローダーを"
+                    + "動かし、Mac の部品 (printf・open など) を Android の同じ働きのものにつないで動かします。"
+                    + "命令を 1 つずつ置き換えながら動くので、Apple シリコン用より遅くなります。動くのは、コマンドのプログラム "
+                    + "(C / C++ (例外も可)・Objective-C) と、AppKit の一部を使う窓のアプリです。足りない関数を使うと「未対応の Mac の関数」と出て止まります。");
+            String note = MachORun.libNote(info);
+            if (!note.isEmpty()) msg.append("\n\n").append(note);
+            msg.append("\n\nコマンドプロンプトで動かしますか? (あとから macho ファイル 引数… でも動かせます)");
         } else {
             msg.append("\n\nこの端末と Apple シリコンの Mac は CPU が同じなので、Mac の部品 (printf・open など) を Android の"
                     + "同じ働きのものにつないで、本当に動かします。動くのは、コマンドのプログラム "

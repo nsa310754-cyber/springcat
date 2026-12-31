@@ -435,6 +435,10 @@ final class AiCheck {
             return;
         }
         r.kind = AiMake.Kind.MACHO;
+        if (in.x86Exe && !MachORun.nativeX86()) {
+            r.notes.add("Intel Mac (x86_64) 用です。この端末では x86_64 の CPU エミュレータ (QEMU) の上で動くので遅くなります"
+                    + " (Apple シリコン用 (zig cc -target aarch64-macos) のほうが速い)");
+        }
         java.util.List<String> extra = MachORun.extraLibs(in);
         if (!extra.isEmpty()) {
             r.problems.add("Bionic Runner に入っていない Mac の部品 (" + String.join("・", extra) + ") を使っています。"

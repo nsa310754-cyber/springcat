@@ -208,7 +208,7 @@ final class MacConvert {
     static boolean isRunnableMachO(File exe) {
         if (!MachORun.looksLike(exe)) return false;
         MachORun.Info mi = MachORun.probe(exe);
-        return mi.arm64Exe && mi.problem == null;
+        return (mi.arm64Exe || mi.x86Exe) && mi.problem == null;
     }
 
     /**

@@ -1067,11 +1067,69 @@ static char *fmt_mac(const char *f, const uint64_t *a) {
     out[len] = 0;
     return out;
 }
+
+/* ---- Mac の ... の引数を、8 バイトずつの並び (slots) にする
+ * Apple シリコン (arm64): Mac の ... は、もともとスタックに 8 バイトずつ並んでいるので、そのまま使う。
+ * Intel Mac (x86_64): ... は整数と小数で別のレジスタから使う (Linux と同じ)。書式を見て、arm64 と同じ並びに直す */
+#define MAC_NSLOTS 128
+#if !defined(__aarch64__)
+static const uint64_t *slots_from_va(const char *f, va_list ap, uint64_t *buf) {
+    int n = 0;
+    for (const char *p = f ? f : ""; *p && n < MAC_NSLOTS - 1;) {
+        if (*p++ != '%') continue;
+        if (*p == '%') { p++; continue; }
+        const char *q = p;
+        while (*q >= '0' && *q <= '9') q++;
+        if (*q == '$') p = q + 1;
+        while (*p && strchr("-+ #0'", *p)) p++;
+        if (*p == '*') { buf[n++] = (uint64_t) (int64_t) va_arg(ap, int); p++; }
+        while (*p >= '0' && *p <= '9') p++;
+        if (*p == '.') {
+            p++;
+            if (*p == '*' && n < MAC_NSLOTS - 1) { buf[n++] = (uint64_t) (int64_t) va_arg(ap, int); p++; }
+            while (*p >= '0' && *p <= '9') p++;
+        }
+        while (*p && strchr("hlqLzjt", *p)) p++;
+        char cv = *p ? *p++ : 0;
+        if (!cv || n >= MAC_NSLOTS - 1) break;
+        if (strchr("eEfFgGaA", cv)) {
+            double d = va_arg(ap, double);
+            memcpy(&buf[n++], &d, 8);
+        } else if (strchr("@diuoxXcCsSp", cv)) {
+            buf[n++] = va_arg(ap, uint64_t);
+        }
+    }
+    buf[n] = 0;
+    return buf;
+}
+/* nil で終わる並び (arrayWithObjects: など) */
+static const uint64_t *slots_from_nil(va_list ap, uint64_t *buf) {
+    int n = 0;
+    while (n < MAC_NSLOTS - 1) {
+        uint64_t v = va_arg(ap, uint64_t);
+        buf[n++] = v;
+        if (!v) break;
+    }
+    buf[n] = 0;
+    return buf;
+}
+/* Mac の va_list (Linux と同じ形の物を指すポインタ) から */
+static const uint64_t *slots_from_mac_va(const char *f, const void *mac_ap, uint64_t *buf) {
+    va_list ap;
+    memcpy(&ap, mac_ap, sizeof(ap));
+    return slots_from_va(f, ap, buf);
+}
+#define CF_FSLOTS(last) uint64_t sbuf_[MAC_NSLOTS]; const uint64_t *slots = slots_from_va(str_c(last), ap, sbuf_)
+#define MAC_VSLOTS(fmt, args) slots_from_mac_va(str_c(fmt), (args), (uint64_t[MAC_NSLOTS]){0})
+#else
+#define CF_FSLOTS(last) const uint64_t *slots = ap.__stack
+#define MAC_VSLOTS(fmt, args) ((const uint64_t *) (args))
+#endif
 static void *sh_CFStringCreateWithFormat(void *al, const void *opt, const void *fmt, ...) {
     (void) al; (void) opt;
     va_list ap;
     va_start(ap, fmt);
-    const uint64_t *slots = ap.__stack;
+    CF_FSLOTS(fmt);
     char *s = fmt_mac(str_c(fmt), slots);
     va_end(ap);
     void *r = str_new_c(s);
@@ -1080,7 +1138,7 @@ static void *sh_CFStringCreateWithFormat(void *al, const void *opt, const void *
 }
 static void *sh_CFStringCreateWithFormatAndArguments(void *al, const void *opt, const void *fmt, const uint64_t *args) {
     (void) al; (void) opt;
-    char *s = fmt_mac(str_c(fmt), args);
+    char *s = fmt_mac(str_c(fmt), MAC_VSLOTS(fmt, args));
     void *r = str_new_c(s);
     free(s);
     return r;
@@ -1089,7 +1147,7 @@ static void sh_CFStringAppendFormat(struct cfstr *d, const void *opt, const void
     (void) opt;
     va_list ap;
     va_start(ap, fmt);
-    const uint64_t *slots = ap.__stack;
+    CF_FSLOTS(fmt);
     char *s = fmt_mac(str_c(fmt), slots);
     va_end(ap);
     struct cfstr *t = str_new_c(s);

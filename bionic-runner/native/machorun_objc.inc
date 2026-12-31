@@ -591,6 +591,7 @@ __attribute__((used)) static void objc_fwd_warn(const void *o, SEL s) {
 }
 
 /* objc_msgSend など。引数のレジスタ (x0〜x8・q0〜q7) を残したまま、探した関数に飛ぶ */
+#if defined(__aarch64__)
 #define OBJC_SAVE \
     "stp x29, x30, [sp, #-224]!\n mov x29, sp\n" \
     "stp x0, x1, [sp, #16]\n stp x2, x3, [sp, #32]\n stp x4, x5, [sp, #48]\n stp x6, x7, [sp, #64]\n str x8, [sp, #80]\n" \
@@ -640,6 +641,77 @@ RR_DECL(1) RR_DECL(2) RR_DECL(3) RR_DECL(4) RR_DECL(5) RR_DECL(6) RR_DECL(7) RR_
 RR_DECL(11) RR_DECL(12) RR_DECL(13) RR_DECL(14) RR_DECL(15) RR_DECL(19) RR_DECL(20) RR_DECL(21) RR_DECL(22)
 RR_DECL(23) RR_DECL(24) RR_DECL(25) RR_DECL(26) RR_DECL(27) RR_DECL(28)
 #define RR_ENT(n) S("_objc_retain_x" #n, mr_objc_retain_x##n), S("_objc_release_x" #n, mr_objc_release_x##n),
+#else
+/* Intel Mac (x86_64): 引数のレジスタ (rdi rsi rdx rcx r8 r9、... の数の al、xmm0〜7) を残したまま、探した関数に飛ぶ */
+#define OBJC_SAVE \
+    "pushq %rbp\n movq %rsp, %rbp\n subq $192, %rsp\n" \
+    "movq %rdi, 0(%rsp)\n movq %rsi, 8(%rsp)\n movq %rdx, 16(%rsp)\n movq %rcx, 24(%rsp)\n" \
+    "movq %r8, 32(%rsp)\n movq %r9, 40(%rsp)\n movq %rax, 48(%rsp)\n" \
+    "movdqu %xmm0, 64(%rsp)\n movdqu %xmm1, 80(%rsp)\n movdqu %xmm2, 96(%rsp)\n movdqu %xmm3, 112(%rsp)\n" \
+    "movdqu %xmm4, 128(%rsp)\n movdqu %xmm5, 144(%rsp)\n movdqu %xmm6, 160(%rsp)\n movdqu %xmm7, 176(%rsp)\n"
+#define OBJC_REST \
+    "movdqu 64(%rsp), %xmm0\n movdqu 80(%rsp), %xmm1\n movdqu 96(%rsp), %xmm2\n movdqu 112(%rsp), %xmm3\n" \
+    "movdqu 128(%rsp), %xmm4\n movdqu 144(%rsp), %xmm5\n movdqu 160(%rsp), %xmm6\n movdqu 176(%rsp), %xmm7\n" \
+    "movq 0(%rsp), %rdi\n movq 8(%rsp), %rsi\n movq 16(%rsp), %rdx\n movq 24(%rsp), %rcx\n" \
+    "movq 32(%rsp), %r8\n movq 40(%rsp), %r9\n movq 48(%rsp), %rax\n" \
+    "movq %rbp, %rsp\n popq %rbp\n"
+#define OBJC_FN(n) ".text\n .p2align 4\n .globl " n "\n .hidden " n "\n .type " n ", @function\n" n ":\n"
+#define OBJC_ZERO "xorl %eax, %eax\n xorl %edx, %edx\n xorps %xmm0, %xmm0\n xorps %xmm1, %xmm1\n"
+__asm__(
+    OBJC_FN("mr_objc_msgSend")
+    "testq %rdi, %rdi\n jz 1f\n"
+    OBJC_SAVE
+    "call objc_imp\n movq %rax, %r11\n"
+    OBJC_REST
+    "jmp *%r11\n"
+    "1: " OBJC_ZERO "ret\n"
+    /* long double (x87) を返すもの: 相手が nil なら 0 を x87 に積む */
+    OBJC_FN("mr_objc_msgSend_fpret")
+    "testq %rdi, %rdi\n jz 1f\n"
+    OBJC_SAVE
+    "call objc_imp\n movq %rax, %r11\n"
+    OBJC_REST
+    "jmp *%r11\n"
+    "1: " OBJC_ZERO "fldz\n ret\n"
+    /* 大きな構造体を返すもの: rdi = 返す場所、rsi = 相手、rdx = 名前 */
+    OBJC_FN("mr_objc_msgSend_stret")
+    "testq %rsi, %rsi\n jz 1f\n"
+    OBJC_SAVE
+    "movq %rsi, %rdi\n movq %rdx, %rsi\n call objc_imp\n movq %rax, %r11\n"
+    OBJC_REST
+    "jmp *%r11\n"
+    "1: movq %rdi, %rax\n ret\n"
+    OBJC_FN("mr_objc_msgSendSuper2")
+    OBJC_SAVE
+    "call objc_imp_super2\n movq %rax, %r11\n"
+    OBJC_REST
+    "movq (%rdi), %rdi\n jmp *%r11\n"
+    OBJC_FN("mr_objc_msgSendSuper")
+    OBJC_SAVE
+    "call objc_imp_super\n movq %rax, %r11\n"
+    OBJC_REST
+    "movq (%rdi), %rdi\n jmp *%r11\n"
+    OBJC_FN("mr_objc_msgSendSuper2_stret")
+    OBJC_SAVE
+    "movq %rsi, %rdi\n movq %rdx, %rsi\n call objc_imp_super2\n movq %rax, %r11\n"
+    OBJC_REST
+    "movq (%rsi), %rsi\n jmp *%r11\n"
+    OBJC_FN("mr_objc_msgSendSuper_stret")
+    OBJC_SAVE
+    "movq %rsi, %rdi\n movq %rdx, %rsi\n call objc_imp_super\n movq %rax, %r11\n"
+    OBJC_REST
+    "movq (%rsi), %rsi\n jmp *%r11\n"
+    OBJC_FN("mr_objc_fwd")
+    "pushq %rbp\n movq %rsp, %rbp\n"
+    "call objc_fwd_warn\n"
+    "popq %rbp\n"
+    OBJC_ZERO "ret\n");
+extern char mr_objc_msgSend[], mr_objc_msgSendSuper2[], mr_objc_msgSendSuper[], mr_objc_fwd[];
+extern char mr_objc_msgSend_fpret[], mr_objc_msgSend_stret[], mr_objc_msgSendSuper2_stret[], mr_objc_msgSendSuper_stret[];
+static void *objc_fwd_ptr(void) { return mr_objc_fwd; }
+/* objc_retain_x19 などは arm64 だけ */
+#define RR_ENT(n)
+#endif
 
 /* +initialize を 1 回だけ (rt_lock を持って呼ぶ) */
 static void class_init_once(ocls *c) {
@@ -1145,10 +1217,22 @@ static char *objc_desc_c(const void *o) {
     return strdup("?");
 }
 
+#if defined(__aarch64__)
+/* arm64: 大きな構造体を返すときも、返す場所は x8 なので、ふつうの形と同じ */
+#define MR_STRET mr_objc_msgSend
+#define MR_SUPER2_STRET mr_objc_msgSendSuper2
+#define MR_X86_ENTRIES
+#else
+#define MR_STRET mr_objc_msgSend_stret
+#define MR_SUPER2_STRET mr_objc_msgSendSuper2_stret
+#define MR_X86_ENTRIES S("_objc_msgSend_fpret", mr_objc_msgSend_fpret), S("_objc_msgSend_fp2ret", mr_objc_msgSend), \
+    S("_objc_msgSendSuper_stret", mr_objc_msgSendSuper_stret),
+#endif
 #define OBJC_ENTRIES \
     S("_objc_msgSend", mr_objc_msgSend), S("_objc_msgSendSuper2", mr_objc_msgSendSuper2), \
-    S("_objc_msgSendSuper", mr_objc_msgSendSuper), S("_objc_msgSend_stret", mr_objc_msgSend), \
-    S("_objc_msgSendSuper2_stret", mr_objc_msgSendSuper2), S("__objc_empty_cache", objc_empty_cache_sym), \
+    S("_objc_msgSendSuper", mr_objc_msgSendSuper), S("_objc_msgSend_stret", MR_STRET), \
+    S("_objc_msgSendSuper2_stret", MR_SUPER2_STRET), S("__objc_empty_cache", objc_empty_cache_sym), \
+    MR_X86_ENTRIES \
     S("__objc_empty_vtable", objc_empty_vtable_sym), \
     S("_objc_retain", objc_retain), S("_objc_release", objc_release), S("_objc_autorelease", objc_autorelease), \
     S("_objc_retainAutorelease", sh_objc_retainAutorelease), S("_objc_autoreleaseReturnValue", objc_autorelease), \

@@ -37,7 +37,8 @@ final class Tools {
             // 本物の Swift を入れたあとも、内蔵の小さな Swift の処理系を使うための名前
             {"swiftrun", "libswift.so"},
             {"gorun", "libgorun.so"},
-            // Mac (Apple シリコン) のコマンドのプログラム (Mach-O) を動かすローダー。arm64 の端末だけ
+            // Mac のコマンドのプログラム (Mach-O) を動かすローダー。arm64 の端末では Apple シリコン用
+            // (Intel Mac 用は、その中から QEMU の上の x86_64 用のローダーに切り替える)。x86_64 の端末では Intel Mac 用
             {"macho", "libmachorun.so"},
     };
 

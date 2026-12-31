@@ -479,8 +479,11 @@ public class FAppActivity extends Activity {
                 if (pty.isFile()) cmd.add(pty.getAbsolutePath());
                 if (MachORun.looksLike(exe)) {
                     // 中身が本物の Mac のプログラム (Mach-O) なら、Mach-O のローダーで動かす
-                    if (!MachORun.available(getApplicationContext())) {
-                        throw new IOException("中身が Mac (arm64) のプログラムですが、この端末の CPU では動かせません");
+                    MachORun.Info mi = MachORun.probe(exe);
+                    if (!MachORun.canRun(getApplicationContext(), mi)) {
+                        String why = MachORun.whyNot(getApplicationContext(), mi);
+                        throw new IOException("中身が Mac のプログラムですが、この端末では動かせません"
+                                + (why != null ? " (" + why + ")" : ""));
                     }
                     cmd.addAll(MachORun.command(getApplicationContext(), exe));
                 } else {
@@ -488,6 +491,7 @@ public class FAppActivity extends Activity {
                 }
                 ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
                 Map<String, String> env = pb.environment();
+                env.putAll(MachORun.x86Env(getApplicationContext()));
                 env.put("BR_COLS", String.valueOf(cols));
                 android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
                 env.put("MACHORUN_SCREEN", dm.widthPixels + "x" + dm.heightPixels);

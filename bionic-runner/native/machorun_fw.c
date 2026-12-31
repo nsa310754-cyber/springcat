@@ -1307,8 +1307,10 @@ void machorun_objc_load(void) { objc_image_load(); }
 static int sh_gzprintf(gzFile f, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
+#if defined(__aarch64__)
     ap.__gr_offs = 0;
     ap.__vr_offs = 0;
+#endif
     char *s = NULL;
     int n = vasprintf(&s, fmt, ap);
     va_end(ap);

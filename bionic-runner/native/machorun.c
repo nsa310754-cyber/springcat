@@ -51,6 +51,7 @@
 #include <wchar.h>
 #include <libgen.h>
 #include <dlfcn.h>
+#include <sys/syscall.h>
 
 #include "machorun.h"
 
@@ -74,18 +75,32 @@ static void die(const char *fmt, ...) {
  * va_list の「レジスタの残り」を 0 にすると、Linux の va_arg もスタックから読むので、同じ並びを読める。
  * Mac の va_list は、スタックの並びを指すポインタ 1 つ。 */
 
+#if defined(__aarch64__)
 #define VA_MAC(ap) do { (ap).__gr_offs = 0; (ap).__vr_offs = 0; } while (0)
 
 static void va_from_mac(va_list *out, void *p) {
     memset(out, 0, sizeof(*out));
     out->__stack = p;
 }
+#else
+/* Intel Mac (x86_64) の ... の渡し方は Linux と同じ。Mac の va_list は、Linux と同じ形の物を指すポインタ */
+#define VA_MAC(ap) do { } while (0)
+
+static void va_from_mac(va_list *out, void *p) {
+    memcpy(out, p, sizeof(*out));
+}
+#endif
 
 /* ------------------------------------------------------------------ 書式の違い (long double)
  * Mac の arm64 の long double は double と同じ 8 バイト。Android の arm64 は 16 バイトなので、%Lf などを
  * そのまま渡すと違う数になる (scanf では書きすぎる)。printf の形は L を外し、scanf の形は l (double) にする */
 static const char *mac_fmt(const char *fmt, int scan, char **to_free) {
     *to_free = NULL;
+#if !defined(__aarch64__)
+    /* Intel Mac の long double (x87 の 80bit) は、下の mac_ld_vformat で別に扱う */
+    (void) scan;
+    return fmt;
+#endif
     if (!fmt || !strchr(fmt, 'L')) return fmt;
     size_t n = strlen(fmt);
     char *o = malloc(n + 1);
@@ -105,6 +120,130 @@ static const char *mac_fmt(const char *fmt, int scan, char **to_free) {
     *to_free = o;
     return o;
 }
+#if !defined(__aarch64__)
+/* ---- Intel Mac の long double (x87 の 80bit)
+ * Intel Mac の long double は x87 の 80bit で、... ではメモリ (スタック) に 16 バイトで置かれる。
+ * Android の x86_64 の long double は 128bit で、xmm のレジスタから読むので、そのままでは違う数になる。
+ * 書式に %Lf などがあるときだけ、ここで 1 つずつ読んで (x87 の数は double に直して) 書く */
+static double x87_to_double(const void *p) {
+    double d;
+    __asm__ volatile("fldt (%1)\n fstpl %0" : "=m"(d) : "r"(p) : "st");
+    return d;
+}
+static double va_x87(va_list ap) {
+    uintptr_t q = ((uintptr_t) ap->overflow_arg_area + 15) & ~(uintptr_t) 15;
+    ap->overflow_arg_area = (void *) (q + 16);
+    return x87_to_double((const void *) q);
+}
+static int has_ld(const char *f) {
+    for (const char *p = f; p && (p = strchr(p, '%')); ) {
+        p++;
+        while (*p && strchr("-+ #0'123456789.*", *p)) p++;
+        if (*p == 'L' && p[1] && strchr("aAeEfFgG", p[1])) return 1;
+        if (*p == '%') p++;
+    }
+    return 0;
+}
+static int ld_vasprintf(char **out, const char *fmt, va_list ap) {
+    if (strchr(fmt, '$')) return vasprintf(out, fmt, ap); /* 番号付きは、ふつうの形で */
+    size_t cap = 256, len = 0;
+    char *o = malloc(cap);
+    if (!o) return -1;
+#define LD_PUT(sx, lx) do { size_t L_ = (lx); if (len + L_ + 1 > cap) { cap = (len + L_) * 2 + 16; char *n_ = realloc(o, cap); if (!n_) { free(o); return -1; } o = n_; } memcpy(o + len, sx, L_); len += L_; } while (0)
+    for (const char *p = fmt; *p;) {
+        if (*p != '%') { LD_PUT(p, 1); p++; continue; }
+        if (p[1] == '%') { LD_PUT("%", 1); p += 2; continue; }
+        char spec[64];
+        size_t sl = 0;
+        spec[sl++] = *p++;
+        while (*p && strchr("-+ #0'", *p)) { if (sl < 40) spec[sl++] = *p; p++; }
+        if (*p == '*') { sl += (size_t) snprintf(spec + sl, 16, "%d", va_arg(ap, int)); p++; }
+        while (*p >= '0' && *p <= '9') { if (sl < 48) spec[sl++] = *p; p++; }
+        if (*p == '.') {
+            spec[sl++] = *p++;
+            if (*p == '*') { sl += (size_t) snprintf(spec + sl, 16, "%d", va_arg(ap, int)); p++; }
+            while (*p >= '0' && *p <= '9') { if (sl < 56) spec[sl++] = *p; p++; }
+        }
+        char lm[4] = {0};
+        size_t ll = 0;
+        while (*p && strchr("hlqLzjt", *p) && ll < 3) lm[ll++] = *p++;
+        char cv = *p ? *p++ : 0;
+        char *piece = NULL;
+        int n = 0;
+        spec[sl] = 0;
+        char full[80];
+        if (cv && strchr("aAeEfFgG", cv)) {
+            double v = strchr(lm, 'L') ? va_x87(ap) : va_arg(ap, double);
+            snprintf(full, sizeof(full), "%s%c", spec, cv);
+            n = asprintf(&piece, full, v);
+        } else if (cv && strchr("diouxXc", cv)) {
+            int wide = strchr(lm, 'l') || strchr(lm, 'q') || strchr(lm, 'j') || strchr(lm, 'z') || strchr(lm, 't');
+            snprintf(full, sizeof(full), "%s%s%c", spec, strchr(lm, 'q') ? "ll" : lm, cv);
+            if (wide) n = asprintf(&piece, full, va_arg(ap, long long));
+            else n = asprintf(&piece, full, va_arg(ap, int));
+        } else if (cv == 's' || cv == 'p' || cv == 'S') {
+            snprintf(full, sizeof(full), "%s%s%c", spec, lm, cv);
+            n = asprintf(&piece, full, va_arg(ap, void *));
+        } else if (cv == 'C') {
+            snprintf(full, sizeof(full), "%sC", spec);
+            n = asprintf(&piece, full, va_arg(ap, int));
+        } else if (cv == 'n') {
+            int *np = va_arg(ap, int *);
+            if (np) *np = (int) len;
+            continue;
+        } else {
+            LD_PUT(spec, sl);
+            if (cv) LD_PUT(&cv, 1);
+            continue;
+        }
+        if (n > 0 && piece) LD_PUT(piece, (size_t) n);
+        free(piece);
+    }
+#undef LD_PUT
+    o[len] = 0;
+    *out = o;
+    return (int) len;
+}
+static int ld_vprintf(const char *f, va_list ap) {
+    if (!has_ld(f)) return vprintf(f, ap);
+    char *s; int n = ld_vasprintf(&s, f, ap);
+    if (n >= 0) { fwrite(s, 1, (size_t) n, stdout); free(s); }
+    return n;
+}
+static int ld_vfprintf(FILE *fp, const char *f, va_list ap) {
+    if (!has_ld(f)) return vfprintf(fp, f, ap);
+    char *s; int n = ld_vasprintf(&s, f, ap);
+    if (n >= 0) { fwrite(s, 1, (size_t) n, fp); free(s); }
+    return n;
+}
+static int ld_vsnprintf(char *d, size_t sz, const char *f, va_list ap) {
+    if (!has_ld(f)) return vsnprintf(d, sz, f, ap);
+    char *s; int n = ld_vasprintf(&s, f, ap);
+    if (n < 0) return n;
+    if (sz) { size_t c = (size_t) n < sz - 1 ? (size_t) n : sz - 1; memcpy(d, s, c); d[c] = 0; }
+    free(s);
+    return n;
+}
+static int ld_vsprintf(char *d, const char *f, va_list ap) {
+    if (!has_ld(f)) return vsprintf(d, f, ap);
+    char *s; int n = ld_vasprintf(&s, f, ap);
+    if (n >= 0) { memcpy(d, s, (size_t) n + 1); free(s); }
+    return n;
+}
+static int ld_vasprintf2(char **d, const char *f, va_list ap) { return has_ld(f) ? ld_vasprintf(d, f, ap) : vasprintf(d, f, ap); }
+static int ld_vdprintf(int fd, const char *f, va_list ap) {
+    if (!has_ld(f)) return vdprintf(fd, f, ap);
+    char *s; int n = ld_vasprintf(&s, f, ap);
+    if (n >= 0) { ssize_t w = write(fd, s, (size_t) n); (void) w; free(s); }
+    return n;
+}
+#define vprintf ld_vprintf
+#define vfprintf ld_vfprintf
+#define vsnprintf ld_vsnprintf
+#define vsprintf ld_vsprintf
+#define vasprintf ld_vasprintf2
+#define vdprintf ld_vdprintf
+#endif
 #define MACFMT(scan) char *fmt_free_; fmt = mac_fmt(fmt, scan, &fmt_free_)
 #define MACFMT_END free(fmt_free_)
 
@@ -426,8 +565,22 @@ static size_t sh_wcsnrtombs_l(char *d, const wchar_t **s, size_t m, size_t n, mb
 static wint_t sh_btowc_l(int c, void *l) { (void)l; return btowc(c); }
 static int sh_wctob_l(wint_t c, void *l) { (void)l; return wctob(c); }
 /* Mac の arm64 の long double は double と同じ (Android の arm64 は 128bit) なので、strtod で読む */
+#if defined(__aarch64__)
 static double sh_strtold(const char *s, char **e) { return strtod(s, e); }
 static double sh_wcstold(const wchar_t *s, wchar_t **e) { return wcstod(s, e); }
+#else
+/* Intel Mac: long double は x87 のレジスタ (st0) で返す。strtod の答え (xmm0) を st0 に積み直す */
+__asm__(".text\n .p2align 4\n .type mr_strtold, @function\nmr_strtold:\n"
+        " subq $8, %rsp\n call strtod\n movsd %xmm0, (%rsp)\n fldl (%rsp)\n addq $8, %rsp\n ret\n"
+        ".type mr_wcstold, @function\nmr_wcstold:\n"
+        " subq $8, %rsp\n call wcstod\n movsd %xmm0, (%rsp)\n fldl (%rsp)\n addq $8, %rsp\n ret\n"
+        /* nexttoward(double, long double): 2 つめはスタックの x87 の数。double に直して nextafter へ */
+        ".type mr_nexttoward, @function\nmr_nexttoward:\n"
+        " fldt 8(%rsp)\n fstpl -8(%rsp)\n movsd -8(%rsp), %xmm1\n jmp nextafter\n");
+extern char mr_strtold[], mr_wcstold[], mr_nexttoward[];
+#define sh_strtold mr_strtold
+#define sh_wcstold mr_wcstold
+#endif
 static double sh_strtod_l(const char *s, char **e, void *l) { (void)l; return strtod(s, e); }
 static float sh_strtof_l(const char *s, char **e, void *l) { (void)l; return strtof(s, e); }
 static int sh_strcoll_l(const char *a, const char *b, void *l) { (void)l; return strcoll(a, b); }
@@ -571,7 +724,11 @@ static void sh_assert_rtn(const char *fn, const char *file, int line, const char
 }
 static double sh_exp10(double x) { return pow(10.0, x); }
 /* Mac の long double は double と同じ (Linux の arm64 は 16 バイト) */
+#if defined(__aarch64__)
 static double sh_nexttoward(double x, double y) { return nextafter(x, y); }
+#else
+#define sh_nexttoward mr_nexttoward
+#endif
 static double sh_scalb(double x, double n) { return ldexp(x, (int) n); }
 static long sh_pathconf(const char *p, int n) { (void) p; (void) n; errno = EINVAL; return -1; }
 
@@ -779,6 +936,21 @@ static uintptr_t resolve(const char *name, int weak, int ord) {
     }
     void *a = lookup(name, &found);
     if (found) return (uintptr_t) a;
+    /* Intel Mac の古い名前の印 (_stat$INODE64・_fopen$DARWIN_EXTSN・_write$NOCANCEL など): 印を外した名前で探す
+       (ここの包みは、64bit の inode などの新しい形で作ってある) */
+    const char *dollar = strchr(name, '$');
+    if (dollar && dollar > name) {
+        char base[256];
+        size_t bl = (size_t) (dollar - name);
+        if (bl < sizeof(base)) {
+            memcpy(base, name, bl);
+            base[bl] = 0;
+            a = lookup(base, &found);
+            if (found) return (uintptr_t) a;
+        }
+    }
+    /* 遅延のつなぎ (lazy bind) は最初に全部つなぐので、dyld の手伝いの関数は呼ばれない */
+    if (strcmp(name, "dyld_stub_binder") == 0) return unknown_addr(name);
     uintptr_t t = trie_find(name);
     if (t) return t;
     if (weak) return 0;
@@ -820,7 +992,12 @@ static void on_fault(int sig, siginfo_t *si, void *uc) {
     }
     char buf[320];
     ucontext_t *u = uc;
+#if defined(__aarch64__)
     uintptr_t pc = (uintptr_t) u->uc_mcontext.pc, lr = (uintptr_t) u->uc_mcontext.regs[30];
+#else
+    /* 戻り先は分からない (x86_64 はレジスタに無い) */
+    uintptr_t pc = (uintptr_t) u->uc_mcontext.gregs[REG_RIP], lr = 0;
+#endif
     uintptr_t lo = (uintptr_t) (min_vm + slide), hi = (uintptr_t) (max_vm + slide);
     snprintf(buf, sizeof(buf), "\nmachorun: Mac のプログラムが止まりました (シグナル %d、場所 0x%lx、命令 %s+0x%lx、戻り先 %s+0x%lx)\n",
              sig, (unsigned long) a, pc >= lo && pc < hi ? "Mac" : "", (unsigned long) (pc >= lo && pc < hi ? pc - lo : pc),
@@ -854,7 +1031,15 @@ struct seg {
     const uint8_t *sects;
 };
 
-static uint8_t *file;       /* Mach-O (ユニバーサルなら、arm64 の部分) */
+#if defined(__aarch64__)
+#define CPU_HERE CPU_ARM64
+#define CPU_HERE_NAME "Apple シリコン (arm64)"
+#else
+#define CPU_HERE CPU_X86_64
+#define CPU_HERE_NAME "Intel Mac (x86_64)"
+#endif
+
+static uint8_t *file;       /* Mach-O (ユニバーサルなら、この CPU の部分) */
 static size_t file_size;
 static struct seg segs[32];
 static int nseg;
@@ -1077,9 +1262,43 @@ static const char *basename_of(const char *p) {
     return s ? s + 1 : p;
 }
 
+#if defined(__aarch64__)
+/*
+ * Intel Mac (x86_64) 用のプログラム: x86_64 用のローダー (同じソースを x86_64 用に作ったもの) を、
+ * x86_64 の CPU エミュレータ (QEMU) の上で動かす。場所は Bionic Runner が環境変数で渡す:
+ *   BR_MACHO_X86     x86_64 用のローダー (libmachorun_x86_64.so)
+ *   BR_MACHO_X86_Q   QEMU を動かすコマンド (空白で区切った語。Android のローダを前に付けることがある)
+ *   BR_MACHO_X86_LIB QEMU 自身が使うライブラリの場所
+ */
+static void run_x86(int argc, char **argv) {
+    const char *ld = getenv("BR_MACHO_X86"), *q = getenv("BR_MACHO_X86_Q"), *lib = getenv("BR_MACHO_X86_LIB");
+    if (!ld || !*ld || access(ld, R_OK) != 0)
+        die("Intel Mac (x86_64) 用のプログラムです。Bionic Runner のコマンドプロンプトから動かしてください");
+    if (!q || !*q)
+        die("Intel Mac (x86_64) 用のプログラムです。動かすには x86_64 の CPU エミュレータ (QEMU) が要ります。"
+            "Bionic Runner の追加機能の「CPU エミュレータ」で、x86_64 (PC 用の 64bit) を入れてください");
+    char *qs = strdup(q);
+    char **args = calloc((size_t) argc + 16, sizeof(char *));
+    if (!qs || !args) die("メモリが足りません");
+    int n = 0;
+    for (char *t = strtok(qs, " "); t && n < 8; t = strtok(NULL, " ")) args[n++] = t;
+    if (n == 0) die("QEMU の場所が空です");
+    /* QEMU 自身のライブラリの場所は、中で動くプログラム (とその子) には渡さない */
+    args[n++] = "-U";
+    args[n++] = "LD_LIBRARY_PATH";
+    args[n++] = (char *) ld;
+    for (int i = 1; i < argc; i++) args[n++] = argv[i];
+    args[n] = NULL;
+    if (lib && *lib) setenv("LD_LIBRARY_PATH", lib, 1);
+    fflush(stdout);
+    execv(args[0], args);
+    die("x86_64 の CPU エミュレータ (QEMU) を起動できません: %s (%s)", args[0], strerror(errno));
+}
+#endif
+
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "使い方: machorun Mac のプログラム (Mach-O・arm64) [引数…]\n");
+        fprintf(stderr, "使い方: machorun Mac のプログラム (Mach-O・" CPU_HERE_NAME ") [引数…]\n");
         return 2;
     }
     const char *path = argv[1];
@@ -1108,30 +1327,41 @@ int main(int argc, char **argv) {
     uint32_t m = be32(all);
     if (m == FAT_MAGIC || m == FAT_MAGIC_64) {
         uint32_t n = be32(all + 4);
-        int found = 0, has_x86 = 0;
+        int found = 0, has_other = 0, has_x86 = 0;
         for (uint32_t i = 0; i < n && i < 32; i++) {
             const uint8_t *a = all + 8 + i * (m == FAT_MAGIC ? 20 : 32);
             if ((size_t) (a - all) + 20 > file_size) break;
             uint32_t ct = be32(a), sub = be32(a + 4) & 0xffffff;
             uint64_t off = m == FAT_MAGIC ? be32(a + 8) : be64(a + 8);
             uint64_t sz = m == FAT_MAGIC ? be32(a + 12) : be64(a + 16);
+            if (ct == CPU_X86_64 || ct == CPU_ARM64) has_other = 1;
             if (ct == CPU_X86_64) has_x86 = 1;
-            if (ct == CPU_ARM64 && sub != 2 && off < file_size && sz <= file_size - off) {
+            if (ct == CPU_HERE && (CPU_HERE != CPU_ARM64 || sub != 2) && off < file_size && sz <= file_size - off) {
                 file = all + off; file_size = (size_t) sz; found = 1; break;
             }
         }
-        if (!found) die(has_x86 ? "Intel Mac (x86_64) 用だけのプログラムです。動かせるのは Apple シリコン (arm64) 用だけです"
-                                : "arm64 の部分がありません");
+#if defined(__aarch64__)
+        if (!found && has_x86) run_x86(argc, argv);
+#endif
+        (void) has_x86;
+        if (!found) die(has_other ? "%s の部分がありません (このローダーは %s 用です。もう一方のローダーで動かしてください)"
+                                  : "%s の部分がありません", CPU_HERE_NAME, CPU_HERE_NAME);
     }
     if (le32(file) != MH_MAGIC_64) {
-        if (le32(file) == 0xfeedface) die("32bit の Mac のプログラムです (動かせません)");
+        if (le32(file) == 0xfeedface) die("32bit の Mac のプログラム (i386・PowerPC) です。動かせるのは 64bit (arm64・x86_64) だけです");
         die("Mach-O (Mac の実行ファイル) ではありません: %s", path);
     }
     uint32_t cpu = le32(file + 4), sub = le32(file + 8) & 0xffffff, ftype = le32(file + 12);
     uint32_t ncmds = le32(file + 16), sizeofcmds = le32(file + 20);
-    if (cpu == CPU_X86_64) die("Intel Mac (x86_64) 用のプログラムです。動かせるのは Apple シリコン (arm64) 用だけです");
-    if (cpu != CPU_ARM64) die("この CPU 用の Mach-O は動かせません (cputype 0x%x)", cpu);
-    if (sub == 2) die("arm64e (Apple のシステムのプログラムの形) は動かせません");
+#if defined(__aarch64__)
+    if (cpu == CPU_X86_64) run_x86(argc, argv);
+#endif
+    if (cpu != CPU_HERE) {
+        if (cpu == CPU_X86_64 || cpu == CPU_ARM64)
+            die("%s 用のプログラムです。このローダーは %s 用です", cpu == CPU_X86_64 ? "Intel Mac (x86_64)" : "Apple シリコン (arm64)", CPU_HERE_NAME);
+        die("この CPU 用の Mach-O は動かせません (cputype 0x%x)", cpu);
+    }
+    if (cpu == CPU_ARM64 && sub == 2) die("arm64e (Apple のシステムのプログラムの形) は動かせません");
     if (ftype != 2) die("実行ファイルではありません (Mach-O の種類 %u。2 = 実行ファイル)", ftype);
     if (32 + (uint64_t) sizeofcmds > file_size) die("Mach-O が壊れています");
 
@@ -1259,7 +1489,7 @@ int main(int argc, char **argv) {
         int pr = prot_of(s->initprot);
         if ((pr & PROT_EXEC) && (getenv("MACHORUN_MEMFD") || mprotect(a, sz, pr) != 0)) {
             /* 名前の無いメモリの実行を禁じた端末: memfd (メモリの中のファイル) に写して置き換える */
-            int fd = (int) syscall(279 /* memfd_create */, "machorun", 1 /* CLOEXEC */);
+            int fd = (int) syscall(SYS_memfd_create, "machorun", 1 /* CLOEXEC */);
             if (fd >= 0 && ftruncate(fd, (off_t) sz) == 0 && pwrite(fd, a, sz, 0) == (ssize_t) sz
                     && mmap(a, sz, pr, MAP_SHARED | MAP_FIXED, fd, 0) == a) {
                 close(fd);

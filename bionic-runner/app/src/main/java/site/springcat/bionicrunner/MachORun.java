@@ -17,10 +17,19 @@ import java.util.List;
  * C++ の部品 (libc++.1.dylib) は Mac と同じ形に作った libc++ を入れてあり、例外も使える。
  * Security・CommonCrypto・CoreGraphics・CoreFoundation・CoreText・ImageIO・zlib は、よく使う関数の一部を自作して入れてある。
  * 文字は端末のフォントで描き、画像は PNG・JPEG・GIF・BMP・TIFF を自作の仕組みで読み書きする。
- * AppKit の窓は一部だけ (自作)。nib・storyboard・Swift・iPhone のアプリ・Intel Mac (x86_64) 用は動かせない (正直にそう知らせる)。
+ * AppKit の窓は一部だけ (自作)。nib・storyboard・Swift・iPhone のアプリは動かせない (正直にそう知らせる)。
+ *
+ * Intel Mac (x86_64) 用は、同じローダーを x86_64 用に作ったもの (libmachorun_x86_64.so、静的にリンクした
+ * x86_64 の実行ファイル) を、x86_64 の CPU エミュレータ (QEMU) の上で動かす。x86_64 の端末では、そのまま動かす
+ * (jniLibs/x86_64/libmachorun.so)。arm64 のローダーが Intel Mac 用を渡されると、下の環境変数 (BR_MACHO_X86…) を見て
+ * 自分で QEMU に切り替えるので、macho コマンド・ファイルを開く・FApp のどれからでも同じように動く。
+ * 32bit (i386・PowerPC) の Mac のプログラムは動かせない (古い Objective-C の仕組みで、作って試す道具も無い)。
  */
 final class MachORun {
     static final String LOADER = "libmachorun.so";
+    /** Intel Mac (x86_64) 用のローダー (arm64 の端末の中で、QEMU の上で動かす) */
+    static final String LOADER_X86 = "libmachorun_x86_64.so";
+    private static final String QEMU_X86 = "libqemux8664.so";
 
     static final int CPU_ARM64 = 0x0100000c;
     static final int CPU_X86_64 = 0x01000007;
@@ -33,6 +42,8 @@ final class MachORun {
         final List<String> cpus = new ArrayList<>();
         /** arm64 の実行ファイルの部分があるか */
         boolean arm64Exe;
+        /** Intel Mac (x86_64) の実行ファイル (arm64 の部分は無い) か */
+        boolean x86Exe;
         /** 種類 (実行ファイル・ライブラリなど) */
         String type = "";
         /** 使う Mac の部品 (/usr/lib/libSystem.B.dylib など) */
@@ -72,7 +83,7 @@ final class MachORun {
             if (be == 0xcafebabe || be == 0xcafebabf) {
                 boolean b64 = be == 0xcafebabf;
                 int count = be32(all, 4);
-                long armOff = -1;
+                long armOff = -1, x86Off = -1;
                 for (int i = 0; i < count && i < 16; i++) {
                     int o = 8 + i * (b64 ? 32 : 20);
                     if (o + 20 > all.length) break;
@@ -81,13 +92,18 @@ final class MachORun {
                     in.cpus.add(cpuName(ct, sub));
                     long off = b64 ? ((long) be32(all, o + 8) << 32 | (be32(all, o + 12) & 0xffffffffL)) : (be32(all, o + 8) & 0xffffffffL);
                     if (ct == CPU_ARM64 && sub != 2 && armOff < 0) armOff = off;
+                    if (ct == CPU_X86_64 && x86Off < 0) x86Off = off;
                 }
-                if (armOff < 0) {
-                    in.problem = "arm64 (Apple シリコン) の部分がありません。Intel Mac などの別の CPU 用だけです";
+                // x86_64 の端末では Intel Mac 用を、ほかでは Apple シリコン用を先に使う (どちらも無ければ、ある方)
+                boolean x86First = nativeX86();
+                long use = x86First ? (x86Off >= 0 ? x86Off : armOff) : (armOff >= 0 ? armOff : x86Off);
+                if (use < 0) {
+                    in.problem = "Apple シリコン (arm64) と Intel Mac (x86_64) の部分がありません。ほかの CPU 用だけです";
                     return in;
                 }
+                long armOffUse = use;
                 byte[] h = new byte[1 << 16];
-                r.seek(armOff);
+                r.seek(armOffUse);
                 int got = r.read(h);
                 if (got < 32) {
                     in.problem = "壊れています";
@@ -95,7 +111,7 @@ final class MachORun {
                 }
                 all = h;
                 in.cpus.clear();
-                in.cpus.add(cpuName(CPU_ARM64, 0) + " (ユニバーサルの中)");
+                in.cpus.add(cpuName(le32(all, 4), 0) + " (ユニバーサルの中)");
             }
         } catch (IOException e) {
             in.problem = "読めません: " + e.getMessage();
@@ -104,7 +120,8 @@ final class MachORun {
         int magic = le32(all, 0);
         if (magic == 0xfeedface) {
             if (in.cpus.isEmpty()) in.cpus.add(cpuName(le32(all, 4), 0) + " (32bit)");
-            in.problem = "32bit の古い Mac のプログラムです (動かせません)";
+            in.problem = "32bit の古い Mac のプログラム (Intel の 32bit・PowerPC) です。動かせるのは 64bit "
+                    + "(Apple シリコン・Intel Mac の x86_64) だけです (32bit 用は古い Objective-C の仕組みで、Apple も 2019 年の macOS で動かせなくしました)";
             return in;
         }
         if (magic != 0xfeedfacf) {
@@ -138,16 +155,15 @@ final class MachORun {
             }
             o += cs;
         }
-        if (ct == CPU_X86_64) {
-            in.problem = "Intel Mac (x86_64) 用のプログラムです。この端末で動かせるのは、Apple シリコン (arm64) 用だけです";
-        } else if (ct != CPU_ARM64) {
+        if (ct != CPU_ARM64 && ct != CPU_X86_64) {
             in.problem = "この CPU 用の Mac のプログラムは動かせません";
         } else if (sub == 2) {
             in.problem = "arm64e (Apple のシステムのプログラムの形) です。動かせません";
         } else if (ft != 2) {
             in.problem = in.type + "なので、それだけでは動かせません (動かせるのは実行ファイル)";
         } else {
-            in.arm64Exe = true;
+            if (ct == CPU_X86_64) in.x86Exe = true;
+            else in.arm64Exe = true;
             for (String d : in.dylibs) {
                 if (d.contains("UIKit") || d.contains("SwiftUI")) {
                     in.problem = "iPhone・SwiftUI のアプリです (" + shortName(d) + " を使います)。動かせるのは、コマンドのプログラムと、AppKit の一部を使うアプリだけです";
@@ -212,9 +228,87 @@ final class MachORun {
         return s >= 0 ? d.substring(s + 1) : d;
     }
 
-    /** この端末でローダーが使えるか (arm64 の端末だけ、アプリに入っている) */
+    /** この端末が x86_64 か (それなら Intel Mac 用のローダーが、そのまま動く) */
+    static boolean nativeX86() {
+        return "x86_64".equals(android.os.Build.SUPPORTED_ABIS[0]);
+    }
+
+    /** この端末でローダーが使えるか (arm64 と x86_64 の端末。アプリに入っている) */
     static boolean available(Context c) {
         return new File(c.getApplicationInfo().nativeLibraryDir, LOADER).isFile();
+    }
+
+    /** 調べたプログラムを、この端末で動かせるか */
+    static boolean canRun(Context c, Info in) {
+        if (in.problem != null) return false;
+        if (nativeX86()) return in.x86Exe && available(c);
+        if (in.x86Exe) return x86Ready(c);
+        return in.arm64Exe && available(c);
+    }
+
+    /** arm64 の端末で Intel Mac 用を動かせるか (x86_64 用のローダーと、x86_64 の QEMU がある) */
+    static boolean x86Ready(Context c) {
+        if (nativeX86()) return available(c);
+        return new File(c.getApplicationInfo().nativeLibraryDir, LOADER_X86).isFile() && Emu.toolFile(c, QEMU_X86) != null;
+    }
+
+    /** 動かせないときの理由 (動かせるなら null) */
+    static String whyNot(Context c, Info in) {
+        if (in.problem != null) return in.problem;
+        if (nativeX86()) {
+            return in.x86Exe ? (available(c) ? null : "ローダーが入っていません")
+                    : "Apple シリコン (arm64) 用のプログラムです。この端末 (x86_64) で動かせるのは、Intel Mac (x86_64) 用だけです";
+        }
+        if (in.x86Exe) {
+            if (!new File(c.getApplicationInfo().nativeLibraryDir, LOADER_X86).isFile()) return "この端末では、Intel Mac 用を動かせません (64bit の ARM の端末だけです)";
+            if (Emu.toolFile(c, QEMU_X86) == null) {
+                return "Intel Mac (x86_64) 用を動かすには、x86_64 の CPU エミュレータ (QEMU) が要ります。"
+                        + "追加機能の「CPU エミュレータ」で、PC 用の 64bit (x86_64) を入れてください";
+            }
+            return null;
+        }
+        return available(c) ? null : "この端末の CPU では、Mac のプログラムを動かせません";
+    }
+
+    /**
+     * arm64 のローダーが Intel Mac 用を QEMU の上で動かすための環境変数 (シェルの export の形。先頭は "; ")。
+     * 使えなければ空
+     */
+    static String x86Exports(Context c) {
+        java.util.Map<String, String> m = x86Env(c);
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e : m.entrySet()) {
+            sb.append("; export ").append(e.getKey()).append('=').append(MainActivity.sq(e.getValue()));
+        }
+        return sb.toString();
+    }
+
+    /** 上と同じものを、ProcessBuilder の環境に入れる形で */
+    static java.util.Map<String, String> x86Env(Context c) {
+        java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+        if (nativeX86()) return m;
+        File ld = new File(c.getApplicationInfo().nativeLibraryDir, LOADER_X86);
+        if (!ld.isFile()) return m;
+        m.put("BR_MACHO_X86", ld.getAbsolutePath());
+        File q = Emu.toolFile(c, QEMU_X86);
+        if (q == null) return m;
+        boolean bundled = q.getParentFile() != null
+                && q.getParentFile().getAbsolutePath().equals(c.getApplicationInfo().nativeLibraryDir);
+        m.put("BR_MACHO_X86_Q", String.join(" ", bundled ? java.util.Collections.singletonList(q.getAbsolutePath()) : CpuExtra.command(q)));
+        // QEMU 自身のライブラリ: 追加機能でダウンロードしたもの (CpuPacks) は、その横の lib。ほかは同梱のもの
+        m.put("BR_MACHO_X86_LIB", (CpuPacks.isDownloaded(c, q) ? CpuPacks.libDir(c) : Emu.libDir(c)).getAbsolutePath());
+        return m;
+    }
+
+    /** QEMU 自身のライブラリを広げておく (同梱・CPU エミュレータのものだけ)。UI スレッド以外で呼ぶ */
+    static void prepareX86(Context c) {
+        File q = Emu.toolFile(c, QEMU_X86);
+        if (q == null || nativeX86() || CpuPacks.isDownloaded(c, q)) return;
+        try {
+            Emu.installQemuLibs(c); // 版が同じなら何もしない
+        } catch (IOException ignored) {
+            // 無ければ QEMU が「ライブラリが無い」と出す
+        }
     }
 
     /** 動かすコマンド。Mach-O のファイルは読むだけなので、実行の許しは要らない */

@@ -174,7 +174,11 @@ static size_t make_cie(int pi, uint64_t personality) {
     if (pi) put("zPLR", 5); else put("zR", 3);
     putu(1);       /* code_align */
     put8(0x78);    /* data_align = -8 */
+#if defined(__aarch64__)
     putu(30);      /* 戻り先は x30 */
+#else
+    putu(16);      /* 戻り先は rip (DWARF の 16 番) */
+#endif
     if (pi) {
         putu(1 + 8 + 1 + 1);
         put8(0x00);
@@ -185,7 +189,12 @@ static size_t make_cie(int pi, uint64_t personality) {
         putu(1);
         put8(0x00);
     }
+#if defined(__aarch64__)
     put8(0x0c); putu(31); putu(0); /* 最初: CFA = sp */
+#else
+    put8(0x0c); putu(7); putu(8);  /* 最初: CFA = rsp + 8 (戻り先は CFA - 8) */
+    put_cfa_offset(16, 1);
+#endif
     pad8(start + 4);
     uint32_t len = (uint32_t) (fl - start - 4);
     memcpy(fb + start, &len, 4);
@@ -193,6 +202,63 @@ static size_t make_cie(int pi, uint64_t personality) {
     cie_off[pi] = start;
     return start;
 }
+
+#if !defined(__aarch64__)
+/* Intel Mac の compact unwind の 1 つの関数を、DWARF の命令にする (libunwind の CompactUnwinder と同じ読み方)。
+   レジスタの番号 (Mac): 1 rbx・2 r12・3 r13・4 r14・5 r15・6 rbp → DWARF: 3・12・13・14・15・6 */
+static const int x86_dwarf_reg[7] = {-1, 3, 12, 13, 14, 15, 6};
+
+static void x86_frame(uint32_t enc, uint32_t mode, uint64_t func) {
+    if (mode == 0x01000000) {
+        /* rbp のフレーム: CFA = rbp + 16、戻り先は CFA - 8、rbp は CFA - 16、残したレジスタは rbp - 8×ずれ から */
+        uint32_t off = (enc >> 16) & 0xff, regs = enc & 0x7fff;
+        put8(0x0c); putu(6); putu(16);
+        put_cfa_offset(16, 1);
+        put_cfa_offset(6, 2);
+        for (int i = 0; i < 5; i++, regs >>= 3) {
+            int r = (int) (regs & 7);
+            if (r >= 1 && r <= 6) put_cfa_offset(x86_dwarf_reg[r], 2 + off - (unsigned) i);
+        }
+        return;
+    }
+    /* フレームなし: CFA = rsp + 大きさ */
+    uint32_t size = ((enc >> 16) & 0xff) * 8;
+    if (mode == 0x03000000) {
+        uint32_t at = (enc >> 16) & 0xff, adj = (enc >> 13) & 7;
+        uint32_t v;
+        memcpy(&v, (const void *) (uintptr_t) (func + at), 4);
+        size = v + adj * 8;
+    }
+    uint32_t count = (enc >> 10) & 7, perm = enc & 0x3ff;
+    int pu[6] = {0};
+    switch (count) {
+        case 6: pu[0] = perm / 120; perm -= pu[0] * 120; pu[1] = perm / 24; perm -= pu[1] * 24;
+            pu[2] = perm / 6; perm -= pu[2] * 6; pu[3] = perm / 2; perm -= pu[3] * 2; pu[4] = perm; pu[5] = 0; break;
+        case 5: pu[0] = perm / 120; perm -= pu[0] * 120; pu[1] = perm / 24; perm -= pu[1] * 24;
+            pu[2] = perm / 6; perm -= pu[2] * 6; pu[3] = perm / 2; perm -= pu[3] * 2; pu[4] = perm; break;
+        case 4: pu[0] = perm / 60; perm -= pu[0] * 60; pu[1] = perm / 12; perm -= pu[1] * 12;
+            pu[2] = perm / 3; perm -= pu[2] * 3; pu[3] = perm; break;
+        case 3: pu[0] = perm / 20; perm -= pu[0] * 20; pu[1] = perm / 4; perm -= pu[1] * 4; pu[2] = perm; break;
+        case 2: pu[0] = perm / 5; perm -= pu[0] * 5; pu[1] = perm; break;
+        case 1: pu[0] = perm; break;
+        default: break;
+    }
+    int reg[6] = {0}, used[7] = {0};
+    for (uint32_t i = 0; i < count && i < 6; i++) {
+        int renum = 0;
+        for (int u = 1; u < 7; u++) {
+            if (used[u]) continue;
+            if (renum == pu[i]) { reg[i] = u; used[u] = 1; break; }
+            renum++;
+        }
+    }
+    put8(0x0c); putu(7); putu(size);
+    put_cfa_offset(16, 1);
+    for (uint32_t i = 0; i < count && i < 6; i++) {
+        if (reg[i] >= 1 && reg[i] <= 6) put_cfa_offset(x86_dwarf_reg[reg[i]], 1 + count - i);
+    }
+}
+#endif
 
 struct ufunc { uint32_t off, enc; };
 
@@ -267,6 +333,7 @@ int cxx_register_unwind(uintptr_t base, const uint8_t *ui, uint64_t ui_size, con
         uint32_t enc = fs[i].enc, mode = enc & 0x0f000000;
         uint32_t next = i + 1 < n ? fs[i + 1].off : end_off;
         if (enc == 0 || next <= fs[i].off) continue;
+#if defined(__aarch64__)
         if (mode == 0x03000000) {
             /* もともと DWARF の形: __eh_frame の中の FDE をそのまま登録する */
             uint32_t o = enc & 0x00ffffff;
@@ -277,6 +344,18 @@ int cxx_register_unwind(uintptr_t base, const uint8_t *ui, uint64_t ui_size, con
             continue;
         }
         if (mode != 0x04000000 && mode != 0x02000000) continue;
+#else
+        /* Intel Mac: 1 = rbp のフレーム、2 = スタックの大きさが命令の中に直接、3 = 関数の中の命令から読む、4 = DWARF */
+        if (mode == 0x04000000) {
+            uint32_t o = enc & 0x00ffffff;
+            if (eh && o + 8 <= eh_size) {
+                __unw_add_dynamic_fde((uintptr_t) (eh + o));
+                dwarf++;
+            }
+            continue;
+        }
+        if (mode != 0x01000000 && mode != 0x02000000 && mode != 0x03000000) continue;
+#endif
         int pi = (int) ((enc >> 28) & 3);
         uint64_t pers = 0;
         if (pi) {
@@ -300,6 +379,9 @@ int cxx_register_unwind(uintptr_t base, const uint8_t *ui, uint64_t ui_size, con
         } else {
             putu(0);
         }
+#if !defined(__aarch64__)
+        x86_frame(enc, mode, base + fs[i].off);
+#else
         if (mode == 0x04000000) {
             /* フレームあり: CFA = x29 + 16、x30 と x29 はその下、残しておくレジスタはさらに下 */
             put8(0x0c); putu(29); putu(16);
@@ -322,6 +404,7 @@ int cxx_register_unwind(uintptr_t base, const uint8_t *ui, uint64_t ui_size, con
             /* フレームなし (葉の関数): CFA = sp + 大きさ */
             put8(0x0c); putu(31); putu(16 * ((enc >> 12) & 0xfff));
         }
+#endif
         pad8(start + 4);
         uint32_t len = (uint32_t) (fl - start - 4);
         memcpy(fb + start, &len, 4);
@@ -364,6 +447,7 @@ void *machorun_tlv_get(struct tlv_desc *d) {
  * Mac の決まり: この関数は x0 しか変えてはいけない (x16・x17 は使ってよい)。
  * C の関数を呼ぶ前に、ほかのレジスタ (浮動小数点も全部) を残しておく。
  */
+#if defined(__aarch64__)
 __asm__(
     ".text\n"
     ".p2align 2\n"
@@ -426,6 +510,35 @@ __asm__(
     "  ldp x29, x30, [sp], #16\n"
     "  ret\n"
     ".size machorun_tlv_thunk, .-machorun_tlv_thunk\n");
+#else
+/* Intel Mac: 呼ばれた側は rax しか変えてはいけない。ほかのレジスタ (xmm も) を残して C の関数を呼ぶ */
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".globl machorun_tlv_thunk\n"
+    ".type machorun_tlv_thunk, @function\n"
+    "machorun_tlv_thunk:\n"
+    "  pushq %rbp\n"
+    "  movq %rsp, %rbp\n"
+    "  pushq %rdi\n  pushq %rsi\n  pushq %rdx\n  pushq %rcx\n"
+    "  pushq %r8\n  pushq %r9\n  pushq %r10\n  pushq %r11\n"
+    "  subq $256, %rsp\n"
+    "  movdqu %xmm0, 0(%rsp)\n  movdqu %xmm1, 16(%rsp)\n  movdqu %xmm2, 32(%rsp)\n  movdqu %xmm3, 48(%rsp)\n"
+    "  movdqu %xmm4, 64(%rsp)\n  movdqu %xmm5, 80(%rsp)\n  movdqu %xmm6, 96(%rsp)\n  movdqu %xmm7, 112(%rsp)\n"
+    "  movdqu %xmm8, 128(%rsp)\n  movdqu %xmm9, 144(%rsp)\n  movdqu %xmm10, 160(%rsp)\n  movdqu %xmm11, 176(%rsp)\n"
+    "  movdqu %xmm12, 192(%rsp)\n  movdqu %xmm13, 208(%rsp)\n  movdqu %xmm14, 224(%rsp)\n  movdqu %xmm15, 240(%rsp)\n"
+    "  call machorun_tlv_get\n"
+    "  movdqu 0(%rsp), %xmm0\n  movdqu 16(%rsp), %xmm1\n  movdqu 32(%rsp), %xmm2\n  movdqu 48(%rsp), %xmm3\n"
+    "  movdqu 64(%rsp), %xmm4\n  movdqu 80(%rsp), %xmm5\n  movdqu 96(%rsp), %xmm6\n  movdqu 112(%rsp), %xmm7\n"
+    "  movdqu 128(%rsp), %xmm8\n  movdqu 144(%rsp), %xmm9\n  movdqu 160(%rsp), %xmm10\n  movdqu 176(%rsp), %xmm11\n"
+    "  movdqu 192(%rsp), %xmm12\n  movdqu 208(%rsp), %xmm13\n  movdqu 224(%rsp), %xmm14\n  movdqu 240(%rsp), %xmm15\n"
+    "  addq $256, %rsp\n"
+    "  popq %r11\n  popq %r10\n  popq %r9\n  popq %r8\n"
+    "  popq %rcx\n  popq %rdx\n  popq %rsi\n  popq %rdi\n"
+    "  popq %rbp\n"
+    "  ret\n"
+    ".size machorun_tlv_thunk, .-machorun_tlv_thunk\n");
+#endif
 extern void machorun_tlv_thunk(void);
 static void *tlv_thunk_addr(void) { return (void *) machorun_tlv_thunk; }
 
