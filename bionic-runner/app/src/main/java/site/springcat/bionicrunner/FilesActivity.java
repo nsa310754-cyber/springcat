@@ -141,8 +141,11 @@ public class FilesActivity extends Activity {
             // Windows・Mac の標準のフォルダ (/root/Windows・/root/Mac) を作り、消せないようにする
             StdFolders.ensure(new File(appFiles, "home"));
             try {
-                session.start();
-                ops.setRootStarted(true);
+                // 設定「本物の root の代わりに擬似 root を使う」なら、本物の root は使わない (変更は擬似 root の専用領域へ)
+                if (!PseudoRoot.replacesRoot(this)) {
+                    session.start();
+                    ops.setRootStarted(true);
+                }
             } catch (IOException e) {
                 // シェルを起動できなくても、アプリの権限で読める範囲は表示できる
             }

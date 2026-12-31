@@ -261,6 +261,16 @@ final class ShellRc {
                 + "  fi\n"
                 + "  BR_PSEUDO_ONLY=1 asroot \"${*:-/system/bin/sh}\"\n"
                 + "}\n"
+                // 設定「本物の root の代わりに擬似 root を使う」: su と打っても擬似 root にする
+                + "if [ -n \"$BR_PSEUDO_ONLY\" ] && [ -n \"$BR_PSEUDO_DIR\" ]; then\n"
+                + "su() {\n"
+                + "  case \"$1\" in\n"
+                + "    -c) shift; psu \"$*\";;\n"
+                + "    ''|-|root|-l|--login) psu;;\n"
+                + "    *) echo '擬似 root にしているので、ほかの利用者にはなれません (設定 →「擬似 root」)' >&2; return 1;;\n"
+                + "  esac\n"
+                + "}\n"
+                + "fi\n"
                 // PowerShell (「追加機能」から入れる Linux 版の PowerShell 7)。本体は files/powershell/pwsh.sh
                 + "pwsh() {\n"
                 + "  if [ -z \"$BR_PWSH\" ] || [ ! -f \"$BR_PWSH\" ]; then\n"

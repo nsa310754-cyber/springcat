@@ -121,6 +121,7 @@ final class LinuxPaths {
         // 擬似 root: /root/Androidsysfile の中への書き込みを専用領域へ入れる
         File pr = PseudoRoot.ensure(c);
         if (pr != null) m.put("BR_PSEUDO_DIR", canonical(pr));
+        if (pr != null && PseudoRoot.replacesRoot(c)) m.put("BR_PSEUDO_ONLY", "1");
         return m;
     }
 
@@ -146,14 +147,17 @@ final class LinuxPaths {
 
     private static String pseudoExport(Context c) {
         File pr = PseudoRoot.ensure(c);
-        return pr != null ? "; export BR_PSEUDO_DIR=" + MainActivity.sq(canonical(pr)) : "; unset BR_PSEUDO_DIR";
+        if (pr == null) return "; unset BR_PSEUDO_DIR BR_PSEUDO_ONLY";
+        // 本物の root の代わりに擬似 root を使う設定なら、sudo・asroot・su も擬似 root にする
+        return "; export BR_PSEUDO_DIR=" + MainActivity.sq(canonical(pr))
+                + (PseudoRoot.replacesRoot(c) ? "; export BR_PSEUDO_ONLY=1" : "; unset BR_PSEUDO_ONLY");
     }
 
     /** シェルの環境 (1 行)。オンなら補助ライブラリを読み込ませる。オフなら外す */
     static String shellExports(Context c) {
         String lib = new File(c.getApplicationInfo().nativeLibraryDir, "libbrpath.so").getAbsolutePath();
         if (!on(c) || !new File(lib).isFile()) {
-            return "unset BR_ROOT_DIR BR_OPT_DIR BR_EMU_ROOT BR_FHS_DIR BR_MAC_DIR BR_PSEUDO_DIR BR_PSEUDO_ALL; [ \"$LD_PRELOAD\" = " + MainActivity.sq(lib)
+            return "unset BR_ROOT_DIR BR_OPT_DIR BR_EMU_ROOT BR_FHS_DIR BR_MAC_DIR BR_PSEUDO_DIR BR_PSEUDO_ALL BR_PSEUDO_ONLY; [ \"$LD_PRELOAD\" = " + MainActivity.sq(lib)
                     + " ] && unset LD_PRELOAD";
         }
         prepare(c);

@@ -250,6 +250,34 @@ public class SettingsActivity extends Activity {
         return box;
     }
 
+    /** 「本物の root の代わりに擬似 root を使う」 */
+    private View rootAsPseudoSwitch() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(10), 0, 0);
+        final Switch sw = new Switch(this);
+        sw.setText("本物の root の代わりに擬似 root を使う");
+        sw.setTextColor(0xFFE5E7EB);
+        sw.setTextSize(14);
+        sw.setChecked(Prefs.rootAsPseudo(this));
+        sw.setOnCheckedChangeListener((v, on) -> {
+            Prefs.setRootAsPseudo(this, on);
+            if (on && !Prefs.pseudoRoot(this)) toast("使うには、上の「擬似 root を使う」もオンにしてください");
+            else toast(on ? "新しいコマンドプロンプト・エクスプローラーから、root の代わりに擬似 root を使います"
+                    : "新しいコマンドプロンプト・エクスプローラーから、本物の root (あれば) を使います");
+        });
+        box.addView(sw);
+        TextView note = body("本物の root がある端末でも、このアプリの中では root を使わず、擬似 root にします。"
+                + "/su・sudo・asroot・su・root モードのコマンドプロンプト (@ になります)・エクスプローラーでの書き込みが、"
+                + "すべて擬似 root の専用領域に入るので、本物の Android のファイルを誤って壊すことがありません。\n"
+                + "APK のインストールなど、アプリが裏で使う root の機能はそのままです。"
+                + "上の「擬似 root を使う」と、下の「/root と /opt」がオンのときだけ働きます");
+        note.setTextSize(12);
+        note.setTextColor(0x99FFFFFF);
+        box.addView(note);
+        return box;
+    }
+
     private LinearLayout pseudoApps;
 
     /** 擬似 root を許可するアプリの一覧と、追加・外すボタン */
@@ -561,6 +589,7 @@ public class SettingsActivity extends Activity {
         LinearLayout col = column();
         col.addView(heading("擬似 root (root が無い端末用)"));
         col.addView(pseudoRootSwitch());
+        col.addView(rootAsPseudoSwitch());
         col.addView(pseudoAppsBox());
         col.addView(heading("バッテリー最適化モード"));
         powerText = body("");

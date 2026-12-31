@@ -939,7 +939,9 @@ public class MainActivity extends Activity {
         }
 
         s.setNoRoot(noRoot);
-        final boolean pseudo = Prefs.shellPseudo(this) && Prefs.pseudoRoot(this) && LinuxPaths.on(this);
+        // 擬似 root モード (/psu)。設定「本物の root の代わりに擬似 root を使う」なら、root モードも擬似 root にする
+        final boolean pseudo = (Prefs.shellPseudo(this) && Prefs.pseudoRoot(this) && LinuxPaths.on(this))
+                || (!noRoot && PseudoRoot.replacesRoot(this));
         s.setPseudo(pseudo);
         // 設定で /tmp を実行禁止にしていれば、裏で (root で) マウントしておく (linux と打つまでに済む)
         if (TmpNoexec.on(this)) {
@@ -1263,6 +1265,12 @@ public class MainActivity extends Activity {
             return;
         }
         if (line.trim().equals("/su")) {
+            if (PseudoRoot.replacesRoot(this)) {
+                // 設定「本物の root の代わりに擬似 root を使う」
+                note("設定で、本物の root の代わりに擬似 root を使うようにしています。");
+                switchPseudo();
+                return;
+            }
             switchMode(true);
             return;
         }

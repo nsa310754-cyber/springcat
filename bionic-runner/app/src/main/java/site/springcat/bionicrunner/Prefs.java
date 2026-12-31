@@ -46,6 +46,15 @@ final class Prefs {
         sp(c).edit().putBoolean("pseudo_root", on).apply();
     }
 
+    /** 本物の root の代わりに擬似 root を使う (本物の root があっても、su・sudo・/su・エクスプローラーを擬似 root に) */
+    static boolean rootAsPseudo(Context c) {
+        return sp(c).getBoolean("root_as_pseudo", false);
+    }
+
+    static void setRootAsPseudo(Context c, boolean on) {
+        sp(c).edit().putBoolean("root_as_pseudo", on).apply();
+    }
+
     /** 擬似 root を許可したアプリ (パッケージ名) */
     static java.util.Set<String> pseudoRootApps(Context c) {
         return new java.util.TreeSet<>(sp(c).getStringSet("pseudo_root_apps", java.util.Collections.emptySet()));

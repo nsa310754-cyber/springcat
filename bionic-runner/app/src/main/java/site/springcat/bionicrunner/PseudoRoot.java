@@ -27,6 +27,11 @@ final class PseudoRoot {
         return Prefs.pseudoRoot(c);
     }
 
+    /** 本物の root の代わりに擬似 root を使うか (設定。擬似 root と「/root と /opt」もオンのときだけ働く) */
+    static boolean replacesRoot(Context c) {
+        return Prefs.pseudoRoot(c) && Prefs.rootAsPseudo(c) && LinuxPaths.on(c);
+    }
+
     /** 内部ストレージの root フォルダ (ファイルアプリからも見える)。内部ストレージが無ければ null */
     static File storageRoot() {
         File sd = android.os.Environment.getExternalStorageDirectory();
