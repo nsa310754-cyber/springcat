@@ -122,6 +122,7 @@ final class LinuxPaths {
         File pr = PseudoRoot.ensure(c);
         if (pr != null) m.put("BR_PSEUDO_DIR", canonical(pr));
         if (pr != null && PseudoRoot.replacesRoot(c)) m.put("BR_PSEUDO_ONLY", "1");
+        if (pr != null && Prefs.pseudoForSu(c)) m.put("BR_PSEUDO_SU", "1");
         return m;
     }
 
@@ -147,17 +148,19 @@ final class LinuxPaths {
 
     private static String pseudoExport(Context c) {
         File pr = PseudoRoot.ensure(c);
-        if (pr == null) return "; unset BR_PSEUDO_DIR BR_PSEUDO_ONLY";
+        if (pr == null) return "; unset BR_PSEUDO_DIR BR_PSEUDO_ONLY BR_PSEUDO_SU";
         // 本物の root の代わりに擬似 root を使う設定なら、sudo・asroot・su も擬似 root にする
         return "; export BR_PSEUDO_DIR=" + MainActivity.sq(canonical(pr))
-                + (PseudoRoot.replacesRoot(c) ? "; export BR_PSEUDO_ONLY=1" : "; unset BR_PSEUDO_ONLY");
+                + (PseudoRoot.replacesRoot(c) ? "; export BR_PSEUDO_ONLY=1" : "; unset BR_PSEUDO_ONLY")
+                // プログラムが su を呼んだら擬似 root を渡す (補助ライブラリが見る)
+                + (Prefs.pseudoForSu(c) ? "; export BR_PSEUDO_SU=1" : "; unset BR_PSEUDO_SU");
     }
 
     /** シェルの環境 (1 行)。オンなら補助ライブラリを読み込ませる。オフなら外す */
     static String shellExports(Context c) {
         String lib = new File(c.getApplicationInfo().nativeLibraryDir, "libbrpath.so").getAbsolutePath();
         if (!on(c) || !new File(lib).isFile()) {
-            return "unset BR_ROOT_DIR BR_OPT_DIR BR_EMU_ROOT BR_FHS_DIR BR_MAC_DIR BR_PSEUDO_DIR BR_PSEUDO_ALL BR_PSEUDO_ONLY; [ \"$LD_PRELOAD\" = " + MainActivity.sq(lib)
+            return "unset BR_ROOT_DIR BR_OPT_DIR BR_EMU_ROOT BR_FHS_DIR BR_MAC_DIR BR_PSEUDO_DIR BR_PSEUDO_ALL BR_PSEUDO_ONLY BR_PSEUDO_SU; [ \"$LD_PRELOAD\" = " + MainActivity.sq(lib)
                     + " ] && unset LD_PRELOAD";
         }
         prepare(c);

@@ -64,6 +64,10 @@ final class ApkCheck {
         /** root の記述 ({@link #rootScan})。それぞれ「場所: 見つかった文字」 */
         final List<String> rootUse = new ArrayList<>(), rootExploit = new ArrayList<>(), rootCheck = new ArrayList<>(),
                 remount = new ArrayList<>();
+        /** Bionic Runner の擬似 root を求める記述 (PSEUDO_SU のインテント) */
+        final List<String> pseudoUse = new ArrayList<>();
+        /** 同じパッケージ名のアプリに、もう擬似 root を許可している */
+        boolean pseudoAllowed;
     }
 
     /** 注意が必要な権限と、その説明 */
@@ -205,6 +209,15 @@ final class ApkCheck {
             if (!info.rootExploit.isEmpty()) add(s, 50, "root を取る攻撃 (Android の脆弱性を突く) の記述: " + first(info.rootExploit));
             if (!info.rootUse.isEmpty()) add(s, 30, "root 権限を使う (su でコマンドを動かす) 記述: " + first(info.rootUse));
             if (!info.remount.isEmpty()) add(s, 20, "システムの領域を書き込めるようにする (remount) 記述: " + first(info.remount));
+            // Bionic Runner の擬似 root
+            if (!info.pseudoUse.isEmpty()) {
+                add(s, 25, "Bionic Runner の擬似 root を求める記述 (許可すると、このアプリが Bionic Runner の権限 "
+                        + "(全ファイルへのアクセス・Bionic Runner の中のファイル・設定) でコマンドを動かせる): " + first(info.pseudoUse));
+            }
+            if (info.pseudoAllowed) {
+                add(s, 15, "同じパッケージ名のアプリに、もう擬似 root を許可している (入れると、確認なしで擬似 root を使える。"
+                        + "偽物なら設定 →「擬似 root」から外してください)");
+            }
             if (info.rootUse.isEmpty() && info.rootExploit.isEmpty() && !info.rootCheck.isEmpty()) {
                 add(s, 5, "root の有無を調べる記述 (銀行・ゲームのアプリにもあり、使うとは限らない): " + first(info.rootCheck));
             }
@@ -372,6 +385,8 @@ final class ApkCheck {
             "towelroot", "rageagainstthecage", "zergRush", "GingerBreak", "psneuter", "mempodroid", "framaroot", "kingroot", "KingoRoot"};
     /** システムの領域を書き込めるようにする */
     static final String[] REMOUNT = {"remount,rw", "-o rw,remount", "mount -o rw"};
+    /** Bionic Runner の擬似 root を求める (PseudoSuActivity のインテント) */
+    static final String[] PSEUDO_USE = {"site.springcat.bionicrunner.action.PSEUDO_SU", "site.springcat.bionicrunner.PseudoSuActivity"};
     /** root の有無を調べるだけ (銀行アプリなどにもある) */
     static final String[] ROOT_CHECK = {"/system/xbin/su", "/system/bin/su", "/sbin/su", "/su/bin/su", "com.topjohnwu.magisk",
             "eu.chainfire.supersu", "com.noshufou.android.su", "com.koushikdutta.superuser", "Superuser.apk", "com/scottyab/rootbeer"};
@@ -381,9 +396,9 @@ final class ApkCheck {
      * 端末の中だけで調べる。大きすぎる部分は先頭から上限までにする
      */
     static void rootScan(File apk, Info info) {
-        String[][] groups = {ROOT_USE, ROOT_EXPLOIT, REMOUNT, ROOT_CHECK};
+        String[][] groups = {ROOT_USE, ROOT_EXPLOIT, REMOUNT, ROOT_CHECK, PSEUDO_USE};
         @SuppressWarnings("unchecked")
-        List<String>[] outs = new List[]{info.rootUse, info.rootExploit, info.remount, info.rootCheck};
+        List<String>[] outs = new List[]{info.rootUse, info.rootExploit, info.remount, info.rootCheck, info.pseudoUse};
         int maxLen = 0;
         for (String[] g : groups) for (String k : g) maxLen = Math.max(maxLen, k.length());
         long total = 0;

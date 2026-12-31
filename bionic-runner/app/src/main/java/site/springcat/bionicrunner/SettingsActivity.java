@@ -250,6 +250,32 @@ public class SettingsActivity extends Activity {
         return box;
     }
 
+    /** 「プログラムが root を求めたら擬似 root を渡す」 */
+    private View pseudoForSuSwitch() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(10), 0, 0);
+        final Switch sw = new Switch(this);
+        sw.setText("プログラムが root を求めたら、擬似 root を渡す");
+        sw.setTextColor(0xFFE5E7EB);
+        sw.setTextSize(14);
+        sw.setChecked(Prefs.pseudoForSu(this));
+        sw.setOnCheckedChangeListener((v, on) -> {
+            Prefs.setPseudoForSu(this, on);
+            toast("新しいコマンドプロンプトから効きます");
+        });
+        box.addView(sw);
+        TextView note = body("Bionic Runner の中で動くプログラム (スクリプト・Linux のプログラム・AI に作らせたものなど) が、"
+                + "root を求めて su (su -c コマンド など) を呼んだときに、本物の root の代わりに擬似 root で動かします。"
+                + "本物の su がある端末では、本物を使います (上の「本物の root の代わりに擬似 root を使う」がオンなら、いつも擬似 root)。\n"
+                + "ほかのアプリ (インストールしたアプリ) が自分で su を呼んだときは、Android の仕組みで置き換えられません。"
+                + "そのアプリには、下の「擬似 root を許可するアプリ」で許可してください (アプリが Bionic Runner の擬似 root に対応している必要があります)");
+        note.setTextSize(12);
+        note.setTextColor(0x99FFFFFF);
+        box.addView(note);
+        return box;
+    }
+
     /** 「本物の root の代わりに擬似 root を使う」 */
     private View rootAsPseudoSwitch() {
         LinearLayout box = new LinearLayout(this);
@@ -590,6 +616,7 @@ public class SettingsActivity extends Activity {
         col.addView(heading("擬似 root (root が無い端末用)"));
         col.addView(pseudoRootSwitch());
         col.addView(rootAsPseudoSwitch());
+        col.addView(pseudoForSuSwitch());
         col.addView(pseudoAppsBox());
         col.addView(heading("バッテリー最適化モード"));
         powerText = body("");

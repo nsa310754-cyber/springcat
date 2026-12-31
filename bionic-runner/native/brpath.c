@@ -1010,6 +1010,108 @@ static int on_storage(const char *m) {
 #endif
 
 /*
+ * su を「擬似 root」で動かす。Bionic Runner の中で動くプログラム (スクリプト・Linux のプログラムなど) が
+ * root を求めて su を実行したときに、本物の root の代わりに擬似 root (proot で uid 0 に見せる。変更は
+ * 擬似 root の専用領域に入り、本物の Android のファイルは変わらない) を渡す。
+ * 働くのは、設定の「擬似 root」がオン (BR_PSEUDO_DIR がある) で、「プログラムが root を求めたら擬似 root を渡す」
+ * (BR_PSEUDO_SU=1) か「本物の root の代わりに擬似 root を使う」(BR_PSEUDO_ONLY=1) がオンのときだけ。
+ *   - 設定「本物の root の代わりに擬似 root を使う」(BR_PSEUDO_ONLY=1): いつも擬似 root
+ *   - そうでなければ: 本物の su が無い (実行できない) ときだけ擬似 root
+ * su の引数: su / su - / su root / su 0 / su -c コマンド / su root -c コマンド / -m -p -mm など。
+ * ほかの利用者を指定したときは断る。返り値: 扱わなかったら -2
+ */
+static int su_name(const char *p) {
+    const char *b = p;
+    for (const char *t = p; *t; t++) if (*t == '/') b = t + 1;
+    return b[0] == 's' && b[1] == 'u' && b[2] == 0;
+}
+static int starts(const char *s, const char *pre) {
+    while (*pre && *s == *pre) { s++; pre++; }
+    return !*pre;
+}
+static int seq(const char *a, const char *b) {
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+static L pseudo_su(const char *p, char *const argv[], char *const envp[], fn6 real) {
+    run_load();
+    if (!ready) brpath_load();
+    if (!pseudo_len || !native_len) return -2;
+    static L (*raccess)(const char *, L);
+    if (!raccess) raccess = (L (*)(const char *, L)) next("access");
+    if (!raccess) return -2;
+    const char *only = getenv("BR_PSEUDO_ONLY"), *want = getenv("BR_PSEUDO_SU");
+    if (!(only && only[0] == '1') && !(want && want[0] == '1')) return -2; /* 設定でオフ */
+    if (!(only && only[0] == '1')) {
+        /* 本物の su がどこかにあれば、本物を使う (PATH の順に探している途中のこともあるので、ここでは扱わない) */
+        static const char *const real_su[] = {"/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su",
+                                              "/debug_ramdisk/su", "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su", NULL};
+        for (int i = 0; real_su[i]; i++) if (raccess(real_su[i], 0) == 0) return -2;
+    }
+    char prb[MAXP], ldr[MAXP], ldr32[MAXP], cwd[MAXP];
+    static char *(*rgetcwd)(char *, size_t);
+    if (!rgetcwd) rgetcwd = (char *(*)(char *, size_t)) next("getcwd");
+    if (!join2(prb, native_dir, native_len, "/libproot.so") || raccess(prb, 0) != 0 || !rgetcwd || !rgetcwd(cwd, sizeof cwd))
+        return -2;
+    /* 引数を読む */
+    const char *cmd = NULL;
+    int argc = 0;
+    while (argv && argv[argc] && argc < 4000) argc++;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (seq(a, "-c") || seq(a, "--command")) { if (i + 1 < argc) cmd = argv[++i]; continue; }
+        if (seq(a, "-s") || seq(a, "--shell")) { i++; continue; }
+        if (seq(a, "-") || seq(a, "-l") || seq(a, "--login") || seq(a, "-p") || seq(a, "-m") || seq(a, "--preserve-environment")
+                || seq(a, "-mm") || seq(a, "-M") || seq(a, "--mount-master") || seq(a, "root") || seq(a, "0") || seq(a, "--")) continue;
+        if (a[0] == '-') continue; /* 知らない印は無視する */
+        say(p, "擬似 root では、root 以外の利用者にはなれません");
+        int *ep = errno_ptr();
+        if (ep) *ep = 1; /* EPERM */
+        return -1;
+    }
+    /* 環境: proot が使うローダと一時の場所、擬似 root をすべての場所に効かせる印 */
+    static char *out[4100];
+    static char e_ldr[MAXP + 16], e_ldr32[MAXP + 20], e_tmp[MAXP + 16];
+    int k = 0, have_tmp = 0;
+    if (!join2(ldr, native_dir, native_len, "/libproot-loader.so")) return -2;
+    scpy(e_ldr, "PROOT_LOADER=", 13); scpy(e_ldr + 13, ldr, slen(ldr));
+    out[k++] = e_ldr;
+    if (join2(ldr32, native_dir, native_len, "/libproot-loader32.so") && raccess(ldr32, 0) == 0) {
+        scpy(e_ldr32, "PROOT_LOADER_32=", 16); scpy(e_ldr32 + 16, ldr32, slen(ldr32));
+        out[k++] = e_ldr32;
+    }
+    static char e_all[] = "BR_PSEUDO_ALL=1";
+    out[k++] = e_all;
+    for (int i = 0; envp && envp[i] && k < 4096; i++) {
+        const char *e = envp[i];
+        if (starts(e, "PROOT_LOADER=") || starts(e, "PROOT_LOADER_32=") || starts(e, "BR_PSEUDO_ALL=")) continue;
+        if (starts(e, "PROOT_TMP_DIR=")) have_tmp = 1;
+        out[k++] = envp[i];
+    }
+    if (!have_tmp) {
+        const char *t = getenv("TMPDIR");
+        if (t && t[0] == '/' && slen(t) < MAXP) {
+            scpy(e_tmp, "PROOT_TMP_DIR=", 14); scpy(e_tmp + 14, t, slen(t));
+            out[k++] = e_tmp;
+        }
+    }
+    out[k] = NULL;
+    const char *nv[12];
+    (void) argc;
+    int j = 0;
+    nv[j++] = prb;
+    nv[j++] = "-0";
+    nv[j++] = "--kill-on-exit";
+    nv[j++] = "-w";
+    nv[j++] = cwd;
+    nv[j++] = "/system/bin/sh";
+    if (cmd) { nv[j++] = "-c"; nv[j++] = cmd; }
+    nv[j] = NULL;
+    say("su", "(擬似 root で実行します。変更は専用領域に入り、本物の Android のファイルは変わりません)");
+    return real((L) prb, (L) nv, (L) out, 0, 0, 0);
+}
+
+/*
  * execve: 場所を直して実行する。失敗したら (Android 10 からは、アプリの作業領域のファイルを直接は
  * 実行できない。./a.out や ./run.sh がそれで断られる)、ファイルの中身を見て、動かせる形で実行し直す:
  *   - スクリプト (#!): 1 行目の処理系に読み込ませる。処理系が Linux の場所 (#!/bin/bash・#!/usr/bin/env python3 など。
@@ -1023,6 +1125,11 @@ static int on_storage(const char *m) {
  */
 L execve(const char *p, char *const argv[], char *const envp[], L d, L e, L f) {
     char buf[MAXP]; NEXT(execve);
+    /* root を求める su: 擬似 root を渡す (設定でオンのときだけ) */
+    if (p && su_name(p)) {
+        L s = pseudo_su(p, argv, envp, real);
+        if (s != -2) return s;
+    }
     const char *m = map(p, buf);
     L r = real((L) m, (L) argv, (L) envp, d, e, f);
     int *ep = errno_ptr();

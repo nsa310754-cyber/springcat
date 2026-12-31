@@ -55,6 +55,15 @@ final class Prefs {
         sp(c).edit().putBoolean("root_as_pseudo", on).apply();
     }
 
+    /** Bionic Runner の中のプログラムが root を求めて su を呼んだら、擬似 root を渡す */
+    static boolean pseudoForSu(Context c) {
+        return sp(c).getBoolean("pseudo_for_su", true);
+    }
+
+    static void setPseudoForSu(Context c, boolean on) {
+        sp(c).edit().putBoolean("pseudo_for_su", on).apply();
+    }
+
     /** 擬似 root を許可したアプリ (パッケージ名) */
     static java.util.Set<String> pseudoRootApps(Context c) {
         return new java.util.TreeSet<>(sp(c).getStringSet("pseudo_root_apps", java.util.Collections.emptySet()));
