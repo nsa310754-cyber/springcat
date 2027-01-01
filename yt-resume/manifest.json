@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube エラーから続き再生",
+  "version": "1.0.0",
+  "description": "YouTube で「オーディオ レンダラーでエラーが発生しました」などが出たら自動でリロードし、見ていた所の続きから再生します。",
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "permissions": ["storage"],
+  "action": { "default_popup": "popup.html", "default_title": "YouTube エラーから続き再生" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://music.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
