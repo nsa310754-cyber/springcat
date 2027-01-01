@@ -1074,6 +1074,14 @@ public class MainActivity extends Activity {
         Wine.updatePatches(app);
         // Intel Mac のプログラム (macho) を QEMU の上で動かすときに、QEMU が使うライブラリ
         MachORun.prepareX86(app);
+        // amd64 の環境 (コマンドプロンプトの amd64・EXE を作る道具) が使う QEMU を広げておく (無いと起動できない)
+        if (Amd64.rootfs(app).isDirectory()) {
+            try {
+                Amd64.ensureQemu(app);
+            } catch (IOException ignored) {
+                // 使うときに理由を出す
+            }
+        }
         loadBundledLibs(app);
         Emu.rewriteWrappers(app);
         Box64.linkLoader(app);

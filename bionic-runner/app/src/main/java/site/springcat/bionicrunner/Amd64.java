@@ -129,6 +129,11 @@ final class Amd64 {
 
     /** 中で command (シェルの 1 行) を動かし、出力を返す (確認用) */
     static String run(Context c, String command, int timeoutSec) {
+        try {
+            ensureQemu(c);
+        } catch (IOException e) {
+            return "起動できませんでした: " + e.getMessage() + "\n";
+        }
         List<String> argv = argv(c, Arrays.asList("/bin/sh", "-c", command));
         ProcessBuilder pb = new ProcessBuilder(argv).redirectErrorStream(true).directory(dir(c));
         env(c, pb.environment());
@@ -163,6 +168,26 @@ final class Amd64 {
         synchronized (out) {
             return out.toString();
         }
+    }
+
+    /**
+     * QEMU (x86_64 用) が広げてあるようにする。amd64 の環境を入れたあとで、QEMU がアプリの中の別の場所へ移った
+     * (1.95〜 は追加機能の「よく使う CPU」) ときや、その追加機能を外したとき・アプリを新しくしたときに、
+     * 決まった場所にファイルが無く「unable to open file …/libqemux8664.so」で止まっていたため、使う直前に確かめる。
+     * UI スレッド以外で呼ぶ。広げられなければ IOException
+     */
+    static synchronized void ensureQemu(Context c) throws IOException {
+        File f = Emu.toolFile(c, QEMU);
+        boolean bundled = f != null && CpuExtra.tool(c, QEMU) == null;
+        if (f != null && (bundled || !CpuExtra.outdated(c, CpuExtra.USER))) {
+            Emu.installQemuLibs(c); // 版が同じなら何もしない
+            return;
+        }
+        if (!CpuExtra.available(c, CpuExtra.USER)) {
+            if (f != null) return;
+            throw new IOException("x86_64 の CPU エミュレータ (QEMU) がありません (追加機能の「よく使う CPU (QEMU)」を入れてください)");
+        }
+        CpuExtra.install(c, CpuExtra.USER);
     }
 
     /**
