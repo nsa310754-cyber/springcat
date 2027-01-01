@@ -196,6 +196,8 @@ cp "$WORK/sprcrt1-32.o" "$Z/spr32/sprcrt1.o"
 cp "$SRC/COPYING" "$Z/TCC-COPYING.txt"
 rm -f "$ASSETS/arm64-v8a.zip"
 (cd "$Z" && zip -q -r -X "$ASSETS/arm64-v8a.zip" .)
+# bionic 用のヘッダと起動用の部品 (Termux の ndk-sysroot) も入れる (端末で通信しなくても作れるように)
+sh "$HERE/pack-mkexe-bionic.sh"
 # 版の印 (アプリはこれが変わったときだけ展開し直す)
 echo "tcc $COMMIT + spr64 $(cat "$HERE/spr/spr64-gen.c" "$HERE/spr/spr64-link.c" "$HERE/spr/sprcrt1.c" | sha256sum | cut -c1-12)" \
     "+ spr32 $(cat "$HERE/spr/spr32-gen.c" "$HERE/spr/spr32-link.c" "$HERE/spr/spr32-rt.c" "$HERE/spr/patch-tcc.py" | sha256sum | cut -c1-12)" \

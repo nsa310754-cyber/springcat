@@ -41,14 +41,15 @@ for abi in $ABIS; do
         x86) host=i686-linux-android; target=android-x86 ;;
     esac
     P=$WORK/prefix-$abi
-    # OpenSSL (暗号と TLS)。ライブラリだけを作る。API 30 で作る (curl と同じ。静的リンクなので古い Android でも動く)。
+    # OpenSSL (暗号と TLS)。ライブラリだけを作る。API 24 で作る (アプリの minSdk と同じ。wget は Android の libc を
+    # 動的にリンクするので、古い Android でも動くように)。
     # 小さくするため、wget が使わない古い暗号・機能 (SSL3・DTLS・QUIC・CMS など) は外す
     if [ ! -f "$P/lib/libssl.a" ]; then
         rm -rf "$WORK/openssl-$abi"
         mkdir -p "$WORK/openssl-$abi"
         tar -xzf "$WORK/openssl-$OPENSSL.tar.gz" -C "$WORK/openssl-$abi" --strip-components=1
         (cd "$WORK/openssl-$abi" \
-            && ./Configure $target -D__ANDROID_API__=30 no-shared no-tests no-docs no-module no-engine \
+            && ./Configure $target -D__ANDROID_API__=24 no-shared no-tests no-docs no-module no-engine \
                 no-legacy no-comp no-ssl3 no-dtls no-srp no-gost no-sm2 no-sm3 no-sm4 \
                 no-idea no-seed no-rc2 no-rc4 no-rc5 no-md4 no-mdc2 no-whirlpool no-bf no-cast no-camellia \
                 no-aria no-cmp no-cms no-ts no-quic -ffunction-sections -fdata-sections \
@@ -59,13 +60,15 @@ for abi in $ABIS; do
     fi
     # wget。外部のライブラリが要る機能 (国際化ドメイン名・PSL・正規表現・圧縮・メッセージの翻訳・古い NTLM 認証) は外す。
     # max-page-size=16384: メモリの単位が 16KB の端末でも起動できるようにする (curl と同じ)
+    # -static は付けない: 静的にリンクすると Android の名前解決 (netd の DNS の窓口) が使えず、
+    # どのサーバーも「名前を解決できない」になるため (OpenSSL は中に入れる)
     rm -rf "$WORK/wget-$abi"
     mkdir -p "$WORK/wget-$abi"
     tar -xzf "$WORK/wget-$WGET.tar.gz" -C "$WORK/wget-$abi" --strip-components=1
     (cd "$WORK/wget-$abi" \
-        && CC=${host}30-clang AR=llvm-ar RANLIB=llvm-ranlib \
+        && CC=${host}24-clang AR=llvm-ar RANLIB=llvm-ranlib \
            CFLAGS="-O2 -ffunction-sections -fdata-sections" CPPFLAGS="-I$P/include" \
-           LDFLAGS="-L$P/lib -static -Wl,--gc-sections -Wl,--build-id=none -Wl,-z,max-page-size=16384" LIBS="-ldl" \
+           LDFLAGS="-L$P/lib -Wl,--gc-sections -Wl,--build-id=none -Wl,-z,max-page-size=16384" LIBS="-ldl" \
            OPENSSL_CFLAGS="-I$P/include" OPENSSL_LIBS="-L$P/lib -lssl -lcrypto" \
            ./configure --host=$host --with-ssl=openssl --without-libpsl --without-libidn --without-libuuid \
                --without-zlib --without-metalink --without-cares --disable-pcre --disable-pcre2 --disable-nls \

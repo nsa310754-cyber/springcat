@@ -153,6 +153,17 @@ get_deb() {
 
 setup_bionic() {
     local d=$MKEXE_HOME/bionic x list
+    # アプリに同梱したもの (native/pack-mkexe-bionic.sh で、この関数と同じように作ったもの) があれば、それを使う。
+    # 通信できなくても作れる
+    if [ -n "$SUPPORT" ] && [ -f "$SUPPORT/bionic-sysroot/VERSION" ] && [ -d "$SUPPORT/bionic-sysroot/sysroot/include" ]; then
+        say "bionic 用のヘッダと起動用の部品を用意します (アプリに同梱の $(cat "$SUPPORT/bionic-sysroot/VERSION"))"
+        rm -rf -- "$d.new"
+        cp -r "$SUPPORT/bionic-sysroot" "$d.new" || die "同梱の bionic 用の部品を写せませんでした"
+        rm -rf -- "$d"
+        mv "$d.new" "$d"
+        say "bionic 用の準備ができました"
+        return 0
+    fi
     say "bionic 用のヘッダと起動用の部品を用意します (Termux の ndk-sysroot、約 2MB)"
     mkdir -p "$WORKTMP"
     list=$WORKTMP/termux-Packages

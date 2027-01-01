@@ -1,7 +1,9 @@
 #!/bin/sh
 # curl を Android NDK で 4 種類の CPU 向けにビルドし、app/src/main/jniLibs へ libcurl.so という
 # 名前で置く。中身は実行ファイル (名前が lib〜.so なのは ptyrun と同じ理由。ライブラリではない)。
-# HTTPS には mbedTLS を使い、どちらも静的リンクするので、ほかのライブラリは要らない。
+# HTTPS には mbedTLS を使い、mbedTLS と zlib は中に入れる (静的リンク)。Android の libc だけは動的にリンクする:
+# 静的にリンクすると、Android の名前解決 (netd の DNS の窓口。libnetd_client を libc が読み込んで使う) が
+# 使えず、どのサーバーも「Could not resolve host」になるため。
 # 証明書は Android が持っている信頼できる認証局の一覧 (/system/etc/security/cacerts) を使う。
 # ビルド結果はリポジトリに入れてあるので、版を上げるときだけ実行すればよい。
 #   使い方: ANDROID_NDK_HOME=/path/to/ndk native/build-curl.sh
@@ -38,8 +40,8 @@ for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:arm-linux-androideabi \
     P=$WORK/prefix-$abi
     # zlib は NDK の静的ライブラリを使う (指定しないと共有ライブラリを選んで、静的リンクに失敗する)
     ZLIB=$SYSROOT/usr/lib/${pair##*:}/libz.a
-    # API 30 で作る (bash と同じ)。静的リンクなので、古い Android でも動く
-    COMMON="-DCMAKE_TOOLCHAIN_FILE=$TOOLCHAIN -DANDROID_ABI=$abi -DANDROID_PLATFORM=30
+    # API 24 で作る (アプリの minSdk と同じ。libc を動的にリンクするので、古い Android でも動くように)
+    COMMON="-DCMAKE_TOOLCHAIN_FILE=$TOOLCHAIN -DANDROID_ABI=$abi -DANDROID_PLATFORM=24
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$P -G Ninja"
     # mbedTLS (暗号と TLS)。プログラムやテストは作らない
     rm -rf "$WORK/mbed-$abi"
@@ -60,7 +62,7 @@ for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:arm-linux-androideabi \
         -DCURL_CA_PATH=/system/etc/security/cacerts -DCURL_CA_BUNDLE=none -DCURL_CA_FALLBACK=OFF \
         -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF -DCURL_USE_LIBSSH2=OFF -DUSE_NGHTTP2=OFF \
         -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DENABLE_ARES=OFF -DCURL_DISABLE_LDAP=ON \
-        -DCURL_ZLIB=ON -DZLIB_LIBRARY="$ZLIB" -DHAVE_MEMSET_EXPLICIT=OFF -DCMAKE_EXE_LINKER_FLAGS="-static -Wl,--build-id=none -Wl,-z,max-page-size=16384" \
+        -DCURL_ZLIB=ON -DZLIB_LIBRARY="$ZLIB" -DHAVE_MEMSET_EXPLICIT=OFF -DCMAKE_EXE_LINKER_FLAGS="-Wl,--build-id=none -Wl,-z,max-page-size=16384" \
         >"$WORK/$abi-curl.log" 2>&1
     cmake --build "$WORK/curl-$abi" --target curl >>"$WORK/$abi-curl.log" 2>&1 \
         || { tail -c 3000 "$WORK/$abi-curl.log"; exit 1; }

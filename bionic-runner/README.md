@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.33.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.33.0.README.txt`](dist/BionicRunner-2.33.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.34.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.34.0.README.txt`](dist/BionicRunner-2.34.0.README.txt))
 
 PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.1.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.33)
+## 最近の主な追加 (1.35〜2.34)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.34 | **通信しなくても端末の上でビルドできる**: mkexe の bionic 用のヘッダと起動用の部品 (Termux の ndk-sysroot 30) をアプリに同梱した (`native/pack-mkexe-bionic.sh`。mkexe 自身の setup_bionic を PC で動かして作るので、中身は端末でダウンロードしたときと同じ。Termux の一覧の SHA-256 で照合)。Belf・Self (splibic)・Self32 は、はじめてでもダウンロードしない (glibc 用 (Gelf) は今までどおりダウンロード)。**直したこと**: 同梱の curl と wget が「Could not resolve host」で、どのサーバーにもつながらなかった。静的にリンクしていたので、Android の名前解決 (netd の DNS の窓口) を使えていなかった。Android の libc だけを動的にリンクするように作り直した (mbedTLS・OpenSSL・zlib は中に入れたまま。API 24 で作る) |
 | 2.33 | **直したこと**: 「AI に作らせる」の Belf・Gelf・Self (splibic)・Self32 で、端末の上でビルドすると「コンパイラ (…/libtccspr64.so) がありません」と出て作れなかった。同梱の bash の `[ -x ファイル ]` が `faccessat(…, AT_EACCESS)` を使っていて、Android の bionic はこの印が付くと必ず断る (EINVAL) ため、いつも「実行できない」になっていた。bash を `ac_cv_func_faccessat=no` で作り直し (access で調べる)、mkexe のコンパイラの確かめ方も `-f` にした。補助ライブラリ (brpath) の faccessat も、AT_EACCESS を外して調べるようにした (動的にリンクしたプログラム用) |
 | 2.32 | **プログラムが root を求めたら擬似 root を渡す** (設定の「擬似 root」。はじめからオン)。Bionic Runner の中で動くプログラム (スクリプト・Linux のプログラムなど) が `su`・`su -c コマンド`・`su -` を実行すると、補助ライブラリ (brpath の execve) が受け取り、proot で uid 0 に見せた擬似 root のシェルで動かす (変更は専用領域へ)。本物の su がある端末では本物を使う (「本物の root の代わりに擬似 root を使う」がオンなら、いつも擬似 root)。root 以外の利用者 (`su bob`) は断る。ほかのアプリが自分で呼ぶ su は Android の仕組みで置き換えられないので、そのアプリには「擬似 root を許可するアプリ」で許可する。**APK の分析**に擬似 root のリスクを追加: Bionic Runner の擬似 root を求める記述 (PSEUDO_SU のインテント) +25 (許可すると Bionic Runner の権限でコマンドを動かせる)、同じパッケージ名のアプリにもう擬似 root を許可している +15 |
 | 2.31 | 設定の「擬似 root」に「本物の root の代わりに擬似 root を使う」を追加。オンにすると、本物の root がある端末でも、このアプリの中では root を使わず擬似 root にする: `/su` は擬似 root モード (@)、root モードで開くコマンドプロンプトも擬似 root、`sudo`・`asroot` は擬似 root、`su` (`su -c コマンド` も) は `psu` に置き換え、エクスプローラーは本物の root を使わず書き込みを専用領域に入れる。本物の Android のファイルを誤って壊さないため。APK のインストールなど、アプリが裏で使う root の機能はそのまま |
