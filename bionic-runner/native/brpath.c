@@ -818,6 +818,12 @@ L faccessat(L fd, const char *p, L mode, L d, L e, L f) {
     char buf[MAXP]; NEXT(faccessat);
     int a = mode == 0 ? emu_answer(p) : -1;
     if (a >= 0) return a ? 0 : -1;
+    /*
+     * AT_EACCESS (0x200): Android の bionic は、これが付くと必ず EINVAL で断る (setuid のプログラムが無いため)。
+     * bash の [ -x ファイル ] はこれを付けて呼ぶので、いつも「実行できない」になってしまう。
+     * Android では実効の利用者と本当の利用者が同じなので、外して調べる
+     */
+    d &= ~(L) 0x200;
     return real(fd, (L) map(p, buf), mode, d, e, f);
 }
 

@@ -55,13 +55,15 @@ for entry in arm64-v8a:aarch64-linux-android30:aarch64-linux-android \
     # bash_cv_*: 端末で動かして調べる項目 (クロスビルドでは調べられない) の答えを先に渡す。
     # strchrnul は bionic にあるのに「動かない」と判定され、bash 自前の版と衝突するので、ある側にする
     # max-page-size=16384: メモリの単位が 16KB の端末でも起動できるようにする (ptyrun と同じ)
+    # ac_cv_func_faccessat=no: bash の [ -x ファイル ] は faccessat(…, AT_EACCESS) を使うが、bionic はこの印が付くと
+    # 必ず断る (EINVAL) ので、いつも「実行できない」になる。faccessat を使わせず、access で調べさせる
     (cd "$B" && "$SRC/configure" --host="$host" --without-bash-malloc --disable-nls --enable-static-link \
         CC="$BIN/$cc-clang" AR="$BIN/llvm-ar" RANLIB="$BIN/llvm-ranlib" CFLAGS="-O2 -fPIE" \
         LDFLAGS="-Wl,--build-id=none -Wl,-z,max-page-size=16384" \
         bash_cv_func_strchrnul_works=yes bash_cv_getcwd_malloc=yes \
         bash_cv_job_control_missing=present bash_cv_sys_siglist=yes bash_cv_func_sigsetjmp=present \
         bash_cv_unusable_rtsigs=no bash_cv_func_ctype_nonascii=yes bash_cv_wcwidth_broken=no \
-        bash_cv_dev_fd=standard bash_cv_dev_stdin=present >"$WORK/$abi-configure.log" 2>&1 \
+        bash_cv_dev_fd=standard bash_cv_dev_stdin=present ac_cv_func_faccessat=no >"$WORK/$abi-configure.log" 2>&1 \
         && make -j"$(nproc)" >"$WORK/$abi-make.log" 2>&1) \
         || { tail -c 2000 "$WORK/$abi-make.log" 2>/dev/null || tail -c 2000 "$WORK/$abi-configure.log"; exit 1; }
     "$BIN/llvm-strip" -o "$OUT/$abi/libbash.so" "$B/bash"

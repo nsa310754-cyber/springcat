@@ -88,7 +88,8 @@ need_tools() {
 check_compiler() { # 形式
     local tcc
     tcc=$(compiler "$1")
-    if [ ! -x "$tcc" ]; then
+    # -f で見る (古い bash の [ -x ] は Android でいつも「実行できない」になっていたため。アプリの lib の中は実行できる)
+    if [ ! -f "$tcc" ]; then
         die "コンパイラ ($tcc) がありません。64bit の ARM 端末の Bionic Runner のコマンドプロンプトから実行してください"
     fi
     if [ -z "$SUPPORT" ] || [ ! -f "$SUPPORT/$1/libtcc1.a" ]; then
@@ -350,11 +351,11 @@ run_exe() { # ファイル [引数...]
             "$f" "$@"
             ;;
         spr64)
-            [ -x "$SPRVM" ] || die "sprvm が見つかりません。Bionic Runner のコマンドプロンプトから実行してください"
+            [ -f "$SPRVM" ] || die "sprvm が見つかりません。Bionic Runner のコマンドプロンプトから実行してください"
             "$SPRVM" "$f" "$@"
             ;;
         spr32)
-            [ -x "$SPRVM32" ] || die "sprvm32 が見つかりません。Bionic Runner のコマンドプロンプトから実行してください"
+            [ -f "$SPRVM32" ] || die "sprvm32 が見つかりません。Bionic Runner のコマンドプロンプトから実行してください"
             has32 || die "この端末は 32bit のプログラムを動かせないので、SPR32 の実行ファイルは動きません (splibic で作ってください: mkexe -t spr64)"
             # sprvm32 は 32bit。読み込ませる補助 (/root・/opt 用の libbrpath) も 32bit 版にする
             case "${LD_PRELOAD:-}" in *libbrpath.so*)
@@ -580,7 +581,7 @@ status() {
         else
             say "  $v: 未準備 (初めて使うときに自動で取ってきます)"
         fi
-        if [ -x "$(compiler "$v")" ]; then say "    コンパイラ: $(compiler "$v")"; else say "    コンパイラ: 見つかりません"; fi
+        if [ -f "$(compiler "$v")" ]; then say "    コンパイラ: $(compiler "$v")"; else say "    コンパイラ: 見つかりません"; fi
     done
     local L
     L=$(glibc_dir)
