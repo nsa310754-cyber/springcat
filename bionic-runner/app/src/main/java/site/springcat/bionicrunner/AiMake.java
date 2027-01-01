@@ -296,7 +296,8 @@ final class AiMake {
                         + "関数につなぎます。本物の Mac は要りません)。\n\n" + head + how
                         + "# 条件\n"
                         + "- ファイル名: " + n + " (拡張子なし)。形式は Mach-O の 64bit の実行ファイル (MH_EXECUTE)、CPU は arm64 "
-                        + "(file コマンドで「Mach-O 64-bit executable arm64」)。arm64e・x86_64 (Intel Mac) だけのものは動かない。"
+                        + "(file コマンドで「Mach-O 64-bit executable arm64」)。arm64e だけのものは動かない。"
+                        + "x86_64 (Intel Mac) 用も動くが、この端末では x86_64 の CPU エミュレータ (QEMU) の上で動くので遅い。"
                         + "ユニバーサル (fat) なら arm64 を入れる\n"
                         + "- 作り方の例 (Mac が無くてよい): pip install ziglang して python -m ziglang cc -target aarch64-macos -O2 -o "
                         + n + " main.c (C++ なら python -m ziglang c++ -target aarch64-macos)。zig は Mac 用のリンクと署名 (ad-hoc) まで"
@@ -864,6 +865,8 @@ final class AiMake {
         File work = new File(Linux.rootfs(c), "root/ai-build/" + n);
         if (!work.isDirectory() && !work.mkdirs()) throw new IOException("作業場所を作れません");
         write(new File(work, "main.asm"), source.getBytes(StandardCharsets.UTF_8));
+        // nasm が無ければ apk add で入れるので、名前解決の設定 (/etc/resolv.conf) を今のネットワークに合わせておく
+        Linux.writeNetConfig(c, Linux.rootfs(c));
         File com = new File(work, n + ".com");
         com.delete();
         String script = "cd /root/ai-build/" + n + " && { command -v nasm >/dev/null 2>&1 || "
