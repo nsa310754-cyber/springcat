@@ -28,7 +28,7 @@ import java.util.stream.Stream;
 /** はじめの窓。上に QEMU の状態、左に仮想マシンの一覧、右にその仮想マシンの操作、下に記録 */
 final class MainWindow extends JFrame {
 
-    static final String VERSION = "1.1.0";
+    static final String VERSION = "1.2.0";
 
     private final JLabel qemuState = new JLabel();
     private final JButton qemuInstall = new JButton("QEMU を入れる");

@@ -55,6 +55,15 @@ final class Prefs {
         sp(c).edit().putBoolean("root_as_pseudo", on).apply();
     }
 
+    /** 「パソコンとつなぐ」を Wi-Fi (テザリング・同じ Wi-Fi) でも待つ (はじめはオフ。USB だけ) */
+    static boolean pcLinkWifi(Context c) {
+        return sp(c).getBoolean("pclink_wifi", false);
+    }
+
+    static void setPcLinkWifi(Context c, boolean on) {
+        sp(c).edit().putBoolean("pclink_wifi", on).apply();
+    }
+
     /** Bionic Runner の中のプログラムが root を求めて su を呼んだら、擬似 root を渡す */
     static boolean pseudoForSu(Context c) {
         return sp(c).getBoolean("pseudo_for_su", true);

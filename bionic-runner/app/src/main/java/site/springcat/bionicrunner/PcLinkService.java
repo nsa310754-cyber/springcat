@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class PcLinkService extends Service {
 
-    static final String EXTRA_CODE = "code", EXTRA_DATA = "data", EXTRA_HIGH = "high";
+    static final String EXTRA_CODE = "code", EXTRA_DATA = "data", EXTRA_HIGH = "high", EXTRA_WIFI = "wifi";
     private static final String ACTION_STOP = "site.springcat.bionicrunner.PCLINK_STOP";
     private static final String CHANNEL = "pclink";
     private static final int NOTE_ID = 7301;
@@ -63,7 +63,9 @@ public class PcLinkService extends Service {
     private Handler h;
     private LocalServerSocket server;
     private volatile PcLink.Conn conn;
-    private volatile LocalSocket socket;
+    private volatile java.io.Closeable socket;
+    /** Wi-Fi (テザリング) の待ち受け (設定でオンのときだけ) */
+    private volatile PcLinkWifi wifi;
     private final AtomicInteger inflight = new AtomicInteger();
     private final ExecutorService gestures = Executors.newSingleThreadExecutor();
     private volatile boolean stopped;
@@ -86,6 +88,13 @@ public class PcLinkService extends Service {
 
     static boolean running() {
         return instance != null;
+    }
+
+    /** Wi-Fi の待ち受けの説明 (接続コードとスマホの場所)。待っていなければ空 */
+    static String wifiInfo() {
+        PcLinkService s = instance;
+        PcLinkWifi w = s == null ? null : s.wifi;
+        return w == null || s.conn != null ? "" : w.describe();
     }
 
     static void stop(Context c) {
@@ -143,6 +152,20 @@ public class PcLinkService extends Service {
         }, h);
         h.post(this::createDisplay);
         new Thread(this::serve, "pclink-server").start();
+        if (intent.getBooleanExtra(EXTRA_WIFI, false)) {
+            wifi = new PcLinkWifi(PcLink.MODE_PHONE_SCREEN, Build.MANUFACTURER + " " + Build.MODEL, new PcLinkWifi.Handler() {
+                @Override
+                public boolean busy() {
+                    return conn != null || stopped;
+                }
+
+                @Override
+                public void handle(java.io.InputStream in, java.io.OutputStream out, java.io.Closeable sock) {
+                    PcLinkService.this.handle(in, out, sock);
+                }
+            });
+            wifi.start();
+        }
         status = "パソコンからの接続を待っています";
         return START_NOT_STICKY;
     }
@@ -160,6 +183,7 @@ public class PcLinkService extends Service {
             }
         }
         closeQuietly();
+        if (wifi != null) wifi.stop();
         try {
             if (server != null) server.close();
         } catch (IOException ignored) {
@@ -316,7 +340,15 @@ public class PcLinkService extends Service {
                 }
                 continue;
             }
-            handle(s);
+            try {
+                handle(s.getInputStream(), s.getOutputStream(), s);
+            } catch (IOException e) {
+                try {
+                    s.close();
+                } catch (IOException ignored) {
+                    // 閉じるだけ
+                }
+            }
         }
     }
 
@@ -330,9 +362,10 @@ public class PcLinkService extends Service {
         }
     }
 
-    private void handle(LocalSocket s) {
+    /** つながった相手 (USB の adb か、Wi-Fi で接続コードを確かめた相手) とのやりとり。同時には 1 つだけ */
+    private synchronized void handle(java.io.InputStream in, java.io.OutputStream out, java.io.Closeable s) {
         try {
-            PcLink.Conn c = new PcLink.Conn(s.getInputStream(), s.getOutputStream());
+            PcLink.Conn c = new PcLink.Conn(in, out);
             c.helloAsPhone(PcLink.MODE_PHONE_SCREEN, Build.MANUFACTURER + " " + Build.MODEL);
             socket = s;
             inflight.set(0);
@@ -388,7 +421,7 @@ public class PcLinkService extends Service {
 
     private void closeQuietly() {
         conn = null;
-        LocalSocket s = socket;
+        java.io.Closeable s = socket;
         socket = null;
         if (s != null) {
             try {

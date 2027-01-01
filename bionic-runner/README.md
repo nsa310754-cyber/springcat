@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.36.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.36.0.README.txt`](dist/BionicRunner-2.36.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.37.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.37.0.README.txt`](dist/BionicRunner-2.37.0.README.txt))
 
-PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.1.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
+PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.2.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。1.2 からは Wi-Fi (テザリング) でもつなげる (下の 2.37)。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.36)
+## 最近の主な追加 (1.35〜2.37)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.37 / PC 1.2 | **「パソコンとつなぐ」を Wi-Fi (スマホのテザリング・同じ Wi-Fi) でも**。スマホの「パソコンとつなぐ」で「Wi-Fi でもつなぐ」をオンにすると (はじめはオフ)、USB に加えて TCP 47631 でも待ち、スマホに接続コード (10 文字・約 50bit) と場所を出す。PC 版の「スマホとつなぐ」→「探す」(UDP 47632 の「BRLK?」に答える) か場所を打ち、コードを打って「Wi-Fi でつなぐ」。鍵の交換 (ECDH P-256) の結果とコード (PBKDF2) からその接続だけの鍵を作り、お互いに同じコードを知っていることを確かめてから、中身をすべて AES-256-GCM で送る (`LinkCrypto`。スマホと PC で同じもの。外部のライブラリなし)。コードは 1 回ごと・間違えたときも変わり、間違えたら 2 秒待つ。家庭・テザリングのネットワークの中の相手だけ (インターネットの向こう・このスマホの中のほかのアプリは断る)。コードは保存しない。「テザリングの設定を開く」ボタンも付けた。PC で、正しいコードでつながること (3MB の画面・日本語の文字)・違うコードを両方で断ること・途中で書き換えたデータを見破って切ることを確かめた |
 | 2.36 | **直したこと**: 「AI に作らせる」の EXE をこの端末の上でビルドすると「unable to open file …/files/qemu-bin/user/libqemux8664.so」で止まった。amd64 の環境は、x86_64 の QEMU を追加機能の「よく使う CPU (QEMU)」の場所 (files/qemu-bin/user) で使うが、環境を入れたあとで QEMU の置き場所が変わった・その追加機能を外した・アプリを新しくしたときに、そこにファイルが無かった。使う直前 (`Amd64.run`) と、アプリの起動時 (裏で) に、無ければアプリの中から広げるようにした (`Amd64.ensureQemu`) |
 | 2.35 | 「AI に作らせる」の種類をひととおり確かめた (PC の上の arm64 のエミュレータで、同梱の部品から Self (splibic)・Self32・Belf・Gelf を作って動かした)。Mach-O の指示文を直した (Intel Mac (x86_64) 用も動く (2.30.0〜)。QEMU の上なので遅いので arm64 を勧める)。MS-DOS (.com) を作る前に、Linux の環境の名前解決の設定 (/etc/resolv.conf) を今のネットワークに合わせるようにした (nasm を apk add で入れるとき) |
 | 2.34 | **通信しなくても端末の上でビルドできる**: mkexe の bionic 用のヘッダと起動用の部品 (Termux の ndk-sysroot 30) をアプリに同梱した (`native/pack-mkexe-bionic.sh`。mkexe 自身の setup_bionic を PC で動かして作るので、中身は端末でダウンロードしたときと同じ。Termux の一覧の SHA-256 で照合)。Belf・Self (splibic)・Self32 は、はじめてでもダウンロードしない (glibc 用 (Gelf) は今までどおりダウンロード)。**直したこと**: 同梱の curl と wget が「Could not resolve host」で、どのサーバーにもつながらなかった。静的にリンクしていたので、Android の名前解決 (netd の DNS の窓口) を使えていなかった。Android の libc だけを動的にリンクするように作り直した (mbedTLS・OpenSSL・zlib は中に入れたまま。API 24 で作る) |

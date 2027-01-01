@@ -56,7 +56,19 @@ public class PcViewActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService out = Executors.newSingleThreadExecutor();
     private volatile LocalServerSocket server;
-    private volatile LocalSocket socket;
+    private volatile java.io.Closeable socket;
+    /** Wi-Fi (テザリング) の待ち受け (設定でオンのときだけ) */
+    private PcLinkWifi wifi;
+    private static final String WAITING = "待っています。パソコンの Bionic Runner PC の「スマホとつなぐ」で「つなぐ」を押してください";
+    /** 待っているあいだ、Wi-Fi の接続コードを出し直す (間違えると変わるため) */
+    private final Runnable wifiTick = new Runnable() {
+        @Override
+        public void run() {
+            if (closed) return;
+            if (conn == null && wifi != null) setStatus(WAITING + "\n\n" + wifi.describe());
+            ui.postDelayed(this, 1000);
+        }
+    };
     private volatile PcLink.Conn conn;
     private volatile boolean closed;
     private boolean scrollMode, rightNext;
@@ -165,8 +177,23 @@ public class PcViewActivity extends Activity {
         col.addView(hs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
         setContentView(col);
         refreshButtons();
-        setStatus("待っています。パソコンの Bionic Runner PC の「スマホとつなぐ」で「つなぐ」を押してください");
+        setStatus(WAITING);
         new Thread(this::serve, "pcview-server").start();
+        if (Prefs.pcLinkWifi(this)) {
+            wifi = new PcLinkWifi(PcLink.MODE_PC_SCREEN, Build.MANUFACTURER + " " + Build.MODEL, new PcLinkWifi.Handler() {
+                @Override
+                public boolean busy() {
+                    return conn != null || closed;
+                }
+
+                @Override
+                public void handle(java.io.InputStream in, java.io.OutputStream o, java.io.Closeable sock) {
+                    PcViewActivity.this.handle(in, o, sock);
+                }
+            });
+            wifi.start();
+            ui.post(wifiTick);
+        }
     }
 
     @Override
@@ -184,6 +211,8 @@ public class PcViewActivity extends Activity {
             });
         }
         out.shutdown();
+        ui.removeCallbacks(wifiTick);
+        if (wifi != null) wifi.stop();
         try {
             if (server != null) server.close();
         } catch (IOException ignored) {
@@ -193,7 +222,7 @@ public class PcViewActivity extends Activity {
     }
 
     private void closeSocket() {
-        LocalSocket s = socket;
+        java.io.Closeable s = socket;
         socket = null;
         conn = null;
         if (s != null) {
@@ -229,13 +258,22 @@ public class PcViewActivity extends Activity {
                 }
                 continue;
             }
-            handle(s);
+            try {
+                handle(s.getInputStream(), s.getOutputStream(), s);
+            } catch (IOException e) {
+                try {
+                    s.close();
+                } catch (IOException ignored) {
+                    // 閉じるだけ
+                }
+            }
         }
     }
 
-    private void handle(LocalSocket s) {
+    /** つながった相手 (USB の adb か、Wi-Fi で接続コードを確かめた相手) とのやりとり。同時には 1 つだけ */
+    private synchronized void handle(java.io.InputStream in, java.io.OutputStream os, java.io.Closeable s) {
         try {
-            PcLink.Conn c = new PcLink.Conn(s.getInputStream(), s.getOutputStream());
+            PcLink.Conn c = new PcLink.Conn(in, os);
             c.helloAsPhone(PcLink.MODE_PC_SCREEN, Build.MANUFACTURER + " " + Build.MODEL);
             socket = s;
             conn = c;

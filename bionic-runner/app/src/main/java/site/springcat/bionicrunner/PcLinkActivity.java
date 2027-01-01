@@ -18,16 +18,17 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * パソコンとつなぐ (USB ケーブル)。2 つの向きがある:
+ * パソコンとつなぐ (USB ケーブル、または Wi-Fi (スマホのテザリング・同じ Wi-Fi))。2 つの向きがある:
  *   ・スマホの画面をパソコンに出す: 大きな画面とマウス・キーボードで、スマホのアプリを使う ({@link PcLinkService})
  *   ・パソコンの画面をスマホに出す: スマホからパソコンを操作する ({@link PcViewActivity})
- * パソコンの側は Bionic Runner PC (Windows) の「スマホとつなぐ」。USB デバッグ (adb) でつなぐ。
+ * パソコンの側は Bionic Runner PC (Windows) の「スマホとつなぐ」。USB デバッグ (adb) でつなぐか、
+ * Wi-Fi で、スマホに出る接続コードを打ってつなぐ ({@link PcLinkWifi}・{@link LinkCrypto})。
  */
 public class PcLinkActivity extends Activity {
 
     private static final int REQ_CAPTURE = 1;
     private TextView state;
-    private CheckBox high;
+    private CheckBox high, wifi;
     private Button stop;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -47,7 +48,7 @@ public class PcLinkActivity extends Activity {
         col.setPadding(dp(14), dp(14), dp(14), dp(14));
 
         TextView head = new TextView(this);
-        head.setText("パソコンとつなぐ (USB)");
+        head.setText("パソコンとつなぐ (USB・Wi-Fi)");
         head.setTextColor(0xFFFFFFFF);
         head.setTextSize(20);
         head.setTypeface(Typeface.DEFAULT_BOLD);
@@ -62,6 +63,37 @@ public class PcLinkActivity extends Activity {
                 + "④ USB ケーブルでつなぎ、スマホに「USB デバッグを許可しますか?」と出たら「許可」\n\n"
                 + "つながるのは、USB デバッグを許可したパソコンからだけです (ほかのアプリやネットワークからはつなげません)。"
                 + "画面と打った文字はパソコンに渡すだけで、インターネットには送らず、保存もしません。", 13, 0xFFCBD5E1));
+
+        col.addView(text("\nWi-Fi でつなぐ (ケーブル無し)", 16, 0xFFFFFFFF));
+        col.addView(text("スマホのテザリング (アクセスポイント) にパソコンをつなぐか、スマホとパソコンを同じ Wi-Fi につなぎます。"
+                + "USB デバッグは要りません。\n"
+                + "① 下の「テザリングの設定を開く」で、スマホのアクセスポイントをオンにし、パソコンをそこにつなぐ "
+                + "(同じ Wi-Fi なら、このままでよい)\n"
+                + "② 下の「Wi-Fi でもつなぐ」をオンにして、下のどちらかのボタンを押す\n"
+                + "③ パソコンの Bionic Runner PC の「スマホとつなぐ」→「Wi-Fi でつなぐ」で、スマホに出る接続コード (10 文字) を打つ\n\n"
+                + "つなげるのは、スマホに出た接続コードを打ったパソコンだけです。コードは 1 回ごと (間違えたときも) に変わります。"
+                + "中身 (画面・打った文字) はすべて暗号にして送ります。家庭・テザリングのネットワークの中だけで、インターネットの向こうからは"
+                + "つなげません。", 13, 0xFFCBD5E1));
+        Button tether = button("テザリングの設定を開く", 0xFF475569);
+        tether.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent("android.settings.TETHER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException e) {
+                open(new Intent(Settings.ACTION_WIRELESS_SETTINGS), "「設定」→「ネットワークとインターネット」→「アクセスポイントとテザリング」で開いてください");
+            }
+        });
+        col.addView(tether, full(44));
+        wifi = new CheckBox(this);
+        wifi.setText("Wi-Fi でもつなぐ (テザリング・同じ Wi-Fi)");
+        wifi.setTextColor(0xFFE5E7EB);
+        wifi.setChecked(Prefs.pcLinkWifi(this));
+        wifi.setOnCheckedChangeListener((v, on) -> {
+            Prefs.setPcLinkWifi(this, on);
+            if (PcLinkService.running()) {
+                Toast.makeText(this, "「止める」を押して、もう一度始めると変わります", Toast.LENGTH_LONG).show();
+            }
+        });
+        col.addView(wifi);
 
         Button dev = button("開発者向けオプションを開く", 0xFF475569);
         dev.setOnClickListener(v -> open(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
@@ -127,6 +159,8 @@ public class PcLinkActivity extends Activity {
         boolean on = PcLinkService.running();
         stop.setEnabled(on);
         String s = on ? PcLinkService.status : (PcLinkService.status.isEmpty() ? "" : "前回: " + PcLinkService.status);
+        String w = on ? PcLinkService.wifiInfo() : "";
+        if (!w.isEmpty()) s += "\n" + w;
         String a = BrAccessibilityService.get() == null
                 ? "\nユーザー補助「Bionic Runner 自動操作」: オフ (パソコンからは見るだけになります)"
                 : "\nユーザー補助「Bionic Runner 自動操作」: オン";
@@ -164,7 +198,8 @@ public class PcLinkActivity extends Activity {
         Intent i = new Intent(this, PcLinkService.class)
                 .putExtra(PcLinkService.EXTRA_CODE, result)
                 .putExtra(PcLinkService.EXTRA_DATA, data)
-                .putExtra(PcLinkService.EXTRA_HIGH, high.isChecked());
+                .putExtra(PcLinkService.EXTRA_HIGH, high.isChecked())
+                .putExtra(PcLinkService.EXTRA_WIFI, wifi.isChecked());
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
         else startService(i);
         PcLinkService.status = "始めています";
