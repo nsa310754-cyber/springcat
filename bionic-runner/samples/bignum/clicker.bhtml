@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- Bionic Runner の「拡張 HTML (とても大きな数)」の見本: 数が 1e+308 を超えても止まらないクリッカー -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大きな数のクリッカー</title>
+<style>
+  body { margin: 0; padding: 16px; background: #0f172a; color: #e5e7eb; font: 15px sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  #coins { font-size: 34px; font-weight: bold; color: #fde68a; word-break: break-all; }
+  #rate { color: #93c5fd; margin-bottom: 12px; }
+  button { display: block; width: 100%; margin: 8px 0; padding: 12px; border: 0; border-radius: 10px;
+           background: #1e293b; color: #e5e7eb; font-size: 15px; text-align: left; }
+  button:disabled { opacity: .45; }
+  #click { background: #b45309; color: #fff; text-align: center; font-size: 18px; }
+  label { font-size: 13px; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<h1>大きな数のクリッカー</h1>
+<div id="coins">0</div>
+<div id="rate">0 / 秒</div>
+<label><input type="checkbox" id="ja"> 日本の単位で表示 (万・億・兆…無量大数)</label>
+<button id="click" onclick="coins += perClick; show()">タップ (+1)</button>
+<div id="shop"></div>
+<script>
+  // 施設: 値段は 1 つ買うごとに 倍率 倍になる。生産量は とても速く 大きくなる
+  var shop = [
+    { name: '手回し発電機', base: 10, rate: 1.15, make: 1 },
+    { name: '工場', base: 1e3, rate: 1.2, make: 50 },
+    { name: '惑星', base: 1e9, rate: 1.4, make: 1e7 },
+    { name: '銀河', base: 1e40, rate: 2, make: 1e35 },
+    { name: '多元宇宙', base: 1e200, rate: 10, make: 1e190 }   // ふつうの JavaScript なら、すぐ Infinity になる
+  ];
+  var coins = 0, perClick = 1, owned = shop.map(function () { return 0; });
+  try {
+    var saved = JSON.parse(localStorage.getItem('bigclicker') || 'null');
+    if (saved) { coins = saved.coins; owned = saved.owned; perClick = saved.perClick; }
+  } catch (e) { /* 前の記録が読めなければ、最初から */ }
+
+  function fmt(x) { return bigFormat(x, document.getElementById('ja').checked ? 'ja' : 'short', 2); }
+  function perSecond() {
+    var s = 0;
+    for (var i = 0; i < shop.length; i++) s += shop[i].make * owned[i] * Math.pow(1.5, owned[i]);
+    return s;
+  }
+  function buy(i) {
+    var price = big.cost(shop[i].base, shop[i].rate, owned[i], 1);
+    if (coins < price) return;
+    coins -= price;
+    owned[i]++;
+    perClick *= 1.1;
+    show();
+  }
+  function buyMax(i) {
+    var n = big.buyMax(coins, shop[i].base, shop[i].rate, owned[i]);
+    if (n <= 0) return;
+    coins -= big.cost(shop[i].base, shop[i].rate, owned[i], n);
+    owned[i] += n;
+    perClick *= Math.pow(1.1, n);
+    show();
+  }
+  function show() {
+    document.getElementById('coins').textContent = fmt(coins) + ' コイン';
+    document.getElementById('rate').textContent = fmt(perSecond()) + ' / 秒  (生の値: ' + coins + ')';
+    document.getElementById('click').textContent = 'タップ (+' + fmt(perClick) + ')';
+    shop.forEach(function (s, i) {
+      var price = big.cost(s.base, s.rate, owned[i], 1);
+      buttons[i].textContent = s.name + ' (' + owned[i] + ' 個)  値段: ' + fmt(price) + '  長押しで買えるだけ';
+      buttons[i].disabled = coins < price;
+    });
+  }
+  // 店のボタンは 1 回だけ作る (作り直すと、押している途中のタップが消えるため)
+  var buttons = shop.map(function (s, i) {
+    var b = document.createElement('button');
+    b.onclick = function () { buy(i); };
+    b.oncontextmenu = function (e) { e.preventDefault(); buyMax(i); };
+    document.getElementById('shop').appendChild(b);
+    return b;
+  });
+  document.getElementById('ja').onchange = show;
+  var last = Date.now();
+  setInterval(function () {
+    var now = Date.now();
+    coins += perSecond() * (now - last) / 1000;
+    last = now;
+    show();
+    localStorage.setItem('bigclicker', JSON.stringify({ coins: coins, owned: owned, perClick: perClick }));
+  }, 200);
+  show();
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "BionicRunner"
+include ":app"
+include ":workspace-demo"
+project(":workspace-demo").projectDir = file("samples/workspace-demo")
+include ":ai-apk-template"
+project(":ai-apk-template").projectDir = file("templates/ai-apk")

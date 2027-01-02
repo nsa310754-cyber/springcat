@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; font-family: -apple-system, "Noto Sans JP", sans-serif; }
+  body { display: flex; flex-direction: column; background: #fffdf5; }
+  #info { padding: 4px 10px; font-size: 11px; color: #8a8a8e; border-bottom: 1px solid #eee; }
+  textarea { flex: 1; border: 0; outline: 0; resize: none; padding: 12px; background: transparent; font: 15px/1.6 inherit; }
+</style>
+</head>
+<body>
+<div id="info">メニューバーの「ファイル」で保存・読み込みができます</div>
+<textarea id="t" placeholder="ここに書きます"></textarea>
+<script>
+  const t = document.getElementById("t"), info = document.getElementById("info");
+  let size = +(localStorage.getItem("size") || 15), name = "名称未設定.txt";
+  t.value = localStorage.getItem("text") || "";
+  t.style.fontSize = size + "px";
+  t.addEventListener("input", () => { localStorage.setItem("text", t.value); count(); });
+  function count() { info.textContent = t.value.length + " 文字 ・ " + name; }
+  count();
+  fapp.onMenu(async a => {
+    if (a === "new") {
+      if (t.value && !(await fapp.confirm("いまの文を消して、新しく書きますか?"))) return;
+      t.value = ""; name = "名称未設定.txt"; localStorage.setItem("text", ""); fapp.setTitle("メモ"); count();
+    } else if (a === "save") {
+      const r = await fapp.saveFile(name, t.value);
+      if (r.ok) { name = r.name || name; fapp.setTitle(name); fapp.toast("保存しました"); count(); }
+    } else if (a === "open") {
+      const r = await fapp.openFile();
+      if (r.ok) { t.value = r.text; name = r.name; localStorage.setItem("text", t.value); fapp.setTitle(name); count(); }
+    } else if (a === "bigger" || a === "smaller") {
+      size = Math.max(10, Math.min(32, size + (a === "bigger" ? 2 : -2)));
+      t.style.fontSize = size + "px"; localStorage.setItem("size", size);
+    }
+  });
+</script>
+</body>
+</html>
