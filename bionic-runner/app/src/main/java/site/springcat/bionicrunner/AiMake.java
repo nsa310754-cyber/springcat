@@ -813,14 +813,22 @@ final class AiMake {
             File d = new File(dir(c), n);
             if (!d.isDirectory() && !d.mkdirs()) throw new IOException("フォルダを作れません: " + d);
             File src = new File(d, k.source);
-            copy(sourceFile, src);
+            File orig = new File(d, "main.orig.c");
+            copy(sourceFile, orig);
+            // コメント (// と /* */) を消してからビルドする (行の番号は同じ)
+            CComments.strip(orig, src);
             log.line("ソースを保存しました: ~/ai/" + n + "/" + k.source + " (" + String.format(Locale.ROOT, "%.1f MB", src.length() / 1048576.0)
-                    + "。大きいので、作るのに時間がかかります)");
+                    + "。コメントを消したもの。元のものは main.orig.c。大きいので、作るのに時間がかかります)");
             if (k == Kind.EXE) return makeExeFromFile(c, n, d, src, log);
             return makeElf(c, k, n, d, log);
         } finally {
             BUSY.unlock();
         }
+    }
+
+    /** C のソースからビルドする種類か (コメントを消してから作る) */
+    static boolean cSource(Kind k) {
+        return k == Kind.BELF || k == Kind.GELF || k == Kind.SELF || k == Kind.SELF32 || k == Kind.EXE;
     }
 
     private static void copy(File from, File to) throws IOException {
@@ -870,8 +878,16 @@ final class AiMake {
         File d = new File(dir(c), n);
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("フォルダを作れません: " + d);
         File src = new File(d, k.source);
-        write(src, source.getBytes(StandardCharsets.UTF_8));
-        log.line("ソースを保存しました: ~/ai/" + n + "/" + k.source);
+        if (cSource(k)) {
+            // C のソースは、コメント (// と /* */) を消してからビルドする。元のものは main.orig.c に残す
+            write(new File(d, "main.orig.c"), source.getBytes(StandardCharsets.UTF_8));
+            source = CComments.strip(source);
+            write(src, source.getBytes(StandardCharsets.UTF_8));
+            log.line("ソースを保存しました: ~/ai/" + n + "/" + k.source + " (コメントを消したもの。元のものは main.orig.c。行の番号は同じ)");
+        } else {
+            write(src, source.getBytes(StandardCharsets.UTF_8));
+            log.line("ソースを保存しました: ~/ai/" + n + "/" + k.source);
+        }
         switch (k) {
             case APK:
                 return makeApk(c, n, label == null || label.trim().isEmpty() ? name : label, source, d, log);
