@@ -797,6 +797,61 @@ final class AiMake {
         return make(c, k, name, null, source, log);
     }
 
+    /**
+     * 大きな C のソース (文字列に読み込まない) から作る。Belf・Gelf・Self・Self32・EXE だけ。
+     * ソースはそのまま ~/ai/名前/main.c に写す
+     */
+    static File makeFromFile(Context c, Kind k, String name, File sourceFile, Log log) throws Exception {
+        String why = unavailable(c, k);
+        if (why != null) throw new IOException(why);
+        if (k != Kind.BELF && k != Kind.GELF && k != Kind.SELF && k != Kind.SELF32 && k != Kind.EXE) {
+            throw new IOException("大きなソースから作れるのは、C で書く形 (Belf・Gelf・Self・Self32・EXE) だけです");
+        }
+        if (!BUSY.tryLock()) throw new IOException(BUSY_MESSAGE);
+        try {
+            String n = safeName(name);
+            File d = new File(dir(c), n);
+            if (!d.isDirectory() && !d.mkdirs()) throw new IOException("フォルダを作れません: " + d);
+            File src = new File(d, k.source);
+            copy(sourceFile, src);
+            log.line("ソースを保存しました: ~/ai/" + n + "/" + k.source + " (" + String.format(Locale.ROOT, "%.1f MB", src.length() / 1048576.0)
+                    + "。大きいので、作るのに時間がかかります)");
+            if (k == Kind.EXE) return makeExeFromFile(c, n, d, src, log);
+            return makeElf(c, k, n, d, log);
+        } finally {
+            BUSY.unlock();
+        }
+    }
+
+    private static void copy(File from, File to) throws IOException {
+        if (from.getCanonicalPath().equals(to.getCanonicalPath())) return;
+        File tmp = new File(to.getParentFile(), to.getName() + ".tmp");
+        try (InputStream in = new java.io.FileInputStream(from); java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+        if (!tmp.renameTo(to)) {
+            to.delete();
+            if (!tmp.renameTo(to)) throw new IOException("ソースを置けません: " + to);
+        }
+    }
+
+    /** ファイルの中に s があるか (大きなソースを少しずつ読んで探す) */
+    private static boolean fileContains(File f, String s) throws IOException {
+        try (InputStream in = new java.io.FileInputStream(f)) {
+            byte[] buf = new byte[1 << 16];
+            String carry = "";
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                String t = carry + new String(buf, 0, n, StandardCharsets.ISO_8859_1);
+                if (t.contains(s)) return true;
+                carry = t.substring(Math.max(0, t.length() - s.length()));
+            }
+        }
+        return false;
+    }
+
     /** label は APK のときにホーム画面に出る名前 (空なら name) */
     static File make(Context c, Kind k, String name, String label, String source, Log log) throws Exception {
         String why = unavailable(c, k);
@@ -967,8 +1022,21 @@ final class AiMake {
         File work = new File(Amd64.rootfs(c), "root/ai-build/" + n);
         if (!work.isDirectory() && !work.mkdirs()) throw new IOException("作業場所を作れません");
         write(new File(work, "main.c"), source.getBytes(StandardCharsets.UTF_8));
+        return buildExe(c, n, d, work, source.contains("WinMain") || source.contains("wWinMain"),
+                source.contains("wWinMain") || source.contains("wmain("), log);
+    }
+
+    /** 大きなソース (ファイルのまま) から EXE を作る */
+    private static File makeExeFromFile(Context c, String n, File d, File src, Log log) throws IOException {
+        File work = new File(Amd64.rootfs(c), "root/ai-build/" + n);
+        if (!work.isDirectory() && !work.mkdirs()) throw new IOException("作業場所を作れません");
+        copy(src, new File(work, "main.c"));
+        boolean wide = fileContains(src, "wWinMain") || fileContains(src, "wmain(");
+        return buildExe(c, n, d, work, wide || fileContains(src, "WinMain"), wide, log);
+    }
+
+    private static File buildExe(Context c, String n, File d, File work, boolean gui, boolean unicode, Log log) throws IOException {
         new File(work, n + ".exe").delete();
-        boolean gui = source.contains("WinMain") || source.contains("wWinMain");
         // コンパイラの出力は build.log、終了コードは exit.txt に書かせて、ファイルから読む
         // (Amd64.run が返す出力は先頭の 64KB だけなので、警告が多いと最後の行が切れるため)
         File logFile = new File(work, "build.log");
@@ -976,7 +1044,7 @@ final class AiMake {
         logFile.delete();
         exitFile.delete();
         String cmd = "cd /root/ai-build/" + n + " && { " + MINGW + " -O2 -static" + (gui ? " -mwindows" : "")
-                + (source.contains("wWinMain") || source.contains("wmain(") ? " -municode" : "")
+                + (unicode ? " -municode" : "")
                 + " -o " + n + ".exe main.c -lgdi32 -luser32 -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lws2_32 -lwinmm"
                 + " > build.log 2>&1; echo $? > exit.txt; }";
         log.line("mingw-w64 でビルドしています (QEMU を通すので 1〜数分かかります)…");

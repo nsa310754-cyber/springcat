@@ -36,8 +36,10 @@ final class AiCheck {
 
     enum Type { APK, ZIP, ELF, EXE, SCRIPT, HTML, C_SOURCE, TEXT, UNKNOWN, FAPP, DOS, ASM_SOURCE, MACHO }
 
-    /** ソースとして読み込む大きさの上限 */
+    /** ソースとして (文字列に) 読み込む大きさの上限。これより大きい C のソースは、ファイルのまま使う */
     static final int MAX_TEXT = 4 * 1024 * 1024;
+    /** 大きな C のソースとして受け付ける上限 (データを配列で書いたものなど) */
+    static final long MAX_BIG_SOURCE = 512L * 1024 * 1024;
 
     static final class Result {
         Type type = Type.UNKNOWN;
@@ -57,6 +59,8 @@ final class AiCheck {
         String apkPackage;
         /** HTML・C のソースのとき、その中身 (端末の上で作るため) */
         String text;
+        /** 大きな C のソース (MAX_TEXT より大きい) のときは、中身を読み込まずにファイルのまま使う (text は null) */
+        File sourceFile;
 
         boolean ok() {
             return problems.isEmpty();
@@ -509,8 +513,7 @@ final class AiCheck {
 
     private static void text(File f, Result r) throws IOException {
         if (r.size > MAX_TEXT) {
-            r.type = Type.TEXT;
-            r.what = "大きな文 (テキスト)";
+            bigText(f, r);
             return;
         }
         String s;
@@ -545,6 +548,62 @@ final class AiCheck {
         }
         r.type = Type.TEXT;
         r.what = "文 (テキスト)";
+    }
+
+    /**
+     * 大きな文 (4MB より大きい)。全部を文字列にすると端末のメモリが足りなくなるので、先頭と終わりだけを見て、
+     * C のソース (画像や音などのデータを配列で書いた大きなもの) なら、ファイルのまま作るのに使う
+     */
+    private static void bigText(File f, Result r) throws IOException {
+        r.type = Type.TEXT;
+        r.what = "大きな文 (テキスト、" + mb(r.size) + ")";
+        if (r.size > MAX_BIG_SOURCE) return;
+        int headLen = 512 * 1024, tailLen = 256 * 1024;
+        byte[] hb = head(f, headLen);
+        byte[] tb = tail(f, tailLen);
+        if (!looksText(hb) || !looksText(tb)) return;
+        String h = new String(hb, StandardCharsets.UTF_8), t = new String(tb, StandardCharsets.UTF_8);
+        // AI の答えをそのまま保存したもの (```c で始まる) は、ここでは扱わない (ソースだけのファイルにしてもらう)
+        String start = h.trim();
+        if (start.startsWith("```") || start.startsWith("<")) return;
+        boolean include = h.contains("#include");
+        boolean main = h.contains("main(") || t.contains("main(") || h.contains("WinMain") || t.contains("WinMain")
+                || h.contains("wmain(") || t.contains("wmain(") || mainInside(f);
+        if (include && main) {
+            r.type = Type.C_SOURCE;
+            r.what = "C のソース (大きい: " + mb(r.size) + ")";
+            r.sourceFile = f;
+        }
+    }
+
+    /** ファイルの中に main( などがあるか (先頭と終わりに無いとき、全体を少しずつ読んで探す) */
+    private static boolean mainInside(File f) throws IOException {
+        String[] keys = {"main(", "WinMain", "wmain("};
+        try (InputStream in = new java.io.BufferedInputStream(new FileInputStream(f), 1 << 16)) {
+            byte[] buf = new byte[1 << 16];
+            String carry = "";
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                String s = carry + new String(buf, 0, n, StandardCharsets.ISO_8859_1);
+                for (String k : keys) if (s.contains(k)) return true;
+                carry = s.substring(Math.max(0, s.length() - 8));
+            }
+        }
+        return false;
+    }
+
+    private static byte[] tail(File f, int max) throws IOException {
+        try (RandomAccessFile raf = new RandomAccessFile(f, "r")) {
+            long len = raf.length();
+            byte[] b = new byte[(int) Math.min(max, len)];
+            raf.seek(len - b.length);
+            raf.readFully(b);
+            return b;
+        }
+    }
+
+    private static String mb(long n) {
+        return String.format(Locale.ROOT, "%.1f MB", n / 1048576.0);
     }
 
     /** 先頭が文字だけか (NUL が無く、制御文字がほとんど無い) */

@@ -603,7 +603,9 @@ public class AiMakeActivity extends Activity {
             File out = null;
             String err = null;
             try {
-                out = AiMake.make(app, k, name, label.isEmpty() ? null : label, r.text, log::line);
+                out = r.text == null && r.sourceFile != null
+                        ? AiMake.makeFromFile(app, k, name, r.sourceFile, log::line) // 大きな C のソース (ファイルのまま)
+                        : AiMake.make(app, k, name, label.isEmpty() ? null : label, r.text, log::line);
             } catch (Exception e) {
                 err = e.getMessage() == null ? e.toString() : e.getMessage();
             }
