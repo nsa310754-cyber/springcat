@@ -45,6 +45,9 @@ import java.io.OutputStream;
 public class AiMakeActivity extends Activity {
 
     private static final int REQ_OPEN = 1;
+    private static final int REQ_SAVE = 2;
+    /** 「保存する」で選んでいる途中のファイル (保存先を選ぶ画面から戻ったときに使う) */
+    private File saving;
     /** 受け取るファイルの大きさの上限 */
     private static final long MAX_RECEIVE = 512L * 1024 * 1024;
 
@@ -62,6 +65,10 @@ public class AiMakeActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            String sv = savedInstanceState.getString("saving");
+            if (sv != null) saving = new File(sv);
+        }
         setTitle("AI に作らせる");
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(0xFF111827);
@@ -123,6 +130,9 @@ public class AiMakeActivity extends Activity {
         Button open = button("できたファイルを選ぶ", v -> pickFile());
         open.setTextColor(0xFF86EFAC);
         col.addView(open);
+        Button saved = button("この端末で作った実行ファイルを保存する", v -> pickBuilt());
+        saved.setTextColor(0xFF93C5FD);
+        col.addView(saved);
 
         col.addView(heading("4. うまく動かないとき"));
         col.addView(body("起きたこと (エラーの文・おかしなところ) を書くと、AI に直して作り直してもらう指示を作ります。"
@@ -421,10 +431,117 @@ public class AiMakeActivity extends Activity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (saving != null) out.putString("saving", saving.getAbsolutePath());
+    }
+
+    @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_SAVE) {
+            File f = saving;
+            saving = null;
+            if (res == RESULT_OK && data != null && data.getData() != null && f != null) writeTo(f, data.getData());
+            return;
+        }
         if (req != REQ_OPEN || res != RESULT_OK || data == null || data.getData() == null) return;
         receive(data.getData(), kind);
+    }
+
+    // ------------------------------------------------------------------ 作ったものを保存する
+
+    /** できたファイルを、端末の好きな場所 (ダウンロードなど) へ写す。保存先は Android のファイルの画面で選ぶ */
+    private void save(File f) {
+        if (f == null || !f.isFile()) {
+            Toast.makeText(this, "ファイルが見つかりません", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        saving = f;
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, f.getName());
+        try {
+            startActivityForResult(i, REQ_SAVE);
+        } catch (RuntimeException e) {
+            saving = null;
+            Toast.makeText(this, "保存先を選ぶ画面を開けません", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void writeTo(File f, Uri u) {
+        final android.content.Context app = getApplicationContext();
+        final AlertDialog wait = new AlertDialog.Builder(this).setMessage("保存しています…").setCancelable(false).show();
+        new Thread(() -> {
+            String err = null;
+            try (InputStream in = new java.io.FileInputStream(f);
+                 OutputStream out = app.getContentResolver().openOutputStream(u, "wt")) {
+                if (out == null) throw new IOException("保存先を開けません");
+                byte[] buf = new byte[1 << 16];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            } catch (IOException | RuntimeException e) {
+                err = e.getMessage() == null ? e.toString() : e.getMessage();
+            }
+            final String fe = err;
+            ui.post(() -> {
+                dismiss(wait);
+                if (isFinishing()) return;
+                Toast.makeText(this, fe == null ? f.getName() + " を保存しました" : "保存できませんでした: " + fe,
+                        Toast.LENGTH_LONG).show();
+            });
+        }, "aimake-save").start();
+    }
+
+    /** ~/ai/ の中の、この端末で作った実行ファイル (新しい順) */
+    private java.util.List<File> builtFiles() {
+        java.util.List<File> out = new java.util.ArrayList<>();
+        File[] dirs = AiMake.dir(this).listFiles();
+        if (dirs == null) return out;
+        java.util.Set<String> exts = new java.util.HashSet<>(java.util.Arrays.asList(
+                "belf", "gelf", "self", "self32", "exe", "com", "apk", "fapp", "macho"));
+        for (File d : dirs) {
+            File[] fs = d.isDirectory() ? d.listFiles() : null;
+            if (fs == null) continue;
+            for (File f : fs) {
+                String nm = f.getName(), e = nm.lastIndexOf('.') < 0 ? "" : nm.substring(nm.lastIndexOf('.') + 1);
+                if (f.isFile() && exts.contains(e.toLowerCase(java.util.Locale.ROOT))) out.add(f);
+            }
+        }
+        out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return out;
+    }
+
+    private void pickBuilt() {
+        java.util.List<File> fs = builtFiles();
+        if (fs.isEmpty()) {
+            Toast.makeText(this, "まだ、この端末で作った実行ファイルがありません", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] items = new String[fs.size()];
+        for (int i = 0; i < items.length; i++) {
+            File f = fs.get(i);
+            items[i] = f.getParentFile().getName() + " / " + f.getName() + "  (" + size(f.length()) + "・"
+                    + android.text.format.DateFormat.format("MM/dd HH:mm", f.lastModified()) + ")";
+        }
+        new AlertDialog.Builder(this).setTitle("保存するファイルを選ぶ")
+                .setItems(items, (d, w) -> save(fs.get(w)))
+                .setNegativeButton("やめる", null).show();
+    }
+
+    private static String size(long n) {
+        return n >= 1048576 ? String.format(java.util.Locale.ROOT, "%.1f MB", n / 1048576.0)
+                : String.format(java.util.Locale.ROOT, "%.1f KB", n / 1024.0);
+    }
+
+    /** 端末の上で作れたとき: 開く・保存するを選ぶ */
+    private void built(File f, AiMake.Kind k) {
+        new AlertDialog.Builder(this).setTitle("✅ できました")
+                .setMessage(k.label + "\n\n~/ai/" + f.getParentFile().getName() + "/" + f.getName() + " (" + size(f.length()) + ")\n\n"
+                        + "「保存する」で、ダウンロードなど好きな場所へ写せます。あとからでも、この画面の"
+                        + "「この端末で作った実行ファイルを保存する」で保存できます。")
+                .setPositiveButton("開く", (d, w) -> open(f))
+                .setNeutralButton("保存する", (d, w) -> save(f))
+                .setNegativeButton("閉じる", null).show();
     }
 
     /** AI のアプリの「共有」で送られてきたファイル */
@@ -616,7 +733,7 @@ public class AiMakeActivity extends Activity {
                 if (isFinishing()) return;
                 if (fe == null) {
                     if (k == AiMake.Kind.HTML || k == AiMake.Kind.BHTML) openPage(fo);
-                    else open(fo);
+                    else built(fo, k);
                     return;
                 }
                 String tail = log.tail(3000);
