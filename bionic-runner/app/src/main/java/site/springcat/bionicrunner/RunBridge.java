@@ -77,6 +77,68 @@ final class RunBridge {
         listener.onExit(code);
     }
 
+    static final String HTA_TAG = "<script charset=\"utf-8\" src=\"file:///android_asset/run/hta.js\"></script>";
+
+    static boolean isHta(String name) {
+        return name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".hta");
+    }
+
+    private static final java.util.regex.Pattern HTA_APP = java.util.regex.Pattern.compile(
+            "<hta:application\\b([^>]*)>(\\s*</hta:application\\s*>)?", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern ATTR = java.util.regex.Pattern.compile(
+            "([A-Za-z_:][-A-Za-z0-9_:.]*)\\s*(?:=\\s*(\"[^\"]*\"|'[^']*'|[^\\s\"'>/]+))?");
+    private static final java.util.regex.Pattern SCRIPT_OPEN = java.util.regex.Pattern.compile(
+            "<script\\b([^>]*)>", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /**
+     * HTA (.hta) を、ブラウザ部品で動く形にする。&lt;HTA:APPLICATION&gt; のタグを外してその設定を conf (JSON) に入れ、
+     * &lt;script language="JScript"&gt; はそのまま動くように、VBScript の &lt;script&gt; は動かないようにする
+     */
+    static String prepareHta(String html, StringBuilder conf) {
+        StringBuilder json = new StringBuilder("{");
+        java.util.regex.Matcher m = HTA_APP.matcher(html);
+        if (m.find()) {
+            java.util.regex.Matcher a = ATTR.matcher(m.group(1));
+            while (a.find()) {
+                String k = a.group(1).toLowerCase(java.util.Locale.ROOT), v = a.group(2) == null ? "yes" : a.group(2);
+                if (v.length() >= 2 && (v.charAt(0) == '"' || v.charAt(0) == '\'')) v = v.substring(1, v.length() - 1);
+                if (json.length() > 1) json.append(',');
+                json.append(jsonString(k)).append(':').append(jsonString(v));
+            }
+            html = html.substring(0, m.start()) + html.substring(m.end());
+        }
+        conf.append(json).append('}');
+        java.util.regex.Matcher s = SCRIPT_OPEN.matcher(html);
+        StringBuilder out = new StringBuilder();
+        int last = 0;
+        while (s.find()) {
+            String attrs = s.group(1), low = attrs.toLowerCase(java.util.Locale.ROOT);
+            String tag;
+            if (low.matches("(?s).*\\b(language|type)\\s*=\\s*[\"']?(text/)?(vbscript|vbs)\\b.*")) {
+                tag = "<script type=\"text/x-br-vbscript\">";
+            } else {
+                // language="JScript" / "javascript" と type="text/jscript" は、ふつうの JavaScript にする
+                String a2 = attrs.replaceAll("(?i)\\blanguage\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", "")
+                        .replaceAll("(?i)\\btype\\s*=\\s*[\"']?text/jscript[\"']?", "");
+                tag = "<script" + a2 + ">";
+            }
+            out.append(html, last, s.start()).append(tag);
+            last = s.end();
+        }
+        out.append(html.substring(last));
+        return out.toString();
+    }
+
+    private static String jsonString(String s) {
+        StringBuilder b = new StringBuilder("\"");
+        for (char ch : s.toCharArray()) {
+            if (ch == '"' || ch == '\\') b.append('\\').append(ch);
+            else if (ch < 0x20 || ch == '<' || ch == '>' || ch == '&' || ch == 0x2028 || ch == 0x2029) b.append(String.format("\\u%04x", (int) ch));
+            else b.append(ch);
+        }
+        return b.append('"').toString();
+    }
+
     /** ページに最初に読み込ませる補助スクリプトのタグ。HTML のファイルには、これを差し込んでから表示する */
     static final String HARNESS_TAG =
             "<script charset=\"utf-8\" src=\"file:///android_asset/run/harness.js\"></script>";
@@ -198,6 +260,7 @@ final class RunBridge {
      */
     static LocalBase load(android.webkit.WebView web, RunBridge bridge, java.io.File baseDir) {
         boolean svg = bridge.name.toLowerCase(java.util.Locale.ROOT).endsWith(".svg");
+        boolean hta = isHta(bridge.name);
         String source = bridge.source;
         LocalBase local = null;
         String extra = "";
@@ -221,6 +284,11 @@ final class RunBridge {
                     ? "<!doctype html><html><head><meta charset=\"utf-8\"></head>"
                     + "<body style=\"margin:0;background:#fff\">" + source + "</body></html>"
                     : source;
+            if (hta) {
+                StringBuilder conf = new StringBuilder();
+                html = prepareHta(html, conf);
+                extra = "<script>window.__brHta=" + conf + ";</script>" + HTA_TAG + extra;
+            }
             web.loadDataWithBaseURL(base, inject(html, HARNESS_TAG + extra), "text/html", "UTF-8", null);
         } else {
             web.loadUrl(HOST_PAGE);

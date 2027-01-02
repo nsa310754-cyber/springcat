@@ -38,7 +38,7 @@ final class Lang {
     }
 
     static final Lang[] ALL = {
-            new Lang("html", "HTML", Type.WEB, null, ".html", ".htm", ".xhtml", ".svg"),
+            new Lang("html", "HTML", Type.WEB, null, ".html", ".htm", ".xhtml", ".svg", ".hta"),
             new Lang("js", "JavaScript", Type.WEB, null, ".js", ".mjs", ".cjs"),
             new Lang("ts", "TypeScript", Type.WEB, null, ".ts", ".mts", ".cts"),
             new Lang("jsx", "JSX", Type.WEB, null, ".jsx"),

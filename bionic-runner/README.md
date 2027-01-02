@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.42.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.42.0.README.txt`](dist/BionicRunner-2.42.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.43.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.43.0.README.txt`](dist/BionicRunner-2.43.0.README.txt))
 
 PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.2.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。1.2 からは Wi-Fi (テザリング) でもつなげる (下の 2.37)。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.42)
+## 最近の主な追加 (1.35〜2.43)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.43 | HTML の実行 (ゲームモード・実行モード) で、HTA (.hta、Windows の HTML アプリ) を動かせるようにした。`<HTA:APPLICATION>` のタグは外して、その名前を題にする。`<script language="JScript">` は JavaScript として動かす (そのままだとブラウザが動かさない)。VBScript は動かせないので止めて、そのことを出す。`window.close()` で終わる (ゲームモードは画面を閉じる)。`resizeTo` などは何もしない。ActiveX は `assets/run/hta.js` で代わりを用意した: Scripting.FileSystemObject (このページ専用の仮のファイル置き場 (localStorage) だけを読み書きし、端末の本物のファイルには触らない)・Scripting.Dictionary・WScript.Network・WScript.Shell (Popup・ExpandEnvironmentStrings など。コマンドの実行 (Run・Exec) とレジストリは、安全のため使えない)・Enumerator。実行モードでは、何も出力しない HTA のときは、終わったときの画面の文字を出す。PC の Chromium で、ファイルの読み書き・Run の拒否・両方のモードを確かめた |
 | 2.42 | 「AI に作らせる」の EXE を、スマホの上で直接作るようにした。QEMU の上の mingw-w64 で作っていたので、QEMU の部品が無いと「unable to open file …libqemux8664.so」で作れなかった。新しく、arm64 の Android の上で動き、Windows の x86_64 の EXE (PE32+) を出す TCC (`libtccwin64.so`、`native/build-tcc-win64.sh`) を作った。ヘッダは TCC に付いている Windows 用のもの (windows.h・winsock2.h など)、DLL の一覧 (.def) は TCC のものと、Wine の DLL から `tcc -impdef` で作ったもの (shell32・comctl32・comdlg32・winmm・advapi32 など)。できた EXE は Windows に初めからある DLL (msvcrt.dll など) だけを使う。amd64 の環境も mingw-w64 も要らない (入っていれば、TCC で作れないときの予備)。AI への指示も、TCC で通る書き方 (C99・使えるヘッダ) にした。PC で、この TCC を qemu-aarch64 で動かして、文字だけの EXE・wmain・GUI (WinMain・wWinMain) を作り、Wine で正しく動くことを確かめた |
 | 2.41 | 「AI に作らせる」で、C などのソースからこの端末の上で作った実行ファイル (Self・Self32・Belf・Gelf・EXE・.com・APK・FApp) を保存できるようにした。作れたときに「✅ できました」と出して「開く」「保存する」「閉じる」を選べる。「保存する」は Android のファイルの画面 (ダウンロード・Google ドライブなど) で保存先と名前を選んで写す (アプリに新しい権限は要らない)。あとからでも、「この端末で作った実行ファイルを保存する」で、~/ai/ の中の作ったものを新しい順に選んで保存できる |
 | 2.40 | 「ソースコードの復元」(ネイティブの exe・ELF・.so) で作った `名前.c` を「AI に作らせる」で開くと、「大きな文 (テキスト)」と出て理由が分からなかった。これは radare2 の pdc の「C に近い形の読み物」(fcn.番地・レジスタの名前・goto loc_…、#include も型も無い) で、そのままではコンパイルできない。先頭の印か、その形 (radare2 の名前と飛び先が並ぶ) で見分けて「「ソースコードの復元」で作った読み物」と出し、「直してもらう指示をコピー」で、AI に同じ動きのコンパイルできる C (main.c) に書き直してもらう指示 (名前の付け方・goto を if・for・while に・#include・情報.txt の文字列を手がかりに) を作るようにした。復元の画面でも、実行ファイルにするにはこうする、と出す |

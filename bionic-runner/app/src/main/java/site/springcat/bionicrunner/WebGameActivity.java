@@ -78,6 +78,7 @@ public class WebGameActivity extends Activity {
         web.setWebViewClient(new WebViewClient());
         // ファイルの選択 (<input type="file">) とダウンロードを使えるようにする
         files = WebFiles.attach(this, web);
+        final boolean hta = RunBridge.isHta(origin);
         RunBridge bridge = new RunBridge(lang.id, "game", new File(origin).getName(), source,
                 new RunBridge.Listener() {
                     @Override
@@ -87,7 +88,8 @@ public class WebGameActivity extends Activity {
 
                     @Override
                     public void onExit(int code) {
-                        // ゲームモードのページは自分からは終わらない
+                        // ゲームモードのページは自分からは終わらない。HTA の window.close() だけは、閉じる
+                        if (hta) runOnUiThread(() -> finish());
                     }
                 });
         bridge.track(WebStore.dir(this), new File(origin).getAbsolutePath());
