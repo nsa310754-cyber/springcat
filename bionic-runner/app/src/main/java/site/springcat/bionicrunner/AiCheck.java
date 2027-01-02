@@ -61,6 +61,8 @@ final class AiCheck {
         String text;
         /** 大きな C のソース (MAX_TEXT より大きい) のときは、中身を読み込まずにファイルのまま使う (text は null) */
         File sourceFile;
+        /** 「ソースコードの復元」(radare2 の pdc) で作った、C に近い形の読み物 (そのままではコンパイルできない) */
+        boolean decompiled;
 
         boolean ok() {
             return problems.isEmpty();
@@ -152,6 +154,17 @@ final class AiCheck {
     // ------------------------------------------------------------------ 頼んだものと比べる
 
     private static void compare(Result r, AiMake.Kind expected) {
+        if (r.decompiled) {
+            boolean c = expected == null || AiMake.cSource(expected) || expected == AiMake.Kind.MACHO;
+            r.problems.add("これは Bionic Runner の「ソースコードの復元」で作った「C に近い形の読み物」(radare2 の pdc) で、元のソースでは"
+                    + "ありません (関数の名前は fcn.番地、変数はレジスタの名前、#include も型も無いので、そのままではコンパイルできません)");
+            r.problems.add("添付したこのファイルを読んで、同じ動きをするプログラムを、" + (c ? "コンパイルできる C のソース main.c 1 つ"
+                    : "頼んだ形") + " に書き直してほしい。fcn.番地・sym.… は働きの分かる名前に、レジスタの名前 (x0・rax など) は"
+                    + "変数に、番地への飛び先 (goto loc_…) は if・for・while に直し、要る #include を書く。"
+                    + "ファイルの中の [文字列] (同じ場所の「名前.情報.txt」) も手がかりにする。大きすぎて全部を読めないときは、"
+                    + "main (sym.main・entry0) から呼ばれる関数を中心に書き直し、分からないところはそのことをコメントに書く");
+            return;
+        }
         if (expected == null) {
             if (r.type == Type.TEXT) r.problems.add("APK・実行ファイルではなく、文 (テキスト) でした");
             if (r.source()) r.problems.add("できあがったファイルではなく、ソースでした");
@@ -524,6 +537,12 @@ final class AiCheck {
         } catch (CharacterCodingException e) {
             s = new String(all, StandardCharsets.ISO_8859_1);
         }
+        if (decompiledText(s.length() > 512 * 1024 ? s.substring(0, 512 * 1024) : s)) {
+            r.type = Type.TEXT;
+            r.what = "「ソースコードの復元」で作った読み物 (C に近い形。そのままではコンパイルできない)";
+            r.decompiled = true;
+            return;
+        }
         String html = AiMake.extract(AiMake.Kind.APK, s);
         String lower = html.toLowerCase(Locale.ROOT);
         if (lower.contains("<html") || lower.contains("<!doctype html")) {
@@ -563,6 +582,11 @@ final class AiCheck {
         byte[] tb = tail(f, tailLen);
         if (!looksText(hb) || !looksText(tb)) return;
         String h = new String(hb, StandardCharsets.UTF_8), t = new String(tb, StandardCharsets.UTF_8);
+        if (decompiledText(h)) {
+            r.what = "「ソースコードの復元」で作った読み物 (C に近い形、" + mb(r.size) + "。そのままではコンパイルできない)";
+            r.decompiled = true;
+            return;
+        }
         // AI の答えをそのまま保存したもの (```c で始まる) は、ここでは扱わない (ソースだけのファイルにしてもらう)
         String start = h.trim();
         if (start.startsWith("```") || start.startsWith("<")) return;
@@ -574,6 +598,23 @@ final class AiCheck {
             r.what = "C のソース (大きい: " + mb(r.size) + ")";
             r.sourceFile = f;
         }
+    }
+
+    /**
+     * 「ソースコードの復元」(radare2 の pdc) の出力か。Bionic Runner が先頭に書く印か、#include が無く
+     * radare2 の名前 (fcn.番地・sym.…) と飛び先 (loc_0x…) が並ぶ形
+     */
+    static boolean decompiledText(String head) {
+        if (head.contains("radare2 の pdc で作った")) return true;
+        if (head.contains("#include")) return false;
+        int fcn = count(head, "fcn.") + count(head, "sym."), loc = count(head, "loc_0x") + count(head, "goto loc_");
+        return fcn >= 3 && loc >= 3;
+    }
+
+    private static int count(String s, String k) {
+        int n = 0;
+        for (int i = s.indexOf(k); i >= 0 && n < 100; i = s.indexOf(k, i + k.length())) n++;
+        return n;
     }
 
     /** ファイルの中に main( などがあるか (先頭と終わりに無いとき、全体を少しずつ読んで探す) */

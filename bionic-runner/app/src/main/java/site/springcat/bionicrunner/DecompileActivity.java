@@ -306,6 +306,12 @@ public class DecompileActivity extends Activity {
                 if (top == null) throw new IOException("保存先にフォルダを作れません");
                 copyTree(outDir, top, count);
                 line(">>> 完了しました: " + readableTree(tree) + "/" + base + "_source (" + count[0] + " 個のファイル)");
+                if (k == Decompilers.Kind.NATIVE) {
+                    line(">>> " + base + ".c は、元のソースではなく「C に近い形の読み物」です。そのままでは実行ファイルにできません。"
+                            + "実行ファイルにするには、「AI に作らせる」で形 (Self・Belf など) を選び、この .c を AI に渡して、"
+                            + "「同じ動きをする、コンパイルできる C のソースに書き直して」と頼んでください (この .c を開くと、"
+                            + "頼む指示を作れます)");
+                }
                 ok = true;
             }
         } catch (IOException | SecurityException | IllegalArgumentException e) {
