@@ -3,14 +3,15 @@
 Android (bionic libc) 向けにビルドされた ELF 実行ファイルを root 権限で実行し、
 APK もインストールできるアプリ。
 
-ビルド済み APK: `dist/BionicRunner-2.41.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.41.0.README.txt`](dist/BionicRunner-2.41.0.README.txt))
+ビルド済み APK: `dist/BionicRunner-2.42.0.apk.part0`・`.part1`・`.part2` (すべての CPU 用が入ったもの。147MB あり GitHub の上限を超えるので 3 つに分けてある。つなげ方は [`dist/BionicRunner-2.42.0.README.txt`](dist/BionicRunner-2.42.0.README.txt))
 
 PC 版 (Windows x64): [`../bionic-runner-pc`](../bionic-runner-pc) (`dist/BionicRunnerPC-1.2.0-windows-x64.zip`)。QEMU でほかの CPU の Windows (ARM64)・いろいろな CPU の Linux を動かし、Mac (Apple シリコン) のコマンドのプログラムを ARM64 の小さな仮想マシンの中の machorun (bionic を静的にリンクしたもの) で動かす。1.1 からは「スマホとつなぐ」(下の 2.15) にも対応。1.2 からは Wi-Fi (テザリング) でもつなげる (下の 2.37)。使い方は [`README.txt`](../bionic-runner-pc/README.txt)
 
-## 最近の主な追加 (1.35〜2.41)
+## 最近の主な追加 (1.35〜2.42)
 
 | 版 | 内容 |
 | --- | --- |
+| 2.42 | 「AI に作らせる」の EXE を、スマホの上で直接作るようにした。QEMU の上の mingw-w64 で作っていたので、QEMU の部品が無いと「unable to open file …libqemux8664.so」で作れなかった。新しく、arm64 の Android の上で動き、Windows の x86_64 の EXE (PE32+) を出す TCC (`libtccwin64.so`、`native/build-tcc-win64.sh`) を作った。ヘッダは TCC に付いている Windows 用のもの (windows.h・winsock2.h など)、DLL の一覧 (.def) は TCC のものと、Wine の DLL から `tcc -impdef` で作ったもの (shell32・comctl32・comdlg32・winmm・advapi32 など)。できた EXE は Windows に初めからある DLL (msvcrt.dll など) だけを使う。amd64 の環境も mingw-w64 も要らない (入っていれば、TCC で作れないときの予備)。AI への指示も、TCC で通る書き方 (C99・使えるヘッダ) にした。PC で、この TCC を qemu-aarch64 で動かして、文字だけの EXE・wmain・GUI (WinMain・wWinMain) を作り、Wine で正しく動くことを確かめた |
 | 2.41 | 「AI に作らせる」で、C などのソースからこの端末の上で作った実行ファイル (Self・Self32・Belf・Gelf・EXE・.com・APK・FApp) を保存できるようにした。作れたときに「✅ できました」と出して「開く」「保存する」「閉じる」を選べる。「保存する」は Android のファイルの画面 (ダウンロード・Google ドライブなど) で保存先と名前を選んで写す (アプリに新しい権限は要らない)。あとからでも、「この端末で作った実行ファイルを保存する」で、~/ai/ の中の作ったものを新しい順に選んで保存できる |
 | 2.40 | 「ソースコードの復元」(ネイティブの exe・ELF・.so) で作った `名前.c` を「AI に作らせる」で開くと、「大きな文 (テキスト)」と出て理由が分からなかった。これは radare2 の pdc の「C に近い形の読み物」(fcn.番地・レジスタの名前・goto loc_…、#include も型も無い) で、そのままではコンパイルできない。先頭の印か、その形 (radare2 の名前と飛び先が並ぶ) で見分けて「「ソースコードの復元」で作った読み物」と出し、「直してもらう指示をコピー」で、AI に同じ動きのコンパイルできる C (main.c) に書き直してもらう指示 (名前の付け方・goto を if・for・while に・#include・情報.txt の文字列を手がかりに) を作るようにした。復元の画面でも、実行ファイルにするにはこうする、と出す |
 | 2.39 | 「AI に作らせる」で C のソースからビルドするとき (Belf・Gelf・Self・Self32・EXE)、先にコメント (`//` と `/* */`) を消すようにした (`CComments`)。文字列・文字の中の `//`・`/*` は消さない (`"http://…"` など)。行の数は変えないので、エラーの行番号は元のソースと同じ。`//` の行の終わりの `\\` (次の行もコメント) も C の決まりどおり。元のソースは `~/ai/名前/main.orig.c` に残す。大きなソースも 1 バイトずつ読むのでメモリを使わない。PC で、消したものを gcc で作り、元と同じ出力になることを確かめた |

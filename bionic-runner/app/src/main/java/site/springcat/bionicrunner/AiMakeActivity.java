@@ -754,6 +754,12 @@ public class AiMakeActivity extends Activity {
 
     private void updateTools() {
         toolsBox.removeAllViews();
+        if (AiMake.tccWin64(this)) {
+            // スマホの上で直接作れる (QEMU・mingw-w64 は要らない)。mingw-w64 は、TCC で作れないときの予備
+            toolsStatus.setText("EXE: ✅ スマホの上の TCC で作れます (QEMU も追加の道具も要りません)"
+                    + (AiMake.exeToolsReady(this) ? "。TCC で作れないときは mingw-w64 で作り直します" : ""));
+            return;
+        }
         if (!Amd64.ready(this)) {
             toolsStatus.setText("EXE: amd64 の環境がありません (設定 → 追加機能 → Linux の「amd64 (x86_64)」を入れると使えます)");
         } else if (AiMake.exeToolsReady(this)) {

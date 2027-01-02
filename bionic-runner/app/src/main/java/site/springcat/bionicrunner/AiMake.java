@@ -32,7 +32,9 @@ import java.util.regex.Pattern;
  * - APK: Android アプリ。index.html を 1 つ、ひな形の APK に入れ、この端末だけの鍵 (Android の鍵の保管庫) で署名する ({@link AiApk})
  * - Belf: Android (bionic) 用の ELF。C のソースを 1 つ、同梱の mkexe (TCC) で作る
  * - Gelf: Linux (glibc) 用の ELF。同じく mkexe -t glibc で作る
- * - EXE: Windows 用 (x86_64)。C のソースを amd64 の環境の mingw-w64 の gcc で作る (Wine で動かす)
+ * - EXE: Windows 用 (x86_64)。C のソースを、スマホの上で直接動く TCC (libtccwin64.so、native/build-tcc-win64.sh)
+ *        で作る。QEMU も mingw-w64 も要らない。TCC で作れないソース (ヘッダが足りないなど) は、amd64 の環境の
+ *        mingw-w64 の gcc が入っていれば、そちらで作り直す (Wine で動かす)
  * - FApp: Mac に似せた Bionic Runner 独自のアプリ (.fapp)。HTML を 1 つ、FApp の形にまとめる ({@link FApp})
  * - MS-DOS: 16bit の .com。アセンブリ (NASM) のソースを Linux の環境の nasm で作る (DOSBox で動かす)
  * - FApp (Swift): Swift で書いて Android 用にビルドした実行ファイルを入れた FApp。端末の上ではビルドできないので、
@@ -162,6 +164,7 @@ final class AiMake {
             case BHTML:
                 return BigJs.enabled(c) ? null : BigJs.NOT_INSTALLED;
             default:
+                if (tccWin64(c)) return null; // スマホの上の TCC で作れる
                 if (!Amd64.ready(c)) return "amd64 の環境がありません (設定 → 追加機能 → Linux の「amd64 (x86_64)」を入れてください)";
                 if (!exeToolsReady(c)) {
                     return "EXE を作る道具 (mingw-w64) がありません。「AI に作らせる」の画面の下の「EXE を作る道具を入れる」を押してください";
@@ -173,6 +176,11 @@ final class AiMake {
     /** 32bit のプログラムを動かせる端末か (SPR32 用。mkexe と同じく /system/bin/linker で見る) */
     static boolean can32() {
         return Build.SUPPORTED_32_BIT_ABIS.length > 0 && new File("/system/bin/linker").exists();
+    }
+
+    /** スマホの上で直接 EXE を作る TCC があるか (64bit の ARM 端末) */
+    static boolean tccWin64(Context c) {
+        return new File(c.getApplicationInfo().nativeLibraryDir, "libtccwin64.so").isFile();
     }
 
     static boolean exeToolsReady(Context c) {
@@ -750,6 +758,27 @@ final class AiMake {
                         + "- 終わるときは int 21h の 4Ch。Esc キーで終われるようにする\n\n"
                         + answer;
             default:
+                if (tccWin64(c)) {
+                    return "C 言語で Windows のプログラム (x86_64 の .exe) を作ってください。アプリ「Bionic Runner」が、"
+                            + "スマホの上の TCC (Tiny C Compiler 0.9.27 の系統、Windows 用) でビルドし、Android の上の Wine で動かします。\n\n"
+                            + common
+                            + "# 条件\n"
+                            + "- C 言語のソース main.c 1 つ (C++ は使わない)。TCC で通るように C99 までの書き方にする "
+                            + "(gcc だけの書き方・インラインアセンブリ・C11 の threads.h と _Generic は使わない)\n"
+                            + "- ビルドは tcc -o " + n + ".exe main.c -luser32 -lgdi32 -lcomctl32 -lcomdlg32 -lshell32 -lole32 "
+                            + "-lws2_32 -lwinmm -ladvapi32 と同じ。WinMain があれば画面のあるプログラムになる\n"
+                            + "- **使えるヘッダは、C の標準のもの (stdio.h・stdlib.h・string.h・math.h・time.h・wchar.h など) と "
+                            + "windows.h (winuser・wingdi・winbase などを含む)・winsock2.h・ws2tcpip.h だけ**。"
+                            + "commctrl.h・commdlg.h・shellapi.h・mmsystem.h・shlobj.h などは無いので include しない。"
+                            + "それらの関数 (例: GetOpenFileNameW・PlaySoundW・ShellExecuteW) や構造体が要るときは、"
+                            + "main.c の中で自分で宣言する (__declspec(dllimport) WINAPI を付ける)\n"
+                            + "- 文字だけのプログラムは main を使い、標準入出力で動かす (Windows のコンソール)。"
+                            + "画面のあるプログラムは WinMain と Win32 API (CreateWindow・GDI) で作る。DirectX・OpenGL・.NET は使わない\n"
+                            + "- 日本語の文字は、W の付く関数 (MessageBoxW・CreateWindowExW など) と L\"文字\" で扱う "
+                            + "(wWinMain・wmain も使える)。ソースの文字コードは UTF-8\n"
+                            + "- Wine で動くので、新しすぎる Windows の機能 (UWP・WinRT) は使わない\n\n"
+                            + answer;
+                }
                 return "C 言語で Windows のプログラム (x86_64 の .exe) を作ってください。アプリ「Bionic Runner」が、"
                         + "mingw-w64 の gcc でビルドし、Android の上の Wine で動かします。\n\n" + common
                         + "# 条件\n"
@@ -1034,6 +1063,10 @@ final class AiMake {
     }
 
     private static File makeExe(Context c, String n, File d, String source, Log log) throws IOException {
+        if (tccWin64(c)) {
+            File done = tryTccExe(c, n, d, new File(d, "main.c"), log);
+            if (done != null) return done;
+        }
         // amd64 の環境の中へソースを写してビルドし、できたものを持って帰る
         File work = new File(Amd64.rootfs(c), "root/ai-build/" + n);
         if (!work.isDirectory() && !work.mkdirs()) throw new IOException("作業場所を作れません");
@@ -1044,11 +1077,77 @@ final class AiMake {
 
     /** 大きなソース (ファイルのまま) から EXE を作る */
     private static File makeExeFromFile(Context c, String n, File d, File src, Log log) throws IOException {
+        if (tccWin64(c)) {
+            File done = tryTccExe(c, n, d, src, log);
+            if (done != null) return done;
+        }
         File work = new File(Amd64.rootfs(c), "root/ai-build/" + n);
         if (!work.isDirectory() && !work.mkdirs()) throw new IOException("作業場所を作れません");
         copy(src, new File(work, "main.c"));
         boolean wide = fileContains(src, "wWinMain") || fileContains(src, "wmain(");
         return buildExe(c, n, d, work, wide || fileContains(src, "WinMain"), wide, log);
+    }
+
+    /**
+     * スマホの上の TCC (Windows 用) で EXE を作る。できれば EXE を返す。作れず、mingw-w64 で作り直せるときは null
+     * (作り直せないときは、エラーを投げる)
+     */
+    private static File tryTccExe(Context c, String n, File d, File src, Log log) throws IOException {
+        if (!Mkexe.install(c)) throw new IOException("EXE を作る部品 (TCC の補助) を置けませんでした");
+        File sup = new File(Mkexe.support(c), "win64");
+        File tcc = new File(c.getApplicationInfo().nativeLibraryDir, "libtccwin64.so");
+        File tmp = new File(d, n + ".exe.tmp"), dst = new File(d, n + ".exe");
+        tmp.delete();
+        log.line("TCC (スマホの上で動く、Windows 用のコンパイラ) でビルドしています…");
+        java.util.List<String> cmd = new java.util.ArrayList<>(Arrays.asList(tcc.getAbsolutePath(),
+                "-B", sup.getAbsolutePath(), "-o", tmp.getAbsolutePath(), src.getAbsolutePath()));
+        for (String l : new String[]{"user32", "gdi32", "comctl32", "comdlg32", "shell32", "ole32", "oleaut32",
+                "ws2_32", "winmm", "advapi32", "shlwapi", "version", "imm32", "msimg32"}) {
+            cmd.add("-l" + l);
+        }
+        ProcessBuilder pb = new ProcessBuilder(cmd).directory(d).redirectErrorStream(true);
+        StringBuilder out = new StringBuilder();
+        int code;
+        try {
+            Process p = pb.start();
+            p.getOutputStream().close();
+            try (java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    line = line.replace(src.getAbsolutePath(), "main.c");
+                    log.line(line);
+                    if (out.length() < 32 * 1024) out.append(line).append('\n');
+                }
+            }
+            if (!p.waitFor(600, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                throw new IOException("時間内に終わりませんでした");
+            }
+            code = p.exitValue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("止めました");
+        }
+        if (code == 0 && tmp.isFile() && tmp.length() > 0) {
+            dst.delete();
+            if (!tmp.renameTo(dst)) throw new IOException("できた EXE を置けません");
+            dst.setReadable(true, false);
+            boolean gui = fileContains(src, "WinMain");
+            log.line("できました: ~/ai/" + n + "/" + dst.getName() + " (" + String.format(Locale.ROOT, "%.1f KB", dst.length() / 1024.0)
+                    + (gui ? "、画面のあるプログラム" : "、文字だけのプログラム") + ")");
+            return dst;
+        }
+        tmp.delete();
+        boolean header = out.indexOf("include file") >= 0 && out.indexOf("not found") >= 0;
+        if (Amd64.ready(c) && exeToolsReady(c)) {
+            log.line("TCC では作れませんでした。mingw-w64 (QEMU を通すので遅い) で作り直します…");
+            return null;
+        }
+        throw new IOException("ビルドできませんでした (TCC、終了コード " + code + ")。"
+                + (header ? "TCC には無いヘッダを使っています (使えるのは C の標準のヘッダと windows.h・winsock2.h など)。"
+                + "上の記録を AI に見せて、そのヘッダを使わないように直してもらってください"
+                : "上の記録を AI に見せて直してもらってください"));
     }
 
     private static File buildExe(Context c, String n, File d, File work, boolean gui, boolean unicode, Log log) throws IOException {
